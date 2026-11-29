@@ -10,6 +10,18 @@ struct ASMOApp: App {
     #endif
     @AppStorage("desktopAppearance") private var appearance: DesktopAppearance = .light
 
+    /// The light or dark look. Debug runs can force one (ASMO_LOOK=dark) for screenshots, without touching the setting.
+    private var look: ColorScheme? {
+        #if DEBUG
+        switch ProcessInfo.processInfo.environment["ASMO_LOOK"] {
+        case "dark": return .dark
+        case "light": return .light
+        default: break
+        }
+        #endif
+        return appearance.scheme
+    }
+
     init() {
         // 纸面 (the paper look) became the design on 2026-11-08: switch to it once; Settings can change it back.
         let defaults = UserDefaults.standard
@@ -55,7 +67,7 @@ struct ASMOApp: App {
             case .success(let container):
                 PlannerView(system: system)
                     .modelContainer(container)
-                    .preferredColorScheme(appearance.scheme)
+                    .preferredColorScheme(look)
                     #if os(macOS)
                     .frame(minWidth: 720, minHeight: 540)
                     .modifier(UpdatePrompt())

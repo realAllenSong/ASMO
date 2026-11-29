@@ -1333,6 +1333,8 @@ struct PlannerView: View {
     }
 
     @AppStorage("paperContents") private var paperContents = true
+    /// The 「Agents」 view is showing in place of the days or the notes (not kept between launches).
+    @State private var agentsOpen = false
 
     /// The logo and 文档 | 日历: the same place in both views.
     private var homeLeading: some View {
@@ -1340,7 +1342,7 @@ struct PlannerView: View {
             Image("BrandMark").resizable().interpolation(.high).scaledToFit().frame(width: 26, height: 24)
                 .accessibilityHidden(true)
             // Back to this month (to today in it), wherever the document is: ⇧⌘T too.
-            if openNote == nil, !notesHome {
+            if openNote == nil, !notesHome, !agentsOpen {
             Button { jump(to: clock.today) } label: {
                 HStack(spacing: 5) {
                     Image(systemName: "arrow.uturn.backward").font(.system(size: 11, weight: .semibold))
@@ -1359,6 +1361,7 @@ struct PlannerView: View {
         #if os(macOS)
         openNote = nil
         sidebarMode = "days"
+        agentsOpen = false
         #endif
         let today = clock.today
         paperFocus = day == today ? nil : day.dayOnly
@@ -1380,12 +1383,13 @@ struct PlannerView: View {
     private var paperHome: some View {
         VStack(spacing: 0) {
             ZStack {
-                if !notesHome, !(openNote.map { ExcalidrawFile.isDrawing($0.lastPathComponent) } ?? false) {
+                if !notesHome, !agentsOpen, !(openNote.map { ExcalidrawFile.isDrawing($0.lastPathComponent) } ?? false) {
                     PageToolbar(controller: pageController, theme: theme, noteMode: openNote != nil).fixedSize()
                 }
                 HStack(spacing: 8) {
                     homeLeading
                     Spacer()
+                    if !agentsOpen {
                     Button {
                         if let note = openNote {
                             // A note is Markdown already: copied as it is.
@@ -1412,7 +1416,7 @@ struct PlannerView: View {
                     }
                     .buttonStyle(DesktopButtonStyle(theme: theme))
                     .help("把整份文档复制成 Markdown，可以直接贴给 AI")
-
+                    }
                 }
             }
             // The same height and padding as the calendar's row, so nothing jumps when switching.
@@ -1426,11 +1430,14 @@ struct PlannerView: View {
             HStack(spacing: 0) {
                 paperRail
                 Rectangle().fill(theme.line.opacity(0.6)).frame(width: 1)
-                if paperContents {
+                if paperContents, !agentsOpen {
                     paperSidebar
                     Rectangle().fill(theme.line.opacity(0.6)).frame(width: 1)
                 }
-                if let openNote, ExcalidrawFile.isDrawing(openNote.lastPathComponent) {
+                if agentsOpen {
+                    AgentsScreen(theme: theme, announce: { text, undo in announce(text, undo: undo) })
+                        .background(theme.sheet)
+                } else if let openNote, ExcalidrawFile.isDrawing(openNote.lastPathComponent) {
                     DrawingScreen(url: openNote, theme: theme, library: noteLibrary, back: noteBefore(openNote).map { previous in { self.openNote = previous } })
                         .background(theme.sheet)
                 } else if let openNote {
@@ -1468,7 +1475,7 @@ struct PlannerView: View {
         }
         // A note opened from anywhere (⌘P, a link, an agent) brings the notes into the sidebar.
         .onChange(of: openNote) { _, note in
-            if let note { sidebarMode = "notes"; lastNote = note.path }
+            if let note { sidebarMode = "notes"; lastNote = note.path; agentsOpen = false }
         }
         .overlay(alignment: .top) {
             if findingNote {
@@ -1549,16 +1556,19 @@ struct PlannerView: View {
     /// away (and back).
     private var paperRail: some View {
         VStack(spacing: 6) {
-            railButton("calendar", label: "日程", shortcut: "1", selected: sidebarMode == "days") { showDays() }
-            railButton("doc.text", label: "笔记", shortcut: "2", selected: sidebarMode == "notes") { showNotes() }
+            railButton("calendar", label: "日程", shortcut: "1", selected: sidebarMode == "days" && !agentsOpen) { showDays() }
+            railButton("doc.text", label: "笔记", shortcut: "2", selected: sidebarMode == "notes" && !agentsOpen) { showNotes() }
             railButton("magnifyingglass", label: "搜索笔记和日程 ⌘P", shortcut: nil, selected: false) { findingNote = true }
-            if !QuestionDesk.shared.open.isEmpty {
-                // Agents' questions wait: the count, and a click brings their panel back.
-                railButton("checklist", label: "待你确认", shortcut: nil, selected: false) { QuestionsPanel.shared.show() }
+            if AgentDesk.shared.available || !QuestionDesk.shared.book.questions.isEmpty {
+                // Everything agents generate for the person (sessions, hand-offs, their questions), never the days.
+                railButton("bubble.left.and.text.bubble.right", label: "Agent 会话", shortcut: "3", selected: agentsOpen) { showAgents() }
                     .overlay(alignment: .topTrailing) {
-                        Text("\(QuestionDesk.shared.open.count)").font(.system(size: 9, weight: .bold)).foregroundStyle(theme.onAccent)
-                            .padding(.horizontal, 4).frame(minWidth: 15, minHeight: 15).background(theme.accent, in: Capsule())
-                            .offset(x: 3, y: -2).allowsHitTesting(false)
+                        let waiting = agentWaiting
+                        if waiting > 0 {
+                            Text("\(waiting)").font(.system(size: 9, weight: .bold)).foregroundStyle(theme.onAccent)
+                                .padding(.horizontal, 4).frame(minWidth: 15, minHeight: 15).background(theme.accent, in: Capsule())
+                                .offset(x: 3, y: -2).allowsHitTesting(false)
+                        }
                     }
             }
             Spacer()
@@ -1587,6 +1597,7 @@ struct PlannerView: View {
     }
 
     private func showDays() {
+        if agentsOpen { agentsOpen = false; sidebarMode = "days"; return }
         if sidebarMode == "days", openNote == nil { paperContents.toggle(); return }
         sidebarMode = "days"
         paperContents = true
@@ -1597,11 +1608,29 @@ struct PlannerView: View {
     /// The notes: their home page first (what to go on with, what was written before); clicked again there, the
     /// list folds away.
     private func showNotes() {
+        if agentsOpen {
+            agentsOpen = false
+            if sidebarMode == "notes" { return }
+        }
         if notesHome { paperContents.toggle(); return }
         if let openNote { lastNote = openNote.path }
         sidebarMode = "notes"
         paperContents = true
         openNote = nil
+    }
+
+    private func showAgents() {
+        if let openNote { lastNote = openNote.path }
+        withAnimation(reduceMotion ? nil : .smooth(duration: 0.2)) { agentsOpen = true }
+    }
+
+    /// What waits for the person in the Agents tab, for the rail's count: hand-offs not done, questions not answered,
+    /// sessions that ended on a question (from the last reading).
+    private var agentWaiting: Int {
+        let desk = AgentDesk.shared
+        let questions = QuestionDesk.shared.open
+        guard desk.board != nil || !questions.isEmpty else { return 0 }
+        return AgentBoardSummary(board: desk.board ?? AgentBoard(), questions: questions, dismissed: desk.dismissed).waitingCount
     }
 
     private var paperSidebar: some View {
@@ -3015,6 +3044,37 @@ struct PlannerView: View {
                 }
                 #endif
                 if text.trimmed == "settings" { sheet = .settings; return }
+                #if os(macOS)
+                if text.trimmed == "agents" { showAgents(); return }
+                #if DEBUG
+                // "agenttick:ID": what a click on that hand-off's box does (through the source's own command).
+                if text.hasPrefix("agenttick:") {
+                    let id = String(text.dropFirst(10)).trimmed
+                    if let handoff = AgentDesk.shared.board?.handoffs.first(where: { $0.id == id }) {
+                        Task { _ = await AgentDesk.shared.toggle(handoff) }
+                    }
+                    return
+                }
+                // "agentshot:dark:/path.png": the whole Agents view as a picture, at its full height, drawn off screen.
+                if text.hasPrefix("agentshot:") {
+                    let rest = String(text.dropFirst(10)).trimmed
+                    let dark = rest.hasPrefix("dark:")
+                    let path = rest.replacingOccurrences(of: #"^(dark|light):"#, with: "", options: .regularExpression)
+                    let view = AgentsScreen(theme: PlannerTheme(dark: dark), announce: { _, _ in }, scrolls: false)
+                        .frame(width: 1000).background(PlannerTheme(dark: dark).sheet)
+                        .environment(\.colorScheme, dark ? .dark : .light)
+                    let host = NSHostingView(rootView: view)
+                    host.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+                    host.frame = NSRect(origin: .zero, size: host.fittingSize)
+                    host.layoutSubtreeIfNeeded()
+                    if let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
+                        host.cacheDisplay(in: host.bounds, to: rep)
+                        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+                    }
+                    return
+                }
+                #endif
+                #endif
                 // "bar:<text>": the floating bar, typed and sent. "check:<title>" / "delete:<title>": the row actions.
                 // "popover:<N>": 日历's day panel for today+N. "undo": ⌘Z.
                 let command = text.trimmed
@@ -3390,7 +3450,8 @@ struct PlannerView: View {
             let elsewhere = start.minute != 0 || start.there != day
             let zone = ImportantDateTimeZone.label(for: record.rule.timeZoneID)
             top.append((-1, .distantPast, [DocLine(
-                kind: .occasion, id: "occasion-\(record.id)", time: start.minute != 0 ? PlannerClockTime.label(start.minute) : nil,
+                // One id per day it shows on: the same birthday on this year's and next year's day is two lines.
+                kind: .occasion, id: "occasion-\(record.id)|\(day.key)", time: start.minute != 0 ? PlannerClockTime.label(start.minute) : nil,
                 title: record.title,
                 tag: elsewhere ? String(localized: "\(zone) \(start.there.month)月\(start.there.day ?? 1)日") : nil)]))
         }
@@ -3483,7 +3544,7 @@ struct PlannerView: View {
             },
             editTag: { id in
                 // A date's "中国时间 11月22日": its day and time zone are changed in the date's own editor.
-                if id.hasPrefix("occasion-"), let record = importantDates.first(where: { "occasion-\($0.id)" == id }) {
+                if id.hasPrefix("occasion-"), let record = importantDates.first(where: { id.hasPrefix("occasion-\($0.id)") }) {
                     editOccasion(record)
                     return
                 }
@@ -3573,6 +3634,9 @@ struct PlannerView: View {
     }
 
     private func commitDocumentLine(_ text: String, day: PlanDate, page: PlanDate? = nil, parent: UUID?, done: Bool = false) -> [DocLine]? {
+        // A copy of a drawn line ("✦ 奶奶生日", "◆ 会议") is never made an item: it stays as words on the page.
+        // (A birthday shown on two years' days once came back as dozens of to-dos dated a year ahead.)
+        if DrawnLine.copied(text) != nil { return nil }
         let relative = pageClock(organizingBase ?? page ?? editingDay ?? documentDay ?? day)
         if text.hasPrefix(Dictation.verbatimMarker) {
             return commitWrittenLine(String(text.dropFirst(Dictation.verbatimMarker.count)), day: day, clock: relative, parent: parent, done: done)

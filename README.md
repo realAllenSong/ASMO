@@ -175,6 +175,48 @@ asmo note search pricing
 { "mcpServers": { "asmo": { "command": "/Users/you/.local/bin/asmo", "args": ["mcp"] } } }
 ```
 
+### The Agents view
+
+Everything agents generate for you lives in a tab of its own (the speech-bubble button in the rail, or ⌘3), never on the planner's days, which stay yours. It opens with one sentence ("1 session at work, 1 left work unfinished, 9 things wait for you"), then lists each project, each project's sessions, and under each session what it left for you and its plan:
+
+- hand-offs (things only you can do: install, grant a permission, review, decide), marked 等你. Ticked, one stays struck through for the day; tick again to take it back.
+- yes/no questions agents asked with `asmo ask`, answered with ✓ or ✗ (撤销 takes an answer back).
+- a session that ended its turn on a question to you.
+- the plan: done steps ticked, what a stopped session left, steps a later plan dropped. 交给我 makes a leftover a hand-off; 不用了 forgets it.
+
+You can also open a session where it runs (its Terminal or iTerm tab, the app it runs in, or a new Terminal window that resumes it), copy its resume command, or open its folder. Nothing is ever sent to an agent.
+
+逐日 doesn't read any agent's files. It runs a command that prints the sessions as JSON (`rosetta sessions --json` when that is installed) or reads a JSON file, off the main thread with a 20-second limit: when the tab opens, every minute while it shows, and every five minutes once you have opened it. To name another source, or to hide the sessions, set it once:
+
+```bash
+defaults write com.realallensong.asmo agentsSource "my-sessions --json"     # a command
+defaults write com.realallensong.asmo agentsSource ~/state/sessions.json    # a file
+defaults write com.realallensong.asmo agentsSource off                      # no sessions
+```
+
+The JSON (every field but `sessions` and each session's `id` may be left out):
+
+```json
+{
+  "days": 7,
+  "sessions": [{
+    "id": "d3ff75cb-…", "client": "claude", "project": "my-app", "cwd": "/Users/you/Code/my-app",
+    "title": "Agents view", "state": "working", "last_active": "2026-11-28T21:13:26",
+    "todos": [{"text": "Write the view", "status": "in_progress"}],
+    "open": [], "replaced": [], "dropped": false, "waiting": "", "needs_you": [], "interrupted": false,
+    "pid": 29036
+  }],
+  "handoffs": [{"id": "aa1f88d0", "text": "Review the README", "note": "README.md", "project": "my-app",
+                "session": "d3ff75cb-…", "done": false}],
+  "handoff_done": ["/path/to/tool", "handoff", "--done", "{id}"],
+  "handoff_undo": ["/path/to/tool", "handoff", "--undo", "{id}"],
+  "handoff_add": ["/path/to/tool", "handoff", "{text}", "--project", "{project}", "--session", "{session}", "--cwd", "{cwd}"],
+  "errors": {"cursor": "database is locked"}
+}
+```
+
+`state` is `working`, `idle` or `ended`; `last_active` is local time or ISO 8601; `open` lists steps still open when a session stopped, `replaced` steps a later plan dropped, `dropped` says it stopped with either, `waiting` (non-empty) that it ended its turn on a question to you, and `pid` its live process (used only to bring its window forward). `resume` may give the command that continues a session. A hand-off sits under the session it names, else at the top of its project. The `handoff_*` commands are how 逐日 ticks one off, takes the tick back, or makes a leftover a hand-off; each is run directly with its arguments filled in, never through a shell, and without them hand-offs are shown read-only. A question asked with `asmo ask --project P --session ID` shows under that project and session; one without goes under a project named after its asker.
+
 ## How it works
 
 - The app listens on a Unix socket in `~/Library/Application Support/ASMO`. `asmo` sends one JSON request and prints the JSON answer; if the app isn't running, it is started in the background first.

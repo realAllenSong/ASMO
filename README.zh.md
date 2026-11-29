@@ -175,6 +175,48 @@ asmo note search 定价
 { "mcpServers": { "asmo": { "command": "/Users/you/.local/bin/asmo", "args": ["mcp"] } } }
 ```
 
+### Agents 视图
+
+agent 为你生成的一切都放在单独的一个标签里（左边栏的对话气泡按钮，或 ⌘3），从不出现在日程的日子里，日程只属于你自己。开头一句话说清现状（「1 个会话在干活，1 个留下了没做完的事，9 件事在等你。」），下面按项目列出各个会话，每个会话下面是它留给你的事和它的计划：
+
+- 交接事项（只有你能做的事：安装、授权、审阅、拍板），标着「等你」。勾掉后当天留在原处、划掉显示，再点一下就取消。
+- agent 用 `asmo ask` 提的是非题，点 ✓ 或 ✗ 回答（「撤销」可以收回）。
+- 停在一个问你的问题上的会话。
+- 计划：做完的步骤打勾，停下时没做完的事，换计划时没再提的步骤。「交给我」把没做完的事变成交接事项，「不用了」就不再显示。
+
+也可以点「打开」回到会话所在的地方（它的终端或 iTerm 标签页、它所在的 App，已经停了就开一个终端窗口接着它），复制继续命令，或打开它的文件夹。逐日不会给任何 agent 发送内容。
+
+逐日自己不读任何 agent 的文件。它运行一个输出会话 JSON 的命令（装了 `rosetta` 时用 `rosetta sessions --json`），或者读一个 JSON 文件；在后台线程运行，限时 20 秒：打开这个标签时读一次，显示期间每分钟一次，打开过一次之后每 5 分钟一次。要换来源或者不显示会话，设置一次：
+
+```bash
+defaults write com.realallensong.asmo agentsSource "my-sessions --json"     # 一个命令
+defaults write com.realallensong.asmo agentsSource ~/state/sessions.json    # 一个文件
+defaults write com.realallensong.asmo agentsSource off                      # 不显示会话
+```
+
+JSON 格式（除 `sessions` 和每个会话的 `id` 外都可以省略）：
+
+```json
+{
+  "days": 7,
+  "sessions": [{
+    "id": "d3ff75cb-…", "client": "claude", "project": "my-app", "cwd": "/Users/you/Code/my-app",
+    "title": "Agents view", "state": "working", "last_active": "2026-11-28T21:13:26",
+    "todos": [{"text": "Write the view", "status": "in_progress"}],
+    "open": [], "replaced": [], "dropped": false, "waiting": "", "needs_you": [], "interrupted": false,
+    "pid": 29036
+  }],
+  "handoffs": [{"id": "aa1f88d0", "text": "Review the README", "note": "README.md", "project": "my-app",
+                "session": "d3ff75cb-…", "done": false}],
+  "handoff_done": ["/path/to/tool", "handoff", "--done", "{id}"],
+  "handoff_undo": ["/path/to/tool", "handoff", "--undo", "{id}"],
+  "handoff_add": ["/path/to/tool", "handoff", "{text}", "--project", "{project}", "--session", "{session}", "--cwd", "{cwd}"],
+  "errors": {"cursor": "database is locked"}
+}
+```
+
+`state` 是 `working`、`idle` 或 `ended`；`last_active` 用本地时间或 ISO 8601；`open` 是会话停下时还没做的步骤，`replaced` 是后来换计划时没再提的步骤，`dropped` 表示留下了其中之一，`waiting` 不为空表示它停在一个问你的问题上，`pid` 是还在运行的进程（只用来把它的窗口带到前面）。`resume` 可以给出继续这个会话的命令。交接事项放在它注明的会话下面，没有会话就放在所属项目的最上面。`handoff_*` 三个命令是逐日勾掉、取消勾掉、把没做完的事变成交接事项的方式：参数逐个填好后直接运行，从不经过 shell；没有这些命令时交接事项只读显示。用 `asmo ask --project P --session ID` 提的问题显示在那个项目和会话下面，没写的放在以提问者命名的项目下。
+
 ## 工作原理
 
 - app 在 `~/Library/Application Support/ASMO` 里监听一个 Unix socket。`asmo` 发送一条 JSON 请求并打印 JSON 回答；app 没在运行时，会先在后台启动它。

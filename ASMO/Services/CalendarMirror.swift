@@ -35,11 +35,20 @@ final class CalendarMirror {
 
     func start(_ container: ModelContainer) {
         guard context == nil else { return }
-        // The test store (a copy of real data) stays out of the real Calendar unless asked for.
-        if test && ProcessInfo.processInfo.environment["ASMO_TEST_MIRROR"] == nil { return }
+        // A test run (a copy of real data on a test store, a screenshot run, a UI test) never touches the person's
+        // Calendar and Reminders: they are shared with the installed app and mirrored to the phone.
+        guard EventKitGate.current else { summary = ["state": "off (test run)"]; return }
         context = container.mainContext
+        // A change here goes out at once (a pass takes a fraction of a second); changes made together still share
+        // one pass, since a pass under way takes the next ones with it.
         observers.append(NotificationCenter.default.addObserver(forName: ModelContext.didSave, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { CalendarMirror.shared.schedule(after: 4) }
+            MainActor.assumeIsolated {
+                let mirror = CalendarMirror.shared
+                // A burst of changes (an agent writing many items) shares a pass, but never waits past a second.
+                let waited = mirror.changedAt.map { Date.now.timeIntervalSince($0) } ?? 0
+                if mirror.changedAt == nil { mirror.changedAt = .now }
+                mirror.schedule(after: waited > 1 ? 0 : 0.3)
+            }
         })
         observers.append(NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: store, queue: .main) { _ in
             MainActor.assumeIsolated {
@@ -64,6 +73,10 @@ final class CalendarMirror {
         }
     }
     private var timer: Timer?
+    /// When the first change not yet written to Calendar and Reminders was saved here.
+    private var changedAt: Date?
+    /// How long the last change took from being saved here to being committed to Calendar and Reminders.
+    private var lastLag: TimeInterval?
 
     func schedule(after delay: TimeInterval) {
         guard enabled else { return }
@@ -76,15 +89,22 @@ final class CalendarMirror {
     /// One pass: read both sides, write the differences. Returns what it did.
     @discardableResult
     func run() async -> [String: Any] {
+        guard EventKitGate.current else { summary = ["state": "off (test run)"]; return summary }
         guard enabled else { summary = ["state": "off"]; return summary }
         if running { again = true; return summary }
         running = true
         defer {
             running = false
-            if again { again = false; schedule(after: 1) }
+            if again { again = false; schedule(after: 0.1) }  // changes made during a pass go out right after it
         }
+        let change = changedAt
+        changedAt = nil
+        let began = Date.now
         do {
             summary = try await pass()
+            if let change, summary["committed"] as? Bool == true { lastLag = Date.now.timeIntervalSince(change) }
+            summary["passMs"] = Int(Date.now.timeIntervalSince(began) * 1000)
+            if let lastLag { summary["lastChangeToCommitMs"] = Int(lastLag * 1000) }
         } catch is NotYet {
             summary = ["state": "waiting for the welcome"]
         } catch {
@@ -130,6 +150,10 @@ final class CalendarMirror {
         let adopted = try await adopt(calendar: calendar, list: list, from: from, until: until, today: today, cal: cal,
                                       context: context, records: &records)
 
+        // Yearly dates: one yearly event each, both ways.
+        stage = "keeping birthdays and other yearly dates in step"
+        let dateCounts = try syncDates(calendar: calendar, cal: cal, today: todayDate, context: context)
+
         // 逐日's side: top-level items with a day; their sub-items go in the notes.
         stage = "reading 逐日's items"
         let tasks = try context.fetch(FetchDescriptor<TaskRecord>())
@@ -172,10 +196,11 @@ final class CalendarMirror {
             }
         }
 
-        // Birthdays and other yearly dates, written only: an event at the moment the day begins where it is kept
-        // (a birthday in China on the 22nd is 11:00 on the 21st in New York), with an alert, so the phone says so.
+        // Lunar dates fall on another Gregorian day every year, so they can't be one yearly event: each occurrence is
+        // written ahead, one way, at the moment the day begins where it is kept, with an alert. (Gregorian dates are
+        // yearly events, kept in step both ways by syncDates.)
         var oneWay = Set<UUID>()
-        let dates = try context.fetch(FetchDescriptor<ImportantDateRecord>())
+        let dates = try context.fetch(FetchDescriptor<ImportantDateRecord>()).filter { $0.rule.system == .lunar }
         if !dates.isEmpty {
             let zones = Dictionary(grouping: dates) { $0.rule.timeZoneID ?? ImportantDateTimeZone.deviceID }
             for offset in 0..<400 {
@@ -305,6 +330,7 @@ final class CalendarMirror {
             case .pull, .release, .deleteHere: return false
             }
         }
+        let committed = wroteThere || !extras.isEmpty || dateCounts.values.contains { $0 > 0 }
         if wroteThere || !extras.isEmpty {
             quietUntil = .now.addingTimeInterval(3)
             try store.commit()
@@ -315,8 +341,10 @@ final class CalendarMirror {
                 "items": wanted.count - oneWay.count - routineDays.count,
                 "dates": oneWay.count, "routineDays": routineDays.count,
                 "events": wanted.filter { $0.value.kind == .event && !oneWay.contains($0.key) }.count,
-                "reminders": wanted.values.filter { $0.kind == .reminder }.count]
+                "reminders": wanted.values.filter { $0.kind == .reminder }.count,
+                "calendarAccount": Self.account(calendar), "listAccount": Self.account(list), "committed": committed]
             .merging(counts.mapValues { $0 as Any }) { $1 }
+            .merging(dateCounts.mapValues { $0 as Any }) { $1 }
     }
 
     /// Reminders and events put straight into the 逐日 list or calendar (no 逐日 marker yet) become items: a
@@ -336,7 +364,7 @@ final class CalendarMirror {
             made.append((reminder, item))
         }
         let events = store.events(matching: store.predicateForEvents(withStart: from, end: until, calendars: [calendar]))
-        for event in events where Self.marker(event) == nil && !event.hasRecurrenceRules {
+        for event in events where Self.marker(event) == nil && !event.hasRecurrenceRules && event.url?.scheme != "asmo" {
             if (event.title ?? "").trimmed.isEmpty { continue }
             made.append((event, Self.item(event, calendar: cal)))
         }
@@ -355,6 +383,181 @@ final class CalendarMirror {
         try context.save()
         saveRecords(records)
         return made.count
+    }
+
+    // MARK: Yearly dates, both ways
+
+    private var datesURL: URL { AppPaths.support.appendingPathComponent(test ? "apple-mirror-dates-test.json" : "apple-mirror-dates.json") }
+
+    private func loadWrittenDates() -> [UUID: DateMirror.Written] {
+        guard let data = try? Data(contentsOf: datesURL),
+              let decoded = try? JSONDecoder().decode([String: DateMirror.Written].self, from: data) else { return [:] }
+        return Dictionary(uniqueKeysWithValues: decoded.compactMap { key, value in UUID(uuidString: key).map { ($0, value) } })
+    }
+
+    private func saveWrittenDates(_ written: [UUID: DateMirror.Written]) {
+        let plain = Dictionary(uniqueKeysWithValues: written.map { ($0.key.uuidString, $0.value) })
+        if let data = try? JSONEncoder().encode(plain) { try? data.write(to: datesURL, options: .atomic) }
+    }
+
+    private static func dateMarker(_ item: EKCalendarItem) -> UUID? {
+        guard let url = item.url, url.scheme == "asmo", url.host == "date" else { return nil }
+        return UUID(uuidString: url.lastPathComponent)
+    }
+
+    /// The zone a date begins in (a birthday kept in China begins at midnight there), nil for the device's own.
+    private static func zone(of record: ImportantDateRecord, device: TimeZone) -> TimeZone? {
+        guard let zone = ImportantDateTimeZone.resolve(record.rule.timeZoneID, device: device),
+              zone.identifier != device.identifier else { return nil }
+        return zone
+    }
+
+    /// The month and day an event falls on, in its own zone (all-day: on the clock).
+    private static func face(of event: EKEvent, cal: Calendar) -> DateMirror.Face {
+        var calendar = cal
+        if !event.isAllDay, let zone = event.timeZone { calendar.timeZone = zone }
+        let parts = calendar.dateComponents([.month, .day], from: event.startDate)
+        return DateMirror.Face(title: (event.title ?? "").trimmed, month: parts.month ?? 1, day: parts.day ?? 1)
+    }
+
+    /// Writes a date as one yearly event: all day where the date is kept on this Mac's clock, else from midnight
+    /// where it is kept (a birthday in China shows at 11:00 the day before in New York). Starts at this year's
+    /// occurrence, or next year's when this year's is long gone.
+    private func write(_ record: ImportantDateRecord, to event: EKEvent, cal: Calendar, today: Date, new: Bool) {
+        let rule = record.rule
+        event.title = record.title.trimmed
+        let zone = Self.zone(of: record, device: cal.timeZone)
+        var calendar = cal
+        if let zone { calendar.timeZone = zone }
+        let year = calendar.component(.year, from: today)
+        var start = calendar.date(from: DateComponents(year: year, month: rule.month, day: rule.day))
+        if let found = start, found < today.addingTimeInterval(-200 * 86_400) {
+            start = calendar.date(from: DateComponents(year: year + 1, month: rule.month, day: rule.day))
+        }
+        guard let start else { return }
+        if let zone {
+            event.isAllDay = false
+            event.timeZone = zone
+            event.startDate = start
+            event.endDate = start.addingTimeInterval(30 * 60)
+        } else {
+            event.timeZone = nil
+            event.isAllDay = true
+            event.startDate = start
+            event.endDate = start
+        }
+        event.recurrenceRules = [EKRecurrenceRule(recurrenceWith: .yearly, interval: 1, end: nil)]
+        if new { event.alarms = [EKAlarm(relativeOffset: zone == nil ? 9 * 3600 : 0)] }
+    }
+
+    /// Each Gregorian date in 逐日 is one yearly event in the 逐日 calendar: made when new, rewritten when changed
+    /// here, taken back when its title or day was changed on the phone, deleted here when it was deleted there (and
+    /// unchanged here). One the person's own Birthdays calendar (Contacts) already shows that day isn't written.
+    private func syncDates(calendar: EKCalendar, cal: Calendar, today: Date, context: ModelContext) throws -> [String: Int] {
+        var written = loadWrittenDates()
+        var counts = ["datesWritten": 0, "datesTaken": 0, "datesDeleted": 0, "datesInContacts": 0]
+        let records = try context.fetch(FetchDescriptor<ImportantDateRecord>())
+            .filter { $0.rule.system == .gregorian && !$0.title.trimmed.isEmpty }
+        // The events as they are (a yearly event shows within a year either side of today).
+        var there: [UUID: EKEvent] = [:]
+        let from = today.addingTimeInterval(-370 * 86_400), until = today.addingTimeInterval(370 * 86_400)
+        for event in store.events(matching: store.predicateForEvents(withStart: from, end: until, calendars: [calendar])) {
+            guard let id = Self.dateMarker(event), there[id] == nil else { continue }
+            there[id] = event
+        }
+        // Contacts' birthdays, by month and day.
+        var contacts: [String: [String]] = [:]
+        let birthdays = store.calendars(for: .event).filter { $0.type == .birthday }
+        if !birthdays.isEmpty {
+            for event in store.events(matching: store.predicateForEvents(withStart: from, end: until, calendars: birthdays)) {
+                let parts = cal.dateComponents([.month, .day], from: event.startDate)
+                contacts["\(parts.month ?? 0)-\(parts.day ?? 0)", default: []].append(event.title ?? "")
+            }
+        }
+        var changedHere = false
+        var wroteThere = false
+        let ids = Set(records.map(\.id))
+        for record in records {
+            let here = DateMirror.Face(title: record.title.trimmed, month: record.month, day: record.day)
+            let mine = written[record.id]
+            var event = there[record.id]
+            if event == nil, let mine, let existing = store.calendarItem(withIdentifier: mine.identifier) as? EKEvent { event = existing }
+            if event == nil, record.kind == .birthday,
+               DateMirror.inContacts(record.title, contacts: contacts["\(record.month)-\(record.day)"] ?? []) {
+                counts["datesInContacts", default: 0] += 1
+                continue
+            }
+            let action = DateMirror.decide(here: here, written: mine, there: event.map { Self.face(of: $0, cal: cal) }, gone: event == nil)
+            switch action {
+            case .none:
+                if let event { written[record.id] = DateMirror.Written(face: here, identifier: event.calendarItemIdentifier) }
+            case .create:
+                let made = EKEvent(eventStore: store)
+                made.calendar = calendar
+                made.url = URL(string: "asmo://date/\(record.id.uuidString)")
+                write(record, to: made, cal: cal, today: today, new: true)
+                try store.save(made, span: .futureEvents, commit: false)
+                written[record.id] = DateMirror.Written(face: here, identifier: made.calendarItemIdentifier)
+                wroteThere = true
+                counts["datesWritten", default: 0] += 1
+            case .update:
+                guard let event else { continue }
+                write(record, to: event, cal: cal, today: today, new: false)
+                try store.save(event, span: .futureEvents, commit: false)
+                written[record.id] = DateMirror.Written(face: here, identifier: event.calendarItemIdentifier)
+                wroteThere = true
+                counts["datesWritten", default: 0] += 1
+            case .pull(let face):
+                if !face.title.isEmpty { record.title = face.title }
+                record.month = face.month
+                record.day = face.day
+                written[record.id] = DateMirror.Written(face: face, identifier: event?.calendarItemIdentifier ?? mine?.identifier ?? "")
+                changedHere = true
+                counts["datesTaken", default: 0] += 1
+            case .deleteHere:
+                context.delete(record)
+                written[record.id] = nil
+                changedHere = true
+                counts["datesDeleted", default: 0] += 1
+            }
+        }
+        // Deleted here: their events go too (the whole series).
+        for (id, event) in there where !ids.contains(id) {
+            try store.remove(event, span: .futureEvents, commit: false)
+            written[id] = nil
+            wroteThere = true
+            counts["datesWritten", default: 0] += 1
+        }
+        for (id, mine) in written where !ids.contains(id) && there[id] == nil {
+            if let event = store.calendarItem(withIdentifier: mine.identifier) as? EKEvent {
+                try store.remove(event, span: .futureEvents, commit: false)
+                wroteThere = true
+            }
+            written[id] = nil
+        }
+        if wroteThere {
+            quietUntil = .now.addingTimeInterval(3)
+            try store.commit()
+        }
+        if changedHere { try context.save() }
+        saveWrittenDates(written)
+        return counts
+    }
+
+    /// Where a calendar or list lives ("iCloud", "On My Mac"): only an account the phone also has reaches it.
+    private static func account(_ calendar: EKCalendar) -> String {
+        guard let source = calendar.source else { return "?" }
+        let kind: String
+        switch source.sourceType {
+        case .local: kind = "local, this Mac only"
+        case .calDAV: kind = "CalDAV"
+        case .exchange: kind = "Exchange"
+        case .subscribed: kind = "subscribed"
+        case .birthdays: kind = "birthdays"
+        case .mobileMe: kind = "iCloud"
+        @unknown default: kind = "other"
+        }
+        return "\(source.title) (\(kind))"
     }
 
     // MARK: EventKit

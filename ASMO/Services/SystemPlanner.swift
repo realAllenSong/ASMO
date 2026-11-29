@@ -64,8 +64,10 @@ final class SystemPlanner {
     var calendars: [SystemCalendar] = []
     private(set) var calendarRevision = 0
 
-    var canReadEvents: Bool { EKEventStore.authorizationStatus(for: .event) == .fullAccess }
-    var canReadReminders: Bool { EKEventStore.authorizationStatus(for: .reminder) == .fullAccess }
+    /// A test run on the Mac never reads or writes the person's Calendar and Reminders (EventKitGate).
+    private let eventKit = EventKitGate.current
+    var canReadEvents: Bool { eventKit && EKEventStore.authorizationStatus(for: .event) == .fullAccess }
+    var canReadReminders: Bool { eventKit && EKEventStore.authorizationStatus(for: .reminder) == .fullAccess }
 
     var visibleCalendars: Set<String> {
         get { Set(defaults.stringArray(forKey: "eventSources") ?? calendars.map(\.id)) }
@@ -89,11 +91,13 @@ final class SystemPlanner {
     }
 
     func authorizeEvents() async throws {
+        guard eventKit else { throw SystemPlannerError.permission }
         if !canReadEvents, try await !store.requestFullAccessToEvents() { throw SystemPlannerError.permission }
         refreshCalendars()
     }
 
     func authorizeReminders() async throws {
+        guard eventKit else { throw SystemPlannerError.permission }
         if !canReadReminders, try await !store.requestFullAccessToReminders() { throw SystemPlannerError.permission }
         await refreshReminders()
     }
