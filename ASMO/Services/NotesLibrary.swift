@@ -8,14 +8,7 @@ import Combine
 final class NotesLibrary: ObservableObject {
     static let shared = NotesLibrary()
 
-    struct Node: Identifiable, Hashable {
-        /// The path inside the folder ("个人/账号.md").
-        var id: String
-        var name: String
-        var url: URL
-        var isFolder: Bool
-        var children: [Node]?
-    }
+    typealias Node = NotesScan.Node
 
     /// The notes folder (nil until one is chosen or found).
     @Published private(set) var root: URL?
@@ -27,13 +20,19 @@ final class NotesLibrary: ObservableObject {
 
     static let folderKey = "notesFolder"
     /// Folders that are the tools', not the writer's.
-    private static let hidden: Set<String> = [".obsidian", ".git", ".trash", ".github", "node_modules"]
+    private static let hidden = NotesScan.hidden
 
     private var stamps: [URL: Date] = [:]
+    /// Notes written here, and when: a reading begun before a write doesn't take the write for someone else's.
+    private var writes: [URL: Date] = [:]
     private var watch: Timer?
+    /// The folder is read in the background, one reading at a time (a folder on an iCloud Desktop can hang for
+    /// minutes; the planner and the agent door must not hang with it).
+    private let scanner = NotesScanQueue()
 
     private init() {
         root = Self.defaultRoot()
+        scanner.apply = { [weak self] scan, notice in self?.apply(scan, noticeChanges: notice) }
         reload()
         DispatchQueue.main.async { NotesGit.shared.start() }
         // Files change underneath (a Git pull, the phone, an agent): looked at every few seconds and when the app
@@ -98,46 +97,40 @@ final class NotesLibrary: ObservableObject {
 
     // MARK: Reading the folder
 
+    /// Reads the folder again, in the background; the tree and the notes follow when the reading is back.
     func reload() {
         guard let root else { tree = []; notes = []; return }
-        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        var all: [URL] = []
-        let scanned = scan(root, into: &all)
-        // Only a real change is published (every look would otherwise redraw everything showing the notes).
-        if scanned != tree { tree = scanned }
-        if all != notes { notes = all }
-        stamps = Dictionary(uniqueKeysWithValues: all.map { ($0, Self.modified($0)) })
+        scanner.request(root)
     }
 
-    private func scan(_ folder: URL, into all: inout [URL]) -> [Node] {
-        let items = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey],
-                                                                  options: [.skipsHiddenFiles])) ?? []
-        var folders: [Node] = []
-        var files: [Node] = []
-        for item in items {
-            let name = item.lastPathComponent
-            if Self.hidden.contains(name) { continue }
-            let isFolder = (try? item.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
-            if isFolder {
-                let children = scan(item, into: &all)
-                // A folder with no notes in it (pictures only) isn't shown.
-                guard !children.isEmpty else { continue }
-                folders.append(Node(id: path(of: item), name: name, url: item, isFolder: true, children: children))
-            } else if item.pathExtension.lowercased() == "md" {
-                all.append(item)
-                files.append(Node(id: path(of: item), name: Self.title(of: item), url: item, isFolder: false, children: nil))
-            }
+    /// Waits (at most `seconds`) for the reading under way, so an answer can use the folder as it is now. A folder
+    /// that hangs leaves the last reading in use.
+    func settled(within seconds: Double) async {
+        _ = await scanner.settled(within: seconds)
+    }
+
+    private func apply(_ scan: NotesScan, noticeChanges: Bool) {
+        guard scan.root == root else { return }
+        // Only a real change is published (every look would otherwise redraw everything showing the notes).
+        // Written here while the folder was being read: the stamp noted at the write stands, and a new note the
+        // reading came too early for stays listed (one more reading places it in the tree).
+        let late = writes.filter { $0.value >= scan.started }
+        let missed = late.keys.filter { scan.stamps[$0] == nil && FileManager.default.fileExists(atPath: $0.path) }
+        if scan.tree != tree { tree = scan.tree }
+        if scan.notes + missed != notes { notes = scan.notes + missed }
+        var fresh = scan.stamps
+        for url in late.keys where fresh[url] != nil || missed.contains(url) { fresh[url] = stamps[url] ?? fresh[url] }
+        writes = late
+        if !missed.isEmpty { scanner.request(scan.root) }
+        let before = stamps
+        stamps = fresh
+        if noticeChanges, stamps.keys.count != before.keys.count || stamps.contains(where: { before[$0.key] != $0.value }) {
+            changed += 1
         }
-        let order: (Node, Node) -> Bool = { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-        return folders.sorted(by: order) + files.sorted(by: order)
     }
 
     /// A note's name: its file name without ".md" (and without ".excalidraw" for a drawing).
-    static func title(of url: URL) -> String {
-        var name = url.deletingPathExtension().lastPathComponent
-        if name.hasSuffix(".excalidraw") { name = String(name.dropLast(".excalidraw".count)) }
-        return name
-    }
+    static func title(of url: URL) -> String { NotesScan.title(of: url) }
 
     /// The path inside the folder.
     func path(of url: URL) -> String {
@@ -147,18 +140,12 @@ final class NotesLibrary: ObservableObject {
         return full.hasPrefix(base + "/") ? String(full.dropFirst(base.count + 1)) : url.lastPathComponent
     }
 
-    private static func modified(_ url: URL) -> Date {
-        (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
-    }
+    private static func modified(_ url: URL) -> Date { NotesScan.modified(url) }
 
-    /// Notes added, removed or changed by something else since the last look.
+    /// Notes added, removed or changed by something else since the last look (noticed when the reading is back).
     private func rescan() {
-        guard root != nil else { return }
-        let before = stamps
-        reload()
-        if stamps.keys.count != before.keys.count || stamps.contains(where: { before[$0.key] != $0.value }) {
-            changed += 1
-        }
+        guard let root else { return }
+        scanner.request(root, noticeChanges: true)
     }
 
     // MARK: Reading and writing notes
@@ -174,8 +161,13 @@ final class NotesLibrary: ObservableObject {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data(text.utf8).write(to: url, options: .atomic)
         stamps[url] = Self.modified(url)
+        writes[url] = .now
         NotesGit.shared.noteWritten()
-        if !notes.contains(url) { reload() }
+        if !notes.contains(url) {
+            // Known at once (links to it resolve); its place in the tree follows with the reading.
+            notes.append(url)
+            reload()
+        }
     }
 
     func modifiedDate(_ url: URL) -> Date { Self.modified(url) }
