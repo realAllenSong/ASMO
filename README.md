@@ -48,14 +48,14 @@ The `asmo` command is the other way in. Any agent that can run a shell command (
   <br/><sub>A note: tables, callouts, formulas and diagrams drawn in place, all of it plain Markdown that Obsidian opens too.</sub>
 </p>
 
-## What's new in 2.9
+## What's new in 2.10
 
-- Since 2.9.1, an agent that needs your decision asks in a small window beside the planner; you answer with ✓ or ✗ (`asmo ask`, `asmo answers`, the `ask_user` MCP tool).
-- A welcome for new users: what 逐日 is, Calendar and Reminders (asked for with the reason, plus which of your calendars to show), where your notes live (your Obsidian vault as it is, found on the Desktop, in Documents or in iCloud), and birthdays.
-- Your own calendars show on their days, read only: holidays, flights, invitations.
-- 逐日 no longer opens a notes folder or asks for Calendar before you've said so.
+- **A tab for everything your agents leave you** (⌘3): hand-offs to tick, yes/no questions answered with ✓ or ✗, and each coding-agent session's plan, by project and session. Nothing agents generate goes on your days. See [The Agents view](#the-agents-view).
+- **Birthdays and other yearly dates sync both ways with your phone**, as yearly events in the 逐日 calendar; changes reach Calendar and Reminders within about a second.
+- No more stray "✦ …" to-dos made from a birthday or calendar event drawn on a day.
+- A slow notes folder (an iCloud Desktop still downloading) no longer freezes the planner or `asmo`.
 
-2.8 brought the new icon and colours, tables that wrap, and pictures that open with a click. All changes: [CHANGELOG](CHANGELOG.md) · [Releases](https://github.com/realAllenSong/ASMO/releases)
+2.9 brought a welcome for new users and your own calendars (holidays, flights) on their days. All changes: [CHANGELOG](CHANGELOG.md) · [Releases](https://github.com/realAllenSong/ASMO/releases)
 
 ## Features
 

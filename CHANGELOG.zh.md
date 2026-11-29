@@ -2,7 +2,7 @@
 
 逐日（ASMO）的每个版本，新的在前。下载在 [GitHub Releases](https://github.com/realAllenSong/ASMO/releases)。English: [CHANGELOG.md](CHANGELOG.md)
 
-## 未发布
+## 2.10 · 2026-11-29
 
 - **agent 留给你的一切，放进单独的一个标签。** 左边栏多一个按钮（⌘3）：开头一句话说清现状（「1 个会话在干活，1 个留下了没做完的事，9 件事在等你。」），下面按项目列出各个 coding agent 会话（Claude Code、Codex、Cursor、Antigravity、Gemini CLI），每个会话下面是它留给你的事和它的计划：要你勾掉的交接事项（勾掉后当天留在原处、划掉显示，再点一下就取消）、点 ✓ 或 ✗ 回答的是非题、停在问你的问题上的会话、做完的步骤、没做完的事（「交给我」变成交接事项，「不用了」不再显示）。可以回到会话所在的终端或 iTerm 标签页、所在的 App，已经停了的就在终端里接着它；也可以复制继续命令。逐日不会给 agent 发送任何内容，agent 生成的东西也不会放进你的日程。装了 `rosetta` 时用 `rosetta sessions --json`，也可以换成别的命令或 JSON 文件（见 README）。
 - **agent 的提问也挪进了这个标签**，放在提问的项目和会话下面（`asmo ask --project --session`）；两者都没写的，比如 Rosetta 的记忆审核，在最上面单独一组，带「全部按建议」。规划旁边的小窗口去掉了；Dock 图标上的数字照旧。

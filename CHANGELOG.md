@@ -2,7 +2,7 @@
 
 Every release of ASMO (逐日), newest first. Downloads are on [GitHub Releases](https://github.com/realAllenSong/ASMO/releases). 中文版：[CHANGELOG.zh.md](CHANGELOG.zh.md)
 
-## Unreleased
+## 2.10 · 2026-11-29
 
 - **Everything your agents leave for you, in one tab of its own.** A new rail button (⌘3) opens it: one sentence of what is true ("1 session at work, 1 left work unfinished, 9 things wait for you"), then each project, its coding-agent sessions (Claude Code, Codex, Cursor, Antigravity, Gemini CLI), and under each session what it left for you and its plan: hand-offs to tick (a ticked one stays struck through for the day; tick again to take it back), yes/no questions to answer with ✓ or ✗, a question it ended its turn on, done steps, what it left unfinished (交给我 makes it a hand-off, 不用了 forgets it). Open a session where it runs (its Terminal or iTerm tab, or its app) or continue a stopped one in Terminal; copy its resume command. Nothing is sent to an agent, and nothing agents generate is put on your days. The sessions come from `rosetta sessions --json` when that is installed, or from any command or JSON file you name (see the README).
 - **Agents' questions moved into that tab**, under the project and session that asked (`asmo ask --project --session`); questions with neither, such as Rosetta's memory review, are a group of their own at the top, with 全部按建议. The small window beside the planner is gone; the Dock icon still counts what waits.
