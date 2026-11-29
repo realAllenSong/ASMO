@@ -44,8 +44,10 @@ final class CalendarMirror {
         observers.append(NotificationCenter.default.addObserver(forName: ModelContext.didSave, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated {
                 let mirror = CalendarMirror.shared
+                // A burst of changes (an agent writing many items) shares a pass, but never waits past a second.
+                let waited = mirror.changedAt.map { Date.now.timeIntervalSince($0) } ?? 0
                 if mirror.changedAt == nil { mirror.changedAt = .now }
-                mirror.schedule(after: 0.3)
+                mirror.schedule(after: waited > 1 ? 0 : 0.3)
             }
         })
         observers.append(NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: store, queue: .main) { _ in
@@ -93,7 +95,7 @@ final class CalendarMirror {
         running = true
         defer {
             running = false
-            if again { again = false; schedule(after: 1) }
+            if again { again = false; schedule(after: 0.1) }  // changes made during a pass go out right after it
         }
         let change = changedAt
         changedAt = nil
