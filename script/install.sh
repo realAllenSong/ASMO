@@ -4,6 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 derived="$PWD/DerivedData/release"
+mkdir -p "$PWD/DerivedData"
 xcodebuild -project ASMO.xcodeproj -scheme ASMO -configuration Release -destination 'platform=macOS' \
     -derivedDataPath "$derived" CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= ARCHS=arm64 ONLY_ACTIVE_ARCH=YES -skipMacroValidation -skipPackagePluginValidation build > "$derived.log" 2>&1 || true
 grep -E "error:|BUILD" "$derived.log" | head -20 || true
