@@ -84,11 +84,13 @@ struct AgentBoardTests {
         #expect(summary.waitingCount == 6)
         #expect(summary.workingCount == 1)
         #expect(summary.unfinishedCount == 1)
-        // No 其他: every project is a real one (a question without a project goes under its asker, "Rosetta").
+        // No 其他: every project is a real one. A question with neither project nor session (Rosetta's memory review)
+        // is in a group of its own, by asker, not inside the project of the same name.
         #expect(summary.projects.map(\.name) == ["Rosetta", "startup-os", "mcp-siesta", "Keel", "Codex 对话"])
+        #expect(summary.askers.map(\.name) == ["Rosetta"] && summary.askers[0].questions.map(\.id) == ["q2"])
         let rosetta = summary.projects[0]
         #expect(rosetta.handoffs.map(\.id) == ["h3"])  // its session is gone: at the top of its project
-        #expect(rosetta.questions.map(\.id) == ["q2"])
+        #expect(rosetta.questions.isEmpty)
         #expect(rosetta.entries.map(\.session.id) == ["d3ff75cb-b97b-43ed-81c7-72ee782db7d3", "g-1"])
         #expect(rosetta.entries[0].handoffs.map(\.id) == ["h1"])  // under the session that left it
         #expect(rosetta.entries[1].questions.map(\.id) == ["q1"])
@@ -189,5 +191,27 @@ struct AgentBoardTests {
         await #expect(throws: (any Error).self) {
             try await AgentBoardSource(kind: .file("/nonexistent/board.json")).read(home: home)
         }
+    }
+}
+
+struct DrawnLineTests {
+    @Test func aCopyOfADrawnDateOrEventLineIsNeverAToDo() {
+        #expect(DrawnLine.copied("✦ New Event") == "New Event")
+        #expect(DrawnLine.copied("✦奶奶生日") == "奶奶生日")
+        #expect(DrawnLine.copied("  ◆ 组会") == "组会")
+        #expect(DrawnLine.copied("买 ✦ 星星贴纸") == nil)
+        #expect(DrawnLine.copied("明天交材料") == nil)
+    }
+}
+
+struct EventKitGateTests {
+    @Test func testRunsOnTheMacNeverTouchThePersonsCalendarsAndLists() {
+        #expect(EventKitGate.allowed(environment: [:], simulator: false))
+        #expect(!EventKitGate.allowed(environment: ["ASMO_TEST_STORE": "1"], simulator: false))
+        #expect(!EventKitGate.allowed(environment: ["ASMO_TEST_STORE": "demo"], simulator: false))
+        #expect(!EventKitGate.allowed(environment: ["ASMO_UI_TEST": "1"], simulator: false))
+        // The mirror's old opt-in for test runs no longer opens the real store.
+        #expect(!EventKitGate.allowed(environment: ["ASMO_TEST_STORE": "1", "ASMO_TEST_MIRROR": "1"], simulator: false))
+        #expect(EventKitGate.allowed(environment: ["ASMO_TEST_STORE": "demo"], simulator: true))
     }
 }

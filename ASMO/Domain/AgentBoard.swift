@@ -293,12 +293,21 @@ struct AgentBoardSummary: Equatable, Sendable {
         var unfinished: Int { entries.filter { !$0.leftovers.isEmpty }.count }
     }
 
+    /// Questions that belong to no project or session (Rosetta's memory review): a group per asker, at the top.
+    struct Asker: Equatable, Identifiable, Sendable {
+        var id: String { name }
+        var name: String
+        var questions: [AgentQuestion]
+        var waiting: Int { questions.filter(\.isOpen).count }
+    }
+
+    var askers: [Asker] = []
     var projects: [Project]
 
     var workingCount: Int { projects.reduce(0) { $0 + $1.working } }
-    var waitingCount: Int { projects.reduce(0) { $0 + $1.waiting } }
+    var waitingCount: Int { projects.reduce(0) { $0 + $1.waiting } + askers.reduce(0) { $0 + $1.waiting } }
     var unfinishedCount: Int { projects.reduce(0) { $0 + $1.unfinished } }
-    var isEmpty: Bool { projects.isEmpty }
+    var isEmpty: Bool { projects.isEmpty && askers.isEmpty }
 
     /// The key a dismissed leftover is remembered by.
     static func key(session: String, text: String) -> String { session + "\n" + text }
@@ -314,7 +323,8 @@ struct AgentBoardSummary: Equatable, Sendable {
     }
 
     /// `questions`: the agents' yes/no questions to show (open ones, and ones answered here that can still be taken
-    /// back). One with no project goes under a project named after its asker ("Rosetta").
+    /// back). One that names a project or session goes there; the rest (Rosetta's memory review) form a group of their
+    /// own per asker, at the top, as they did beside the planner.
     init(board: AgentBoard, questions: [AgentQuestion] = [], dismissed: Set<String> = []) {
         let rank: [AgentSession.State: Int] = [.working: 0, .idle: 1, .ended: 2]
         var order: [String] = []
@@ -349,10 +359,19 @@ struct AgentBoardSummary: Equatable, Sendable {
             let name = handoff.project.isEmpty ? "—" : handoff.project
             attach(project: name, session: handoff.session, { $0.handoffs.append(handoff) }, else: { $0.handoffs.append(handoff) })
         }
+        var loose: [String: [AgentQuestion]] = [:]
+        var askerOrder: [String] = []
         for question in questions {
-            let name = (question.project ?? "").isEmpty ? question.from : question.project!
-            attach(project: name, session: question.session ?? "", { $0.questions.append(question) }, else: { $0.questions.append(question) })
+            let project = question.project ?? "", session = question.session ?? ""
+            if project.isEmpty && session.isEmpty {
+                if loose[question.from] == nil { askerOrder.append(question.from) }
+                loose[question.from, default: []].append(question)
+                continue
+            }
+            attach(project: project.isEmpty ? question.from : project, session: session,
+                   { $0.questions.append(question) }, else: { $0.questions.append(question) })
         }
+        askers = askerOrder.map { Asker(name: $0, questions: loose[$0] ?? []) }
         let projects = order.map { name -> Project in
             var project = byName[name]!
             // Within a project: what waits first, then working, then the latest.

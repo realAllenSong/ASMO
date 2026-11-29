@@ -224,7 +224,7 @@ struct OnboardingView: View {
 
     /// An iCloud account holds calendars on this Mac (what reaches the phone).
     private var hasICloud: Bool {
-        EKEventStore().sources.contains { $0.sourceType == .calDAV && $0.title.localizedCaseInsensitiveContains("icloud") }
+        EventKitGate.current && EKEventStore().sources.contains { $0.sourceType == .calDAV && $0.title.localizedCaseInsensitiveContains("icloud") }
     }
 
     private func ask() {

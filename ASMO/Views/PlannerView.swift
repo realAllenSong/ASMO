@@ -3450,7 +3450,8 @@ struct PlannerView: View {
             let elsewhere = start.minute != 0 || start.there != day
             let zone = ImportantDateTimeZone.label(for: record.rule.timeZoneID)
             top.append((-1, .distantPast, [DocLine(
-                kind: .occasion, id: "occasion-\(record.id)", time: start.minute != 0 ? PlannerClockTime.label(start.minute) : nil,
+                // One id per day it shows on: the same birthday on this year's and next year's day is two lines.
+                kind: .occasion, id: "occasion-\(record.id)|\(day.key)", time: start.minute != 0 ? PlannerClockTime.label(start.minute) : nil,
                 title: record.title,
                 tag: elsewhere ? String(localized: "\(zone) \(start.there.month)月\(start.there.day ?? 1)日") : nil)]))
         }
@@ -3543,7 +3544,7 @@ struct PlannerView: View {
             },
             editTag: { id in
                 // A date's "中国时间 11月22日": its day and time zone are changed in the date's own editor.
-                if id.hasPrefix("occasion-"), let record = importantDates.first(where: { "occasion-\($0.id)" == id }) {
+                if id.hasPrefix("occasion-"), let record = importantDates.first(where: { id.hasPrefix("occasion-\($0.id)") }) {
                     editOccasion(record)
                     return
                 }
@@ -3633,6 +3634,9 @@ struct PlannerView: View {
     }
 
     private func commitDocumentLine(_ text: String, day: PlanDate, page: PlanDate? = nil, parent: UUID?, done: Bool = false) -> [DocLine]? {
+        // A copy of a drawn line ("✦ 奶奶生日", "◆ 会议") is never made an item: it stays as words on the page.
+        // (A birthday shown on two years' days once came back as dozens of to-dos dated a year ahead.)
+        if DrawnLine.copied(text) != nil { return nil }
         let relative = pageClock(organizingBase ?? page ?? editingDay ?? documentDay ?? day)
         if text.hasPrefix(Dictation.verbatimMarker) {
             return commitWrittenLine(String(text.dropFirst(Dictation.verbatimMarker.count)), day: day, clock: relative, parent: parent, done: done)

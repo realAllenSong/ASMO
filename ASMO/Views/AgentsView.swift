@@ -53,8 +53,12 @@ struct AgentsScreen: View {
             header(summary)
             if desk.board == nil, let failure = desk.failure, summary.projects.isEmpty {
                 failed(failure)
-            } else if !summary.projects.isEmpty {
+            } else if !summary.isEmpty {
                 rule.padding(.top, 22)
+                ForEach(summary.askers) { asker in
+                    askerBlock(asker)
+                    rule
+                }
                 ForEach(summary.projects) { project in
                     projectBlock(project)
                     rule
@@ -128,6 +132,48 @@ struct AgentsScreen: View {
                 .buttonStyle(DesktopButtonStyle(theme: theme)).foregroundStyle(theme.accent)
         }
         .padding(.top, 18)
+    }
+
+    // MARK: Questions of their own (Rosetta's memory review)
+
+    private func askerBlock(_ asker: AgentBoardSummary.Asker) -> some View {
+        let key = "asker:" + asker.name
+        let open = isOpen(key, byDefault: true)
+        let suggested = asker.questions.filter { $0.isOpen && $0.suggest != nil }
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Button { flip(key, open) } label: {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Chevron(open: open, theme: theme)
+                        Text(verbatim: asker.name == "Rosetta" ? String(localized: "Rosetta 记忆审核") : String(localized: "\(asker.name) 的问题"))
+                            .font(.system(size: 14.5, weight: .semibold)).foregroundStyle(theme.ink)
+                        if asker.waiting > 0 {
+                            Text(String(localized: "\(asker.waiting) 件等你")).font(.system(size: 12.5, weight: .medium))
+                                .foregroundStyle(theme.accent)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                if suggested.count > 1 {
+                    QuietButton(label: String(localized: "全部按建议"), help: String(localized: "每条按写的建议处理；没有建议的留着"),
+                                color: theme.accent) {
+                        withAnimation(.easeOut(duration: 0.2)) {
+                            for question in suggested { if let answer = question.suggest { questions.answer(question.id, answer) } }
+                        }
+                    }
+                }
+            }
+            .padding(.vertical, 11)
+            if open {
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(asker.questions) { QuestionRow(question: $0, theme: theme) }
+                }
+                .padding(.leading, 25).padding(.bottom, 12)
+                .transition(.opacity)
+            }
+        }
     }
 
     // MARK: One project
@@ -451,6 +497,9 @@ private struct QuestionRow: View {
                 answer(.yes, "checkmark", yes)
             }
             Group {
+                if !question.tags.isEmpty {
+                    Text(verbatim: question.tags.joined(separator: " · ")).foregroundStyle(theme.quiet).font(.system(size: 11.5))
+                }
                 if let why = question.why, !why.isEmpty {
                     Text(String(localized: "为什么问：\(why)")).foregroundStyle(theme.quiet)
                 }

@@ -4,6 +4,9 @@ final class PlannerUITests: XCTestCase {
     @MainActor
     func testCalendarEventUsesFifteenMinuteAlert() throws {
         let app = XCUIApplication()
+        // A test store, and no Calendar or Reminders on the Mac (they are the person's own; see EventKitGate).
+        app.launchEnvironment["ASMO_TEST_STORE"] = "1"
+        app.launchEnvironment["ASMO_UI_TEST"] = "1"
         app.launch()
         try XCTSkipIf(app.buttons["连接 Apple 日历"].exists, "Grant Calendar access on the isolated simulator first.")
         let input = app.textViews["captureInput"].firstMatch
@@ -27,6 +30,9 @@ final class PlannerUITests: XCTestCase {
     @MainActor
     func testTimedCaptureShowsStartAndEnd() {
         let app = XCUIApplication()
+        // A test store, and no Calendar or Reminders on the Mac (they are the person's own; see EventKitGate).
+        app.launchEnvironment["ASMO_TEST_STORE"] = "1"
+        app.launchEnvironment["ASMO_UI_TEST"] = "1"
         app.launch()
         let input = app.textViews["captureInput"].firstMatch
         let composer = input.exists ? input : app.textFields["captureInput"].firstMatch
@@ -47,6 +53,9 @@ final class PlannerUITests: XCTestCase {
     @MainActor
     func testImportantDateImportAppearsInDateHeader() {
         let app = XCUIApplication()
+        // A test store, and no Calendar or Reminders on the Mac (they are the person's own; see EventKitGate).
+        app.launchEnvironment["ASMO_TEST_STORE"] = "1"
+        app.launchEnvironment["ASMO_UI_TEST"] = "1"
         app.launch()
         app.buttons["更多"].tap()
         app.buttons["重要日期"].tap()
@@ -72,6 +81,9 @@ final class PlannerUITests: XCTestCase {
     @MainActor
     func testMonthCaptureCompletesAndUndoes() {
         let app = XCUIApplication()
+        // A test store, and no Calendar or Reminders on the Mac (they are the person's own; see EventKitGate).
+        app.launchEnvironment["ASMO_TEST_STORE"] = "1"
+        app.launchEnvironment["ASMO_UI_TEST"] = "1"
         app.launch()
         let title = "ASMO monthly smoke"
         let input = app.textViews["captureInput"].firstMatch
@@ -93,6 +105,9 @@ final class PlannerUITests: XCTestCase {
     @MainActor
     func testReminderCaptureNeedsExplicitConfirmation() {
         let app = XCUIApplication()
+        // A test store, and no Calendar or Reminders on the Mac (they are the person's own; see EventKitGate).
+        app.launchEnvironment["ASMO_TEST_STORE"] = "1"
+        app.launchEnvironment["ASMO_UI_TEST"] = "1"
         app.launch()
         let input = app.textViews["captureInput"].firstMatch
         let composer = input.exists ? input : app.textFields["captureInput"].firstMatch

@@ -1266,7 +1266,9 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
                     stop.pointee = true
                 }
             }
-            if let found = id, !seen.insert(found).inserted { id = nil; kind = nil }
+            // A second line claiming the same item is just text, unless it is a drawn line nobody writes (a date, a
+            // calendar event, the history): those stay what they are, so a copy of one never becomes a new item.
+            if let found = id, !seen.insert(found).inserted, !(kind?.readOnly ?? false) { id = nil; kind = nil }
             let raw = string.substring(with: range)
             let depth = raw.prefix { $0 == "\t" }.count
             // Text without tabs, checkbox, tag and trailing newline.

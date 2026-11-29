@@ -35,8 +35,9 @@ final class CalendarMirror {
 
     func start(_ container: ModelContainer) {
         guard context == nil else { return }
-        // The test store (a copy of real data) stays out of the real Calendar unless asked for.
-        if test && ProcessInfo.processInfo.environment["ASMO_TEST_MIRROR"] == nil { return }
+        // A test run (a copy of real data on a test store, a screenshot run, a UI test) never touches the person's
+        // Calendar and Reminders: they are shared with the installed app and mirrored to the phone.
+        guard EventKitGate.current else { summary = ["state": "off (test run)"]; return }
         context = container.mainContext
         observers.append(NotificationCenter.default.addObserver(forName: ModelContext.didSave, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { CalendarMirror.shared.schedule(after: 4) }
@@ -76,6 +77,7 @@ final class CalendarMirror {
     /// One pass: read both sides, write the differences. Returns what it did.
     @discardableResult
     func run() async -> [String: Any] {
+        guard EventKitGate.current else { summary = ["state": "off (test run)"]; return summary }
         guard enabled else { summary = ["state": "off"]; return summary }
         if running { again = true; return summary }
         running = true

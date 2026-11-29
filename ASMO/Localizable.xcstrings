@@ -10356,6 +10356,54 @@
           }
         }
       }
+    },
+    "每条按写的建议处理；没有建议的留着": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Answer each as it suggests; those without a suggestion stay"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每条按写的建议处理；没有建议的留着"
+          }
+        }
+      }
+    },
+    "Rosetta 记忆审核": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rosetta memory review"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rosetta 记忆审核"
+          }
+        }
+      }
+    },
+    "%@ 的问题": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Questions from %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 的问题"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
