@@ -172,7 +172,7 @@ final class AgentCommands {
         case "page-remove": return try removeBlocks(body)
         case "pages": return try listPages(body)
         case "page-import": return try await importPages(body)
-        case "notes": return try notesList(body)
+        case "notes": return try await notesList(body)
         case "note-read": return try noteRead(body)
         case "note-write": return try noteWrite(body)
         case "note-search": return try noteSearch(body)
@@ -587,8 +587,10 @@ final class AgentCommands {
                 "modified": ((attributes?[.modificationDate] as? Date) ?? .distantPast).formatted(.iso8601)]
     }
 
-    private func notesList(_ body: [String: Any]) throws -> [String: Any] {
+    private func notesList(_ body: [String: Any]) async throws -> [String: Any] {
+        // The folder as it is now, unless reading it hangs: then the last reading answers.
         library.reload()
+        await library.settled(within: 5)
         let folder = (body["folder"] as? String)?.trimmingCharacters(in: CharacterSet(charactersIn: "/ ")) ?? ""
         let notes = library.notes.filter { folder.isEmpty || library.path(of: $0).hasPrefix(folder + "/") }
             .sorted { library.path(of: $0).localizedStandardCompare(library.path(of: $1)) == .orderedAscending }
