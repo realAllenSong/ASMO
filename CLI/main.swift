@@ -416,7 +416,11 @@ func setUp(skill: String?) -> Never {
         let entry: [String: Any] = ["command": files.fileExists(atPath: link) ? link : me, "args": ["mcp"]]
         var servers = settings["mcpServers"] as? [String: Any] ?? [:]
         let current = servers["asmo"] as? [String: Any]
-        if current?["command"] as? String != entry["command"] as? String || current?["args"] as? [String] != ["mcp"] {
+        let currentCommand = current?["command"] as? String
+        // An entry that already runs asmo some other way (an MCP gateway such as mcp-siesta, a wrapper script) is the
+        // user's choice: keep it while its command still exists. Only add a missing entry or repair a stale one.
+        let stale = currentCommand.map { !files.fileExists(atPath: ($0 as NSString).expandingTildeInPath) } ?? true
+        if current == nil || stale {
             servers["asmo"] = entry
             settings["mcpServers"] = servers
             if let out = try? JSONSerialization.data(withJSONObject: settings, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]) {
