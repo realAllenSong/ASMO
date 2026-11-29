@@ -20,6 +20,10 @@ struct AgentQuestion: Codable, Equatable, Identifiable, Sendable {
     var reason: String?
     /// Small labels on the card ("规则", "所有项目").
     var tags: [String] = []
+    /// Where it comes from, when the asker says: the project, and the agent session (its id) that asked. 逐日's
+    /// Agents tab shows the question there; without them, under a project named after the asker.
+    var project: String?
+    var session: String?
     /// The words on the two buttons; "是" / "否" when the asker gives none.
     var yesLabel: String?
     var noLabel: String?

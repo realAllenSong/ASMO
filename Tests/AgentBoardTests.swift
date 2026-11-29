@@ -29,7 +29,17 @@ struct AgentBoardTests {
        "state": "sleeping"},
       {"client": "cursor", "title": "no id, skipped"},
       "not even an object"
-     ]
+     ],
+     "handoffs": [
+      {"id": "h1", "text": "Restart Codex", "note": "config is set", "project": "Rosetta",
+       "session": "d3ff75cb-b97b-43ed-81c7-72ee782db7d3", "done": false},
+      {"id": "h2", "text": "Review the README", "project": "mcp-siesta", "session": "", "done": false},
+      {"id": "h3", "text": "Done already", "project": "Rosetta", "session": "gone-session", "done": true},
+      {"id": "", "text": "no id, skipped"}
+     ],
+     "handoff_done": ["/x/rosetta", "handoff", "--done", "{id}"],
+     "handoff_undo": ["/x/rosetta", "handoff", "--undo", "{id}"],
+     "handoff_add": ["/x/rosetta", "handoff", "{text}", "--project", "{project}", "--session", "{session}"]
     }
     """
 
@@ -40,7 +50,8 @@ struct AgentBoardTests {
         #expect(board.sessions.map(\.id) == ["d3ff75cb-b97b-43ed-81c7-72ee782db7d3", "369cfe70", "019f8cbb-adad-7713", "g-1"])
         #expect(board.days == 7)
         #expect(board.errors["cursor"] != nil)
-        #expect(board.handoffTask == nil)
+        #expect(board.handoffs.map(\.id) == ["h1", "h2", "h3"])
+        #expect(board.handoffs[2].done)
         let first = board.sessions[0]
         #expect(first.state == .working)
         #expect(first.todos.map(\.isOpen) == [true, true])
@@ -54,41 +65,54 @@ struct AgentBoardTests {
     }
 
     @Test func aBoardWithNothingButSessionsAndAZonedDateReads() throws {
-        let board = try AgentBoard.decode(Data(#"{"sessions": [{"id": "a", "client": "x", "last_active": "2026-11-28T10:00:00Z"}], "handoff_task": "For you"}"#.utf8))
+        let board = try AgentBoard.decode(Data(#"{"sessions": [{"id": "a", "client": "x", "last_active": "2026-11-28T10:00:00Z"}]}"#.utf8))
         #expect(board.sessions.count == 1)
         #expect(board.sessions[0].lastActive == Date(timeIntervalSince1970: 1_795_860_000))
         #expect(board.sessions[0].clientName == "x")
-        #expect(board.handoffTask == "For you")
+        #expect(board.handoffs.isEmpty && board.handoffDone == nil)  // shown, but nothing to tick with
         #expect(throws: (any Error).self) { try AgentBoard.decode(Data("not json".utf8)) }
     }
 
-    @Test func oneListByProjectWithWhatWaitsFirstAndHandoffsUnderTheirProject() throws {
-        let handoffs = [AgentHandoff(id: UUID(), title: "Restart Codex", note: "rosetta · mcp-siesta is set up"),
-                        AgentHandoff(id: UUID(), title: "Pay the bill", note: "github.com/settings/billing"),
-                        AgentHandoff(id: UUID(), title: "Done already", note: "Rosetta · x", done: true)]
-        let summary = AgentBoardSummary(board: try board, handoffs: handoffs, other: "其他")
-        // Waiting: two open hand-offs and the session asking; the ticked one doesn't count.
-        #expect(summary.waitingCount == 3)
+    private func question(_ id: String, project: String? = nil, session: String? = nil, from: String = "Rosetta") -> AgentQuestion {
+        AgentQuestion(id: id, from: from, title: "Keep rule \(id)?", project: project, session: session, asked: Date(timeIntervalSince1970: 0))
+    }
+
+    @Test func oneListByProjectThenSessionWithHandoffsAndQuestionsWhereTheyCameFrom() throws {
+        let questions = [question("q1", project: "Rosetta", session: "g-1"), question("q2"), question("q3", project: "Keel")]
+        let summary = AgentBoardSummary(board: try board, questions: questions)
+        // Waiting: two open hand-offs, the session asking, three questions; the ticked hand-off doesn't count.
+        #expect(summary.waitingCount == 6)
         #expect(summary.workingCount == 1)
         #expect(summary.unfinishedCount == 1)
-        // Projects with something waiting first (Rosetta: a hand-off; startup-os: asking; 其他: a hand-off), then
-        // the rest; within those, the order of latest activity, 其他 last.
-        #expect(summary.projects.map(\.name) == ["Rosetta", "startup-os", "其他", "Codex 对话"])
+        // No 其他: every project is a real one (a question without a project goes under its asker, "Rosetta").
+        #expect(summary.projects.map(\.name) == ["Rosetta", "startup-os", "mcp-siesta", "Keel", "Codex 对话"])
         let rosetta = summary.projects[0]
-        #expect(rosetta.handoffs.map(\.title) == ["Restart Codex", "Done already"])  // the note's project, any case
-        #expect(rosetta.entries.map(\.session.id) == ["d3ff75cb-b97b-43ed-81c7-72ee782db7d3", "g-1"])  // working first
+        #expect(rosetta.handoffs.map(\.id) == ["h3"])  // its session is gone: at the top of its project
+        #expect(rosetta.questions.map(\.id) == ["q2"])
+        #expect(rosetta.entries.map(\.session.id) == ["d3ff75cb-b97b-43ed-81c7-72ee782db7d3", "g-1"])
+        #expect(rosetta.entries[0].handoffs.map(\.id) == ["h1"])  // under the session that left it
+        #expect(rosetta.entries[1].questions.map(\.id) == ["q1"])
         #expect(summary.projects[1].entries.first?.asking == true)
-        #expect(summary.projects[2].isOther && summary.projects[2].handoffs.map(\.title) == ["Pay the bill"])
-        let pcot = try #require(summary.projects[3].entries.first)
+        #expect(summary.projects[2].handoffs.map(\.text) == ["Review the README"] && summary.projects[2].entries.isEmpty)
+        #expect(summary.projects[3].questions.map(\.id) == ["q3"])
+        let pcot = try #require(summary.projects[4].entries.first)
         #expect(pcot.leftovers.map(\.text) == ["Log in to OpenReview", "Check every number", "Final read"])
         #expect(pcot.leftovers.map(\.replaced) == [false, true, true])
         #expect(pcot.leftovers[0].forYou)
     }
 
+    @Test func handoffCommandsAreFilledArgumentByArgumentNeverAsAShellLine() throws {
+        let board = try board
+        #expect(AgentBoard.command(board.handoffDone, ["id": "h1"]) == ["/x/rosetta", "handoff", "--done", "h1"])
+        let add = AgentBoard.command(board.handoffAdd, ["text": "log in; rm -rf ~", "project": "Codex 对话", "session": "codex:019f"])
+        #expect(add == ["/x/rosetta", "handoff", "log in; rm -rf ~", "--project", "Codex 对话", "--session", "codex:019f"])
+        #expect(AgentBoard.command(nil, ["id": "h1"]) == nil)
+    }
+
     @Test func dismissedLeftoversAndQuestionsStayGoneUntilAskedAgain() throws {
         let board = try board
         func pcot(_ dismissed: Set<String>) -> AgentBoardSummary.Entry? {
-            AgentBoardSummary(board: board, handoffs: [], dismissed: dismissed).projects
+            AgentBoardSummary(board: board, dismissed: dismissed).projects
                 .flatMap(\.entries).first { $0.session.title == "Audio PCOT" }
         }
         let leftovers = try #require(pcot([])).leftovers
@@ -96,14 +120,14 @@ struct AgentBoardTests {
         #expect(pcot(dismissed)?.leftovers.map(\.text) == ["Final read"])
         dismissed.insert(leftovers[2].id)
         dismissed.insert(AgentBoardSummary.askKey(board.sessions[1]))
-        let none = AgentBoardSummary(board: board, handoffs: [], dismissed: dismissed)
+        let none = AgentBoardSummary(board: board, dismissed: dismissed)
         #expect(none.unfinishedCount == 0)
-        #expect(none.waitingCount == 0)
+        #expect(none.waitingCount == 2)  // the two open hand-offs only
         #expect(pcot(dismissed)?.leftovers.isEmpty == true)  // the session itself still shows, under its project
         // The same session asking again later shows again.
         var later = board
         later.sessions[1].lastActive = Date(timeIntervalSince1970: 1_900_000_000)
-        #expect(AgentBoardSummary(board: later, handoffs: [], dismissed: dismissed).waitingCount == 1)
+        #expect(AgentBoardSummary(board: later, dismissed: dismissed).waitingCount == 3)
     }
 
     @Test func aLiveSessionGoesToItsTabOrAppAndAStoppedOneIsResumedInATerminal() throws {
@@ -165,34 +189,5 @@ struct AgentBoardTests {
         await #expect(throws: (any Error).self) {
             try await AgentBoardSource(kind: .file("/nonexistent/board.json")).read(home: home)
         }
-    }
-}
-
-struct AgentHandoffTests {
-    private let today = PlanDate(year: 2026, month: 11, day: 28)
-
-    private func item(_ title: String, parent: UUID? = nil, done: Bool = false, day: Int? = 28, created: Double = 0) -> AgentHandoff.Item {
-        AgentHandoff.Item(id: UUID(), parent: parent, title: title, done: done,
-                          day: day.map { PlanDate(year: 2026, month: 11, day: $0) }, created: Date(timeIntervalSince1970: created))
-    }
-
-    @Test func handoffsAreTheSubtasksOfOpenAndTodaysHandoffTasksTickedOnesKept() {
-        let old = item("待你处理（agent 交接）", day: 26)
-        let task = item("待你处理（agent 交接）", day: 28)
-        let finished = item("待你处理（agent 交接）", done: true, day: 28, created: 5)
-        let future = item("待你处理（agent 交接）", day: 30, created: 9)
-        var items = [old, task, finished, future, item("买菜")]
-        items.append(item("重启 Codex", parent: task.id, created: 2))
-        items.append(item("实测 Spill", parent: task.id, created: 1))
-        items.append(item("审 PR", parent: task.id, done: true, created: 3))
-        items.append(item("旧的", parent: old.id, created: 1.5))
-        items.append(item("昨天做完的", parent: finished.id, done: true, created: 6))
-        #expect(AgentHandoff.task(in: items, prefix: AgentHandoff.defaultTask, today: today)?.id == task.id)
-        // Every open hand-off task up to today, and today's done one; ticked ones stay, in the order added.
-        let shown = AgentHandoff.today(in: items, prefix: AgentHandoff.defaultTask, today: today)
-        #expect(shown.map(\.title) == ["实测 Spill", "旧的", "重启 Codex", "审 PR", "昨天做完的"])
-        #expect(shown.map(\.done) == [false, false, false, true, true])
-        #expect(AgentHandoff.today(in: [item("买菜")], prefix: AgentHandoff.defaultTask, today: today).isEmpty)
-        #expect(AgentHandoff.today(in: items, prefix: "For you", today: today).isEmpty)
     }
 }

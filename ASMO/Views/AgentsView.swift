@@ -2,18 +2,14 @@
 import AppKit
 import SwiftUI
 
-/// The 「Agents」 view: every coding-agent session on this Mac, read from the source (AgentDesk). It opens with one
-/// sentence of what is true, then one list by project: each project's hand-offs, then its sessions, each with its
-/// plan, marked where something waits for the person and where it is done. Nothing here sends anything to an agent:
-/// the actions tick a hand-off (and untick it), put a leftover among the hand-offs, forget a leftover, open a session
-/// where it lives, copy its resume command, open its folder.
+/// The 「Agents」 tab: everything agents generate for the person, and nothing of it on the planner's days. It opens
+/// with one sentence of what is true, then one list by project → session → what the session left for the person
+/// (hand-offs, yes/no questions, a question it ended on) and its plan, marked where something waits and where it is
+/// done. Nothing here sends anything to an agent: the actions tick a hand-off (and untick it), answer a question,
+/// make a leftover a hand-off, forget a leftover, open a session where it lives, copy its resume command, open its
+/// folder.
 struct AgentsScreen: View {
     let theme: PlannerTheme
-    let handoffs: [AgentHandoff]
-    /// Ticks or unticks a hand-off in the planner.
-    let toggle: (AgentHandoff) -> Void
-    /// Puts a leftover among the hand-offs (a subtask of today's hand-off task).
-    let handOff: (AgentSession, String) -> Void
     /// Says something in the planner's notice bar, with an undo.
     let announce: (String, (() -> Void)?) -> Void
 
@@ -21,6 +17,7 @@ struct AgentsScreen: View {
     var scrolls = true
 
     @State private var desk = AgentDesk.shared
+    private var questions: QuestionDesk { QuestionDesk.shared }
     /// Projects and sessions the person opened or closed (the rest follow what needs them).
     @State private var opened: Set<String> = []
     @State private var closed: Set<String> = []
@@ -28,8 +25,8 @@ struct AgentsScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var summary: AgentBoardSummary {
-        AgentBoardSummary(board: desk.board ?? AgentBoard(), handoffs: handoffs, dismissed: desk.dismissed,
-                          other: String(localized: "其他"))
+        AgentBoardSummary(board: desk.board ?? AgentBoard(), questions: questions.open + questions.recentlyAnswered,
+                          dismissed: desk.dismissed)
     }
 
     var body: some View {
@@ -54,7 +51,7 @@ struct AgentsScreen: View {
         let summary = summary
         return VStack(alignment: .leading, spacing: 0) {
             header(summary)
-            if desk.board == nil, let failure = desk.failure {
+            if desk.board == nil, let failure = desk.failure, summary.projects.isEmpty {
                 failed(failure)
             } else if !summary.projects.isEmpty {
                 rule.padding(.top, 22)
@@ -96,7 +93,8 @@ struct AgentsScreen: View {
     }
 
     private func headline(_ summary: AgentBoardSummary) -> String {
-        if desk.board == nil {
+        if desk.board == nil, summary.projects.isEmpty {
+            if !desk.available { return String(localized: "agent 有问题要你拍板时，会出现在这里") }
             return desk.failure == nil ? String(localized: "正在读取 agent 会话…") : String(localized: "读不到 agent 会话")
         }
         var parts: [String] = []
@@ -167,13 +165,7 @@ struct AgentsScreen: View {
             .buttonStyle(.plain)
             if open {
                 VStack(alignment: .leading, spacing: 0) {
-                    if !project.handoffs.isEmpty {
-                        Text("交给你的").font(.system(size: 11.5, weight: .medium)).foregroundStyle(theme.accent)
-                            .padding(.bottom, 2)
-                    }
-                    ForEach(project.handoffs) { item in
-                        HandoffRow(handoff: item, theme: theme) { toggle(item) }
-                    }
+                    waits(project.handoffs, project.questions)
                     ForEach(project.entries) { entry in sessionBlock(entry) }
                 }
                 .padding(.leading, 25).padding(.bottom, 12)
@@ -205,10 +197,11 @@ struct AgentsScreen: View {
         let session = entry.session
         let key = "session:" + session.id
         let lines = steps(entry)
-        let open = !lines.isEmpty && isOpen(key, byDefault: entry.asking || session.state == .working || !entry.leftovers.isEmpty)
+        let has = !lines.isEmpty || !entry.handoffs.isEmpty || !entry.questions.isEmpty
+        let open = has && isOpen(key, byDefault: entry.waiting > 0 || session.state == .working || !entry.leftovers.isEmpty)
         let all = showAll.contains(key)
         return VStack(alignment: .leading, spacing: 0) {
-            SessionLine(entry: entry, theme: theme, open: open, expandable: !lines.isEmpty,
+            SessionLine(entry: entry, theme: theme, open: open, expandable: has,
                         toggle: { flip(key, open) }, jump: jump, copy: copy, reveal: reveal,
                         dismissAsk: {
                             let ask = AgentBoardSummary.askKey(session)
@@ -219,13 +212,14 @@ struct AgentsScreen: View {
             if open {
                 let shown = all ? lines : Array(lines.prefix(8))
                 VStack(alignment: .leading, spacing: 0) {
+                    waits(entry.handoffs, entry.questions)
                     ForEach(Array(shown.enumerated()), id: \.offset) { _, line in
                         switch line {
                         case .caption(let text):
                             Text(verbatim: text).font(.system(size: 11.5)).foregroundStyle(theme.quiet).padding(.top, 5).padding(.bottom, 1)
                         case .step(let step, let leftover):
-                            StepRow(step: step, leftover: leftover, theme: theme,
-                                    handOff: { handOff(session, $0.text) },
+                            StepRow(step: step, leftover: leftover, theme: theme, canHandOff: desk.canHandOff,
+                                    handOff: { handOff($0, from: session) },
                                     dismiss: { dismiss([$0], what: $0.text) })
                         }
                     }
@@ -286,7 +280,37 @@ struct AgentsScreen: View {
         return lines
     }
 
+    /// What a project or a session left for the person: hand-offs to tick, yes/no questions to answer.
+    @ViewBuilder private func waits(_ handoffs: [AgentHandoff], _ asked: [AgentQuestion]) -> some View {
+        if !handoffs.isEmpty || !asked.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(asked) { question in QuestionRow(question: question, theme: theme) }
+                ForEach(handoffs) { item in
+                    HandoffRow(handoff: item, theme: theme, enabled: desk.canTick) { toggle(item) }
+                }
+            }
+            .padding(.bottom, 4)
+        }
+    }
+
     // MARK: Actions
+
+    private func toggle(_ handoff: AgentHandoff) {
+        Task {
+            if let failure = await desk.toggle(handoff) { announce(String(localized: "没能改：\(failure)"), nil) }
+        }
+    }
+
+    private func handOff(_ leftover: AgentBoardSummary.Leftover, from session: AgentSession) {
+        Task {
+            if let failure = await desk.handOff(leftover.text, from: session) {
+                announce(String(localized: "没能交给你：\(failure)"), nil)
+            } else {
+                desk.dismiss([leftover.id])
+                announce(String(localized: "「\(leftover.text)」交给你了")) { desk.undismiss([leftover.id]) }
+            }
+        }
+    }
 
     private func dismiss(_ leftovers: [AgentBoardSummary.Leftover], what: String) {
         let keys = leftovers.map(\.id)
@@ -375,26 +399,103 @@ private struct QuietButton: View {
 private struct HandoffRow: View {
     let handoff: AgentHandoff
     let theme: PlannerTheme
+    let enabled: Bool
     let toggle: () -> Void
 
     var body: some View {
-        Button(action: toggle) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
+        // Read-only when the source gives no way to tick (a plain file): it looks the same, the click does nothing.
+        Button { if enabled { toggle() } } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 9) {
                 ASMOCheckbox(complete: handoff.done, theme: theme)
                     .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4.5 }
-                Text(verbatim: handoff.title).font(.system(size: 13.5))
-                    .foregroundStyle(handoff.done ? theme.quiet : theme.ink)
+                (Text(verbatim: handoff.text).foregroundColor(handoff.done ? theme.quiet : theme.ink)
+                 + Text(verbatim: handoff.done ? "" : "  " + String(localized: "等你")).font(.system(size: 11.5, weight: .medium))
+                    .foregroundColor(theme.accent))
+                    .font(.system(size: 13.5))
                     .strikethrough(handoff.done, color: theme.quiet)
                     .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
-            .padding(.vertical, 5)
+            .padding(.vertical, 4)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(handoff.note.isEmpty ? String(localized: "做完了就勾掉（和今天「待你处理」里的是同一项）") : handoff.note)
-        .accessibilityLabel(Text(verbatim: handoff.title))
+        .help(handoff.note.isEmpty ? String(localized: "做完了就勾掉；再点一下取消") : handoff.note)
+        .accessibilityLabel(Text(verbatim: handoff.text))
         .accessibilityValue(Text(handoff.done ? String(localized: "已完成") : String(localized: "等你")))
+    }
+}
+
+/// A yes/no question an agent asked (`asmo ask`): what to decide, why, what it suggests, ✗ and ✓. Answered here, it
+/// stays as a quiet line with 撤销 until the asker reads the answer.
+private struct QuestionRow: View {
+    let question: AgentQuestion
+    let theme: PlannerTheme
+    private var desk: QuestionDesk { QuestionDesk.shared }
+
+    var body: some View {
+        if question.isOpen { open } else { answered }
+    }
+
+    private var yes: String { question.yesLabel ?? String(localized: "是") }
+    private var no: String { question.noLabel ?? String(localized: "否") }
+
+    private var open: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .firstTextBaseline, spacing: 9) {
+                Image(systemName: "questionmark.circle").font(.system(size: 13)).foregroundStyle(theme.accent).frame(width: 17)
+                Text(verbatim: question.title).font(.system(size: 13.5)).foregroundStyle(theme.ink)
+                    .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                Spacer(minLength: 8)
+                answer(.no, "xmark", no)
+                answer(.yes, "checkmark", yes)
+            }
+            Group {
+                if let why = question.why, !why.isEmpty {
+                    Text(String(localized: "为什么问：\(why)")).foregroundStyle(theme.quiet)
+                }
+                if let suggest = question.suggest {
+                    (Text(suggest == .yes ? String(localized: "建议\(yes)") : String(localized: "建议\(no)"))
+                        .fontWeight(.semibold).foregroundColor(theme.accent)
+                     + Text(verbatim: question.reason.map { "  " + $0 } ?? "").foregroundColor(theme.ink.opacity(0.8)))
+                }
+            }
+            .font(.system(size: 12.5)).fixedSize(horizontal: false, vertical: true)
+            .padding(.leading, 26)
+        }
+        .padding(.vertical, 5)
+    }
+
+    private func answer(_ value: AgentQuestion.Answer, _ symbol: String, _ label: String) -> some View {
+        let suggested = question.suggest == value
+        return Button {
+            withAnimation(.easeOut(duration: 0.2)) { desk.answer(question.id, value) }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: symbol).font(.system(size: 10, weight: .bold))
+                Text(verbatim: label).font(.system(size: 12.5, weight: suggested ? .semibold : .regular))
+            }
+            .foregroundStyle(suggested ? theme.accent : theme.ink)
+            .padding(.horizontal, 9).frame(height: 24)
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(suggested ? theme.accent : theme.line, lineWidth: 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(suggested ? String(localized: "\(label)（建议）") : label)
+    }
+
+    private var answered: some View {
+        let label = question.answer == .yes ? yes : no
+        return HStack(alignment: .firstTextBaseline, spacing: 9) {
+            Image(systemName: question.answer == .yes ? "checkmark" : "xmark").font(.system(size: 10, weight: .bold))
+                .foregroundStyle(theme.quiet).frame(width: 17)
+            (Text(String(localized: "已\(label)")) + Text(verbatim: "  " + question.title))
+                .font(.system(size: 13)).foregroundStyle(theme.quiet).lineLimit(1).truncationMode(.tail)
+            Spacer(minLength: 8)
+            Button("撤销") { withAnimation(.easeOut(duration: 0.2)) { desk.answer(question.id, nil) } }
+                .buttonStyle(.plain).font(.system(size: 12.5)).foregroundStyle(theme.accent)
+        }
+        .padding(.vertical, 4)
     }
 }
 
@@ -483,6 +584,7 @@ private struct StepRow: View {
     let step: AgentSession.Step
     let leftover: AgentBoardSummary.Leftover?
     let theme: PlannerTheme
+    let canHandOff: Bool
     let handOff: (AgentBoardSummary.Leftover) -> Void
     let dismiss: (AgentBoardSummary.Leftover) -> Void
     @State private var hovered = false
@@ -500,8 +602,10 @@ private struct StepRow: View {
             Spacer(minLength: 8)
             if let leftover {
                 HStack(spacing: 1) {
-                    QuietButton(label: String(localized: "放进待你处理"), help: String(localized: "放进今天的「待你处理」，做完在这里或那里勾掉"),
-                                color: theme.accent) { handOff(leftover) }
+                    if canHandOff {
+                        QuietButton(label: String(localized: "交给我"), help: String(localized: "记成这个会话交给你的事，做完在这里勾掉"),
+                                    color: theme.accent) { handOff(leftover) }
+                    }
                     QuietButton(label: String(localized: "不用了"), color: theme.quiet) { dismiss(leftover) }
                 }
                 .opacity(hovered ? 1 : 0)

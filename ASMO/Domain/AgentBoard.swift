@@ -2,8 +2,9 @@ import Foundation
 
 // The 「Agents」 view: what every coding-agent session on this Mac is doing, what it left unfinished, and what waits
 // for the person. 逐日 doesn't read any agent's files itself. Something else (Rosetta's `rosetta sessions --json`, or
-// any command or file that prints the same shape) describes the sessions, and 逐日 only shows them. The contract is
-// written down in docs/agents-board.md.
+// any command or file that prints the same shape) describes the sessions and the hand-offs, and 逐日 only shows them
+// (and, when the source says how, ticks hand-offs off through it). The contract is in the README ("The Agents view").
+// Nothing agents generate is ever put on the planner's days: those are the person's own.
 
 /// One reading of the sessions, as the source printed it. Every field but `sessions` may be missing.
 struct AgentBoard: Decodable, Equatable, Sendable {
@@ -11,30 +12,56 @@ struct AgentBoard: Decodable, Equatable, Sendable {
     /// How far back the sessions go, in days.
     var days: Double?
     var sessions: [AgentSession] = []
+    /// What agents left for the person: under a session when `session` names one on the board, else under `project`.
+    var handoffs: [AgentHandoff] = []
     /// Clients the source couldn't read this time ("cursor": "…"), shown as one quiet line.
     var errors: [String: String] = [:]
-    /// The start of the title of the planner task whose subtasks are hand-offs ("待你处理" by default).
-    var handoffTask: String?
+    /// How to change hand-offs: argv templates with {id}, {text}, {project}, {session}, {cwd}. Without them the
+    /// hand-offs are shown but can't be ticked here.
+    var handoffDone: [String]?
+    var handoffUndo: [String]?
+    var handoffAdd: [String]?
 
-    enum CodingKeys: String, CodingKey { case generated, days, sessions, errors, handoffTask = "handoff_task" }
+    enum CodingKeys: String, CodingKey {
+        case generated, days, sessions, handoffs, errors
+        case handoffDone = "handoff_done", handoffUndo = "handoff_undo", handoffAdd = "handoff_add"
+    }
 
-    init(generated: Date? = nil, days: Double? = nil, sessions: [AgentSession] = [], errors: [String: String] = [:],
-         handoffTask: String? = nil) {
+    init(generated: Date? = nil, days: Double? = nil, sessions: [AgentSession] = [], handoffs: [AgentHandoff] = [],
+         errors: [String: String] = [:], handoffDone: [String]? = nil, handoffUndo: [String]? = nil, handoffAdd: [String]? = nil) {
         self.generated = generated
         self.days = days
         self.sessions = sessions
+        self.handoffs = handoffs
         self.errors = errors
-        self.handoffTask = handoffTask
+        self.handoffDone = handoffDone
+        self.handoffUndo = handoffUndo
+        self.handoffAdd = handoffAdd
     }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         generated = (try? c.decodeIfPresent(String.self, forKey: .generated)).flatMap { $0.flatMap(AgentBoard.date) }
         days = try? c.decodeIfPresent(Double.self, forKey: .days)
-        // One malformed session is skipped, not the whole board.
+        // One malformed session or hand-off is skipped, not the whole board.
         sessions = ((try? c.decodeIfPresent([Lenient<AgentSession>].self, forKey: .sessions)) ?? nil)?.compactMap(\.value) ?? []
+        handoffs = ((try? c.decodeIfPresent([Lenient<AgentHandoff>].self, forKey: .handoffs)) ?? nil)?.compactMap(\.value) ?? []
         errors = (try? c.decodeIfPresent([String: String].self, forKey: .errors)) ?? nil ?? [:]
-        handoffTask = (try? c.decodeIfPresent(String.self, forKey: .handoffTask)) ?? nil
+        func argv(_ key: CodingKeys) -> [String]? {
+            ((try? c.decodeIfPresent([String].self, forKey: key)) ?? nil).flatMap { $0.isEmpty ? nil : $0 }
+        }
+        handoffDone = argv(.handoffDone)
+        handoffUndo = argv(.handoffUndo)
+        handoffAdd = argv(.handoffAdd)
+    }
+
+    /// A template filled in: each "{name}" inside an argument is replaced; arguments stay separate (never a shell
+    /// line), so nothing in a value can become a command.
+    static func command(_ template: [String]?, _ values: [String: String]) -> [String]? {
+        guard let template, !template.isEmpty else { return nil }
+        return template.map { part in
+            values.reduce(part) { $0.replacingOccurrences(of: "{\($1.key)}", with: $1.value) }
+        }
     }
 
     static func decode(_ data: Data) throws -> AgentBoard {
@@ -186,64 +213,45 @@ struct AgentSession: Decodable, Equatable, Identifiable, Sendable {
     }
 }
 
-/// A hand-off: something only the person can do, kept as a subtask in the planner (`rosetta handoff` puts them under
-/// the day's 「待你处理」 task). Ticking it checks the subtask; ticking again unchecks it.
-struct AgentHandoff: Equatable, Identifiable, Sendable {
-    var id: UUID
-    var title: String
-    var note: String
+/// A hand-off: something only the person can do (install, grant a permission, review, decide), left by an agent
+/// session. The source keeps them (Rosetta: `rosetta handoff`); ticking one runs the source's done/undo command.
+struct AgentHandoff: Decodable, Equatable, Identifiable, Sendable {
+    var id: String
+    var text: String
+    var note: String = ""
+    var project: String = ""
+    /// The id of the session on the board it belongs to ("" when none is known).
+    var session: String = ""
     var done = false
 
-    /// The project it belongs to: `rosetta handoff --project P` writes "P · how" as the note. Only a name the board
-    /// knows counts, so a note that merely has a dot in it isn't taken for a project.
-    func project(among names: [String]) -> String? {
-        let head = note.components(separatedBy: " · ").first?.trimmingCharacters(in: .whitespaces) ?? ""
-        guard !head.isEmpty else { return nil }
-        return names.first { $0.caseInsensitiveCompare(head) == .orderedSame }
+    enum CodingKeys: String, CodingKey { case id, text, note, project, session, done }
+
+    init(id: String, text: String, note: String = "", project: String = "", session: String = "", done: Bool = false) {
+        self.id = id
+        self.text = text
+        self.note = note
+        self.project = project
+        self.session = session
+        self.done = done
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func text(_ key: CodingKeys) -> String { ((try? c.decodeIfPresent(String.self, forKey: key)) ?? nil) ?? "" }
+        id = text(.id)
+        self.text = text(.text)
+        guard !id.isEmpty, !self.text.isEmpty else {
+            throw DecodingError.dataCorruptedError(forKey: .id, in: c, debugDescription: "A hand-off needs an id and a text.")
+        }
+        note = text(.note)
+        project = text(.project)
+        session = text(.session)
+        done = ((try? c.decodeIfPresent(Bool.self, forKey: .done)) ?? nil) ?? false
     }
 }
 
-extension AgentHandoff {
-    /// What a planner item looks like to the hand-off rules.
-    struct Item: Equatable, Sendable {
-        var id: UUID
-        var parent: UUID?
-        var title: String
-        var note = ""
-        var done = false
-        var day: PlanDate?
-        var created = Date.distantPast
-    }
-
-    /// The default start of the hand-off task's title (what `rosetta handoff` writes).
-    static let defaultTask = "待你处理"
-
-    private static func isTask(_ item: Item, prefix: String) -> Bool {
-        item.parent == nil && item.title.hasPrefix(prefix) && item.day?.day != nil
-    }
-
-    /// The open hand-off task new hand-offs go under: a top-level item, not done, whose title starts with `prefix`, on
-    /// today or carried from before (the latest such day). Nil when there is none.
-    static func task(in items: [Item], prefix: String, today: PlanDate) -> Item? {
-        items.filter { isTask($0, prefix: prefix) && !$0.done && $0.day!.dayOnly <= today.dayOnly }
-            .max { ($0.day!.dayOnly, $0.created) < ($1.day!.dayOnly, $1.created) }
-    }
-
-    /// The hand-offs to show today, in the order they were added: every subtask of an open hand-off task, and of
-    /// today's (checked ones stay in place for the day, so a tick can be seen and taken back).
-    static func today(in items: [Item], prefix: String, today: PlanDate) -> [AgentHandoff] {
-        let tasks = Set(items.filter { item in
-            guard isTask(item, prefix: prefix) else { return false }
-            let day = item.day!.dayOnly
-            return day == today.dayOnly || (!item.done && day <= today.dayOnly)
-        }.map(\.id))
-        return items.filter { $0.parent.map(tasks.contains) ?? false }.sorted { $0.created < $1.created }
-            .map { AgentHandoff(id: $0.id, title: $0.title, note: $0.note, done: $0.done) }
-    }
-}
-
-/// What the view shows, worked out from a reading, today's hand-offs and what the person said they no longer need:
-/// one list by project, each with its hand-offs and its sessions, and each session with its plan.
+/// What the view shows, worked out from a reading, the agents' questions and what the person said they no longer
+/// need: one list by project → session → its hand-offs, questions and plan.
 struct AgentBoardSummary: Equatable, Sendable {
     /// One thing a session left unfinished.
     struct Leftover: Equatable, Identifiable, Sendable {
@@ -263,19 +271,25 @@ struct AgentBoardSummary: Equatable, Sendable {
         var asking: Bool
         /// What it left unfinished (open steps of a stopped session, steps a later plan dropped), minus dismissed.
         var leftovers: [Leftover]
+        var handoffs: [AgentHandoff] = []
+        var questions: [AgentQuestion] = []
+
+        var waiting: Int { (asking ? 1 : 0) + handoffs.filter { !$0.done }.count + questions.filter(\.isOpen).count }
     }
 
     struct Project: Equatable, Identifiable, Sendable {
         var id: String { name }
-        /// The project's name, or nil for the hand-offs no project claims (shown as 其他).
         var name: String
-        var isOther = false
+        /// Hand-offs and questions that belong to the project but to no session on the board.
         var handoffs: [AgentHandoff] = []
+        var questions: [AgentQuestion] = []
         var entries: [Entry] = []
 
         var working: Int { entries.filter { $0.session.state == .working }.count }
-        /// Hand-offs not yet done and sessions asking.
-        var waiting: Int { handoffs.filter { !$0.done }.count + entries.filter(\.asking).count }
+        /// Hand-offs not yet done, open questions and sessions asking.
+        var waiting: Int {
+            handoffs.filter { !$0.done }.count + questions.filter(\.isOpen).count + entries.reduce(0) { $0 + $1.waiting }
+        }
         var unfinished: Int { entries.filter { !$0.leftovers.isEmpty }.count }
     }
 
@@ -299,13 +313,20 @@ struct AgentBoardSummary: Equatable, Sendable {
         session.project.isEmpty ? (session.cwd as NSString).lastPathComponent : session.project
     }
 
-    init(board: AgentBoard, handoffs: [AgentHandoff], dismissed: Set<String> = [], other: String = "其他") {
+    /// `questions`: the agents' yes/no questions to show (open ones, and ones answered here that can still be taken
+    /// back). One with no project goes under a project named after its asker ("Rosetta").
+    init(board: AgentBoard, questions: [AgentQuestion] = [], dismissed: Set<String> = []) {
         let rank: [AgentSession.State: Int] = [.working: 0, .idle: 1, .ended: 2]
         var order: [String] = []
         var byName: [String: Project] = [:]
+        var owners: [String: String] = [:]  // session id → project
+        func project(_ name: String) {
+            if byName[name] == nil { order.append(name); byName[name] = Project(name: name) }
+        }
         for session in board.sessions.sorted(by: { ($0.lastActive ?? .distantPast) > ($1.lastActive ?? .distantPast) }) {
             let name = Self.projectName(session)
-            if byName[name] == nil { order.append(name); byName[name] = Project(name: name) }
+            project(name)
+            owners[session.id] = name
             let asking = !session.waiting.isEmpty && session.state != .working && !dismissed.contains(Self.askKey(session))
             var leftovers: [Leftover] = []
             if session.dropped, session.state != .working {
@@ -316,20 +337,31 @@ struct AgentBoardSummary: Equatable, Sendable {
             }
             byName[name]!.entries.append(Entry(session: session, asking: asking, leftovers: leftovers))
         }
-        var others: [AgentHandoff] = []
-        for handoff in handoffs {
-            if let name = handoff.project(among: order) { byName[name]!.handoffs.append(handoff) } else { others.append(handoff) }
+        func attach(project name: String, session: String, _ put: (inout Entry) -> Void, else loose: (inout Project) -> Void) {
+            if !session.isEmpty, let owner = owners[session], let i = byName[owner]!.entries.firstIndex(where: { $0.session.id == session }) {
+                put(&byName[owner]!.entries[i])
+            } else {
+                project(name)
+                loose(&byName[name]!)
+            }
         }
-        var projects = order.map { name -> Project in
+        for handoff in board.handoffs {
+            let name = handoff.project.isEmpty ? "—" : handoff.project
+            attach(project: name, session: handoff.session, { $0.handoffs.append(handoff) }, else: { $0.handoffs.append(handoff) })
+        }
+        for question in questions {
+            let name = (question.project ?? "").isEmpty ? question.from : question.project!
+            attach(project: name, session: question.session ?? "", { $0.questions.append(question) }, else: { $0.questions.append(question) })
+        }
+        let projects = order.map { name -> Project in
             var project = byName[name]!
-            // Within a project: asking first, then working, then the latest.
+            // Within a project: what waits first, then working, then the latest.
             project.entries.sort {
-                ($0.asking ? 0 : 1, rank[$0.session.state] ?? 3, -($0.session.lastActive?.timeIntervalSince1970 ?? 0))
-                    < ($1.asking ? 0 : 1, rank[$1.session.state] ?? 3, -($1.session.lastActive?.timeIntervalSince1970 ?? 0))
+                ($0.waiting > 0 ? 0 : 1, rank[$0.session.state] ?? 3, -($0.session.lastActive?.timeIntervalSince1970 ?? 0))
+                    < ($1.waiting > 0 ? 0 : 1, rank[$1.session.state] ?? 3, -($1.session.lastActive?.timeIntervalSince1970 ?? 0))
             }
             return project
         }
-        if !others.isEmpty { projects.append(Project(name: other, isOther: true, handoffs: others)) }
         // What waits for the person first, then what is at work, then what was left unfinished; else latest first.
         let position = Dictionary(uniqueKeysWithValues: projects.enumerated().map { ($1.id, $0) })
         self.projects = projects.sorted {
@@ -480,6 +512,12 @@ struct AgentBoardSource: Equatable, Sendable {
                 continuation.resume(with: Result { try Self.readNow(kind, home: home, timeout: timeout) })
             }
         }
+    }
+
+    /// Runs one of the source's own commands (an argv from the board, never a shell line), with a time limit.
+    static func run(_ argv: [String], home: String, timeout: TimeInterval = 20) async throws -> Data {
+        guard let program = argv.first else { throw Failure(message: "no command") }
+        return try await AgentBoardSource(kind: .program(program, Array(argv.dropFirst()))).read(home: home, timeout: timeout)
     }
 
     /// Output past this is not a board.

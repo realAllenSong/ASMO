@@ -1435,8 +1435,7 @@ struct PlannerView: View {
                     Rectangle().fill(theme.line.opacity(0.6)).frame(width: 1)
                 }
                 if agentsOpen {
-                    AgentsScreen(theme: theme, handoffs: agentHandoffs, toggle: toggleHandoff, handOff: addHandoff,
-                                 announce: { text, undo in announce(text, undo: undo) })
+                    AgentsScreen(theme: theme, announce: { text, undo in announce(text, undo: undo) })
                         .background(theme.sheet)
                 } else if let openNote, ExcalidrawFile.isDrawing(openNote.lastPathComponent) {
                     DrawingScreen(url: openNote, theme: theme, library: noteLibrary, back: noteBefore(openNote).map { previous in { self.openNote = previous } })
@@ -1560,8 +1559,8 @@ struct PlannerView: View {
             railButton("calendar", label: "日程", shortcut: "1", selected: sidebarMode == "days" && !agentsOpen) { showDays() }
             railButton("doc.text", label: "笔记", shortcut: "2", selected: sidebarMode == "notes" && !agentsOpen) { showNotes() }
             railButton("magnifyingglass", label: "搜索笔记和日程 ⌘P", shortcut: nil, selected: false) { findingNote = true }
-            if AgentDesk.shared.available {
-                // The agent sessions on this Mac (shown only when something describes them, e.g. Rosetta).
+            if AgentDesk.shared.available || !QuestionDesk.shared.book.questions.isEmpty {
+                // Everything agents generate for the person (sessions, hand-offs, their questions), never the days.
                 railButton("bubble.left.and.text.bubble.right", label: "Agent 会话", shortcut: "3", selected: agentsOpen) { showAgents() }
                     .overlay(alignment: .topTrailing) {
                         let waiting = agentWaiting
@@ -1570,15 +1569,6 @@ struct PlannerView: View {
                                 .padding(.horizontal, 4).frame(minWidth: 15, minHeight: 15).background(theme.accent, in: Capsule())
                                 .offset(x: 3, y: -2).allowsHitTesting(false)
                         }
-                    }
-            }
-            if !QuestionDesk.shared.open.isEmpty {
-                // Agents' questions wait: the count, and a click brings their panel back.
-                railButton("checklist", label: "待你确认", shortcut: nil, selected: false) { QuestionsPanel.shared.show() }
-                    .overlay(alignment: .topTrailing) {
-                        Text("\(QuestionDesk.shared.open.count)").font(.system(size: 9, weight: .bold)).foregroundStyle(theme.onAccent)
-                            .padding(.horizontal, 4).frame(minWidth: 15, minHeight: 15).background(theme.accent, in: Capsule())
-                            .offset(x: 3, y: -2).allowsHitTesting(false)
                     }
             }
             Spacer()
@@ -1634,68 +1624,13 @@ struct PlannerView: View {
         withAnimation(reduceMotion ? nil : .smooth(duration: 0.2)) { agentsOpen = true }
     }
 
-    // MARK: Agents: hand-offs are the open subtasks of the day's 「待你处理」 task (what `rosetta handoff` writes)
-
-    private var handoffPrefix: String { AgentDesk.shared.board?.handoffTask ?? AgentHandoff.defaultTask }
-
-    private var handoffItems: [AgentHandoff.Item] {
-        tasks.map { AgentHandoff.Item(id: $0.id, parent: $0.parentID, title: $0.title, note: $0.note, done: $0.completed,
-                                      day: $0.schedule, created: $0.createdAt) }
-    }
-
-    private var agentHandoffs: [AgentHandoff] {
-        AgentHandoff.today(in: handoffItems, prefix: handoffPrefix, today: clock.today)
-    }
-
-    /// What waits for the person, for the rail's count: open hand-offs and sessions asking (from the last reading).
+    /// What waits for the person in the Agents tab, for the rail's count: hand-offs not done, questions not answered,
+    /// sessions that ended on a question (from the last reading).
     private var agentWaiting: Int {
         let desk = AgentDesk.shared
-        guard desk.board != nil || !agentHandoffs.isEmpty else { return 0 }
-        return AgentBoardSummary(board: desk.board ?? AgentBoard(), handoffs: agentHandoffs, dismissed: desk.dismissed).waitingCount
-    }
-
-    /// Ticks or unticks a hand-off; it stays in place either way, so ticking again is the undo.
-    private func toggleHandoff(_ handoff: AgentHandoff) {
-        guard let task = tasks.first(where: { $0.id == handoff.id }) else { return }
-        withAnimation(reduceMotion ? nil : .smooth(duration: 0.2)) { task.completed.toggle(); persist() }
-    }
-
-    /// Puts something a session left among the hand-offs: a subtask of today's hand-off task, made if there is none.
-    private func addHandoff(_ session: AgentSession, _ text: String) {
-        let title = text.trimmed
-        guard !title.isEmpty else { return }
-        let today = clock.today.dayOnly
-        var made: [TaskRecord] = []
-        let parent: TaskRecord
-        if let found = AgentHandoff.task(in: handoffItems, prefix: handoffPrefix, today: today),
-           let record = tasks.first(where: { $0.id == found.id }) {
-            parent = record
-        } else {
-            // The same title and note `rosetta handoff` gives it, so both find the same task.
-            parent = TaskRecord(title: handoffPrefix + "（agent 交接）",
-                                note: "由 agent 会话整理：这些事需要你本人动手或拍板。做完一项勾一项。", schedule: today)
-            context.insert(parent)
-            made.append(parent)
-        }
-        // Shown among the hand-offs now, so no longer among the leftovers.
-        let leftover = AgentBoardSummary.key(session: session.id, text: text)
-        AgentDesk.shared.dismiss([leftover])
-        if tasks.contains(where: { $0.parentID == parent.id && !$0.completed && $0.title.trimmed == title }) {
-            announce(String(localized: "「\(title)」已经在待你处理里"))
-            return
-        }
-        let note = [session.project, "「\(session.title)」", session.clientName].filter { !$0.isEmpty }.joined(separator: " · ")
-        let item = TaskRecord(title: title, note: note, schedule: today)
-        item.parentID = parent.id
-        context.insert(item)
-        made.append(item)
-        persist()
-        let ids = made.map(\.id)
-        announce(String(localized: "已放进今天的待你处理：「\(title)」")) {
-            for task in tasks where ids.contains(task.id) { context.delete(task) }
-            persist()
-            AgentDesk.shared.undismiss([leftover])
-        }
+        let questions = QuestionDesk.shared.open
+        guard desk.board != nil || !questions.isEmpty else { return 0 }
+        return AgentBoardSummary(board: desk.board ?? AgentBoard(), questions: questions, dismissed: desk.dismissed).waitingCount
     }
 
     private var paperSidebar: some View {
@@ -3112,13 +3047,20 @@ struct PlannerView: View {
                 #if os(macOS)
                 if text.trimmed == "agents" { showAgents(); return }
                 #if DEBUG
+                // "agenttick:ID": what a click on that hand-off's box does (through the source's own command).
+                if text.hasPrefix("agenttick:") {
+                    let id = String(text.dropFirst(10)).trimmed
+                    if let handoff = AgentDesk.shared.board?.handoffs.first(where: { $0.id == id }) {
+                        Task { _ = await AgentDesk.shared.toggle(handoff) }
+                    }
+                    return
+                }
                 // "agentshot:dark:/path.png": the whole Agents view as a picture, at its full height, drawn off screen.
                 if text.hasPrefix("agentshot:") {
                     let rest = String(text.dropFirst(10)).trimmed
                     let dark = rest.hasPrefix("dark:")
                     let path = rest.replacingOccurrences(of: #"^(dark|light):"#, with: "", options: .regularExpression)
-                    let view = AgentsScreen(theme: PlannerTheme(dark: dark), handoffs: agentHandoffs, toggle: { _ in },
-                                            handOff: { _, _ in }, announce: { _, _ in }, scrolls: false)
+                    let view = AgentsScreen(theme: PlannerTheme(dark: dark), announce: { _, _ in }, scrolls: false)
                         .frame(width: 1000).background(PlannerTheme(dark: dark).sheet)
                         .environment(\.colorScheme, dark ? .dark : .light)
                     let host = NSHostingView(rootView: view)

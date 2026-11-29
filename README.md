@@ -177,14 +177,21 @@ asmo note search pricing
 
 ### The Agents view
 
-If something on your Mac describes your coding-agent sessions (Claude Code, Codex, Cursor, Antigravity, Gemini CLI), 逐日 gives them a view of their own: the speech-bubble button in the rail, or ⌘3. It opens with one sentence ("1 session at work, 1 left work unfinished, 9 things wait for you"), then lists each project with its hand-offs and its sessions, each session with its plan. Hand-offs and sessions waiting for your reply are marked; done steps are ticked. You can tick a hand-off (and untick it), put something a session left unfinished among your hand-offs, forget it, copy the command that resumes a session, open its folder, or open the session where it runs: its Terminal or iTerm tab, the app it runs in, or a new Terminal window that resumes it. Nothing is ever sent to an agent.
+Everything agents generate for you lives in a tab of its own (the speech-bubble button in the rail, or ⌘3), never on the planner's days, which stay yours. It opens with one sentence ("1 session at work, 1 left work unfinished, 9 things wait for you"), then lists each project, each project's sessions, and under each session what it left for you and its plan:
 
-逐日 doesn't read any agent's files. It runs a command that prints the sessions as JSON (`rosetta sessions --json` when that is installed) or reads a JSON file, off the main thread with a 20-second limit: when the view opens, every minute while it shows, and every five minutes once you have opened it. To name another source, or to hide the view, set it once:
+- hand-offs (things only you can do: install, grant a permission, review, decide), marked 等你. Ticked, one stays struck through for the day; tick again to take it back.
+- yes/no questions agents asked with `asmo ask`, answered with ✓ or ✗ (撤销 takes an answer back).
+- a session that ended its turn on a question to you.
+- the plan: done steps ticked, what a stopped session left, steps a later plan dropped. 交给我 makes a leftover a hand-off; 不用了 forgets it.
+
+You can also open a session where it runs (its Terminal or iTerm tab, the app it runs in, or a new Terminal window that resumes it), copy its resume command, or open its folder. Nothing is ever sent to an agent.
+
+逐日 doesn't read any agent's files. It runs a command that prints the sessions as JSON (`rosetta sessions --json` when that is installed) or reads a JSON file, off the main thread with a 20-second limit: when the tab opens, every minute while it shows, and every five minutes once you have opened it. To name another source, or to hide the sessions, set it once:
 
 ```bash
 defaults write com.realallensong.asmo agentsSource "my-sessions --json"     # a command
 defaults write com.realallensong.asmo agentsSource ~/state/sessions.json    # a file
-defaults write com.realallensong.asmo agentsSource off                      # no Agents view
+defaults write com.realallensong.asmo agentsSource off                      # no sessions
 ```
 
 The JSON (every field but `sessions` and each session's `id` may be left out):
@@ -192,7 +199,6 @@ The JSON (every field but `sessions` and each session's `id` may be left out):
 ```json
 {
   "days": 7,
-  "handoff_task": "待你处理",
   "sessions": [{
     "id": "d3ff75cb-…", "client": "claude", "project": "my-app", "cwd": "/Users/you/Code/my-app",
     "title": "Agents view", "state": "working", "last_active": "2026-11-28T21:13:26",
@@ -200,11 +206,16 @@ The JSON (every field but `sessions` and each session's `id` may be left out):
     "open": [], "replaced": [], "dropped": false, "waiting": "", "needs_you": [], "interrupted": false,
     "pid": 29036
   }],
+  "handoffs": [{"id": "aa1f88d0", "text": "Review the README", "note": "README.md", "project": "my-app",
+                "session": "d3ff75cb-…", "done": false}],
+  "handoff_done": ["/path/to/tool", "handoff", "--done", "{id}"],
+  "handoff_undo": ["/path/to/tool", "handoff", "--undo", "{id}"],
+  "handoff_add": ["/path/to/tool", "handoff", "{text}", "--project", "{project}", "--session", "{session}", "--cwd", "{cwd}"],
   "errors": {"cursor": "database is locked"}
 }
 ```
 
-`state` is `working`, `idle` or `ended`; `last_active` is local time or ISO 8601; `open` lists steps still open when a session stopped, `replaced` steps a later plan dropped, `dropped` says it stopped with either, `waiting` (non-empty) that it ended its turn on a question to you, and `pid` its live process (used only to bring its window forward). `resume` may give the command that continues a session. Hand-offs are ordinary items in 逐日: the subtasks of the task whose title starts with `handoff_task` (「待你处理」 by default) on today or carried from before. A hand-off whose note starts with a project's name and " · " is listed under that project, the rest under 其他.
+`state` is `working`, `idle` or `ended`; `last_active` is local time or ISO 8601; `open` lists steps still open when a session stopped, `replaced` steps a later plan dropped, `dropped` says it stopped with either, `waiting` (non-empty) that it ended its turn on a question to you, and `pid` its live process (used only to bring its window forward). `resume` may give the command that continues a session. A hand-off sits under the session it names, else at the top of its project. The `handoff_*` commands are how 逐日 ticks one off, takes the tick back, or makes a leftover a hand-off; each is run directly with its arguments filled in, never through a shell, and without them hand-offs are shown read-only. A question asked with `asmo ask --project P --session ID` shows under that project and session; one without goes under a project named after its asker.
 
 ## How it works
 

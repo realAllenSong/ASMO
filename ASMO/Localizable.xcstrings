@@ -9749,22 +9749,6 @@
         }
       }
     },
-    "做完了就勾掉（和今天「待你处理」里的是同一项）": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "做完了就勾掉（和今天「待你处理」里的是同一项）"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tick it when done (the same item as in today’s 待你处理)"
-          }
-        }
-      }
-    },
     "刚刚更新": {
       "localizations": {
         "zh-Hans": {
@@ -10021,38 +10005,6 @@
         }
       }
     },
-    "放进今天的「待你处理」，做完在这里或那里勾掉": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "放进今天的「待你处理」，做完在这里或那里勾掉"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Add it to today’s 待你处理; tick it here or there when done"
-          }
-        }
-      }
-    },
-    "放进待你处理": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "放进待你处理"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hand to me"
-          }
-        }
-      }
-    },
     "正在读取 agent 会话…": {
       "localizations": {
         "zh-Hans": {
@@ -10245,38 +10197,6 @@
         }
       }
     },
-    "「%@」已经在待你处理里": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "「%@」已经在待你处理里"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "“%@” is already in 待你处理"
-          }
-        }
-      }
-    },
-    "已放进今天的待你处理：「%@」": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已放进今天的待你处理：「%@」"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Added to today’s 待你处理: “%@”"
-          }
-        }
-      }
-    },
     "刷新": {
       "localizations": {
         "zh-Hans": {
@@ -10309,22 +10229,6 @@
         }
       }
     },
-    "交给你的": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Handed to you"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "交给你的"
-          }
-        }
-      }
-    },
     "做完的": {
       "localizations": {
         "en": {
@@ -10337,6 +10241,118 @@
           "stringUnit": {
             "state": "translated",
             "value": "做完的"
+          }
+        }
+      }
+    },
+    "没能改：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t change it: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没能改：%@"
+          }
+        }
+      }
+    },
+    "没能交给你：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t hand it to you: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没能交给你：%@"
+          }
+        }
+      }
+    },
+    "「%@」交给你了": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” handed to you"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」交给你了"
+          }
+        }
+      }
+    },
+    "做完了就勾掉；再点一下取消": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tick it when done; tick again to undo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "做完了就勾掉；再点一下取消"
+          }
+        }
+      }
+    },
+    "%@（建议）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (suggested)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@（建议）"
+          }
+        }
+      }
+    },
+    "交给我": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hand to me"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "交给我"
+          }
+        }
+      }
+    },
+    "记成这个会话交给你的事，做完在这里勾掉": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Make it something this session handed to you; tick it here when done"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "记成这个会话交给你的事，做完在这里勾掉"
           }
         }
       }

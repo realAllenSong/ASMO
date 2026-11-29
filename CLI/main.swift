@@ -69,7 +69,7 @@ Important dates (birthdays, anniversaries, holidays; every year)
 
 Questions for the person (yes/no; they wait in a small panel beside the planner, never on a day)
   asmo ask TITLE [--id ID] [--from NAME] [--why TEXT] [--suggest yes|no] [--reason TEXT]
-           [--tags a,b] [--yes LABEL] [--no LABEL]
+           [--tags a,b] [--yes LABEL] [--no LABEL] [--project NAME] [--session ID]
                                      ask, or update the question with that id (answer kept unless it changed)
   asmo ask --json [--from NAME]      many at once, JSON on stdin: [{"id","title","why","suggest","reason",
                                        "tags":[…],"yes","no"}]
@@ -316,7 +316,7 @@ let tools: [Tool] = [
          required: ["note", "to"], request: passing("note-move")),
     Tool(name: "remove_note", about: "Move a note to the Trash.", properties: ["note": stringType], required: ["note"], request: passing("note-remove")),
     Tool(name: "undo", about: "Take back the last change made through these tools (call again for earlier ones).", properties: [:], request: passing("undo")),
-    Tool(name: "ask_user", about: "Leave yes/no questions for the user in 逐日's question panel (not a to-do). Say in `why` where it comes from and what changes, and give your suggestion with a reason; the user answers with ✓/✗ when they look. Read answers back with `answers`, then `remove_questions`. Asking again with the same id updates the question.",
+    Tool(name: "ask_user", about: "Leave yes/no questions for the user in 逐日's Agents tab (not a to-do), under your project and session when you give them. Say in `why` where it comes from and what changes, and give your suggestion with a reason; the user answers with ✓/✗ when they look. Read answers back with `answers`, then `remove_questions`. Asking again with the same id updates the question.",
          properties: ["from": described("string", "Who asks, shown on the card (your app or agent's name)"),
                       "questions": ["type": "array", "items": ["type": "object", "properties": [
                         "id": described("string", "Your own stable key, e.g. \"myapp:item:42\""),
@@ -325,6 +325,8 @@ let tools: [Tool] = [
                         "suggest": ["type": "string", "enum": ["yes", "no"]],
                         "reason": described("string", "Why you suggest that"),
                         "tags": ["type": "array", "items": stringType],
+                        "project": described("string", "The project it is about (shown under it in the Agents tab)"),
+                        "session": described("string", "Your agent session's id, if you know it"),
                         "yes": described("string", "Label of the ✓ button (default 是)"),
                         "no": described("string", "Label of the ✗ button (default 否)")], "required": ["title"]]]],
          required: ["questions"], request: passing("ask")),
@@ -606,7 +608,7 @@ do {
             guard !rest.isEmpty else { fail("asmo ask TITLE [--suggest yes|no] [--why TEXT] … See: asmo help") }
             request = ["cmd": "ask", "title": rest.joined(separator: " ")]
             put(["id": "id", "from": "from", "why": "why", "suggest": "suggest", "reason": "reason", "tags": "tags",
-                 "yes": "yes", "no": "no"])
+                 "yes": "yes", "no": "no", "project": "project", "session": "session"])
         }
     case "questions":
         request = ["cmd": "questions", "all": flags["--all"] != nil]

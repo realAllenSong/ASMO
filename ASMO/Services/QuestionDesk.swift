@@ -3,8 +3,8 @@ import AppKit
 import Foundation
 import Observation
 
-/// The questions agents leave for the person (`asmo ask`), as the app holds them: the panel shows the open ones, the
-/// Dock icon counts them, and the agent door reads and changes them. Kept in a JSON file beside the store (a test
+/// The questions agents leave for the person (`asmo ask`), as the app holds them: the Agents tab shows them under the
+/// project and session that asked, the Dock icon counts the open ones, and the agent door reads and changes them. Kept in a JSON file beside the store (a test
 /// store has its own), written by the app alone.
 @MainActor @Observable
 final class QuestionDesk {
@@ -31,14 +31,12 @@ final class QuestionDesk {
         answeredHere.compactMap { id in book.questions.first { $0.id == id && !$0.isOpen } }
     }
 
-    /// Adds or updates questions; says which ones are new (so the panel can come forward for them).
+    /// Adds or updates questions.
     @discardableResult
     func ask(_ questions: [AgentQuestion]) throws -> [AgentQuestion] {
-        let known = Set(book.questions.map(\.id))
+        // Nothing pops up: they wait in the Agents tab, counted on its rail button and the Dock icon.
         let asked = questions.map { book.ask($0) }
         try commit()
-        let fresh = asked.filter { !known.contains($0.id) && $0.isOpen }
-        if !fresh.isEmpty { QuestionsPanel.shared.questionsArrived() }
         return asked
     }
 
@@ -79,6 +77,8 @@ final class QuestionDesk {
         if let why = question.why { out["why"] = why }
         if let suggest = question.suggest { out["suggest"] = suggest.rawValue }
         if let reason = question.reason { out["reason"] = reason }
+        if let project = question.project { out["project"] = project }
+        if let session = question.session { out["session"] = session }
         if let yes = question.yesLabel { out["yes"] = yes }
         if let no = question.noLabel { out["no"] = no }
         if let answer = question.answer { out["answer"] = answer.rawValue }
@@ -113,6 +113,7 @@ extension AgentCommands {
                 return AgentQuestion(id: text("id") ?? UUID().uuidString.lowercased(),
                                      from: text("from") ?? asker ?? String(localized: "agent"), title: title,
                                      why: text("why"), suggest: suggest, reason: text("reason"), tags: tags,
+                                     project: text("project"), session: text("session"),
                                      yesLabel: text("yes"), noLabel: text("no"), asked: .now)
             }
             return ["asked": try desk.ask(questions).map(QuestionDesk.json)]

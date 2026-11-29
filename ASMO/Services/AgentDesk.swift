@@ -85,6 +85,40 @@ final class AgentDesk {
         }
     }
 
+    /// Whether hand-offs can be ticked here (the source says how).
+    var canTick: Bool { board?.handoffDone != nil && board?.handoffUndo != nil }
+    var canHandOff: Bool { board?.handoffAdd != nil }
+
+    /// Ticks a hand-off off (or back on) through the source; shown at once, confirmed by the next reading. Says
+    /// what went wrong, if anything.
+    func toggle(_ handoff: AgentHandoff) async -> String? {
+        guard let board, let i = board.handoffs.firstIndex(where: { $0.id == handoff.id }),
+              let argv = AgentBoard.command(handoff.done ? board.handoffUndo : board.handoffDone, ["id": handoff.id]) else { return nil }
+        self.board?.handoffs[i].done.toggle()
+        do {
+            _ = try await AgentBoardSource.run(argv, home: home)
+        } catch {
+            if let j = self.board?.handoffs.firstIndex(where: { $0.id == handoff.id }) { self.board?.handoffs[j].done = handoff.done }
+            return (error as? AgentBoardSource.Failure)?.message ?? error.localizedDescription
+        }
+        await refresh()
+        return nil
+    }
+
+    /// Leaves the person something a session left unfinished, as a hand-off under that session.
+    func handOff(_ text: String, from session: AgentSession) async -> String? {
+        guard let argv = AgentBoard.command(board?.handoffAdd, ["text": text, "project": AgentBoardSummary.projectName(session),
+                                                                "session": "\(session.client):\(session.id)", "cwd": session.cwd,
+                                                                "id": ""]) else { return nil }
+        do {
+            _ = try await AgentBoardSource.run(argv, home: home)
+        } catch {
+            return (error as? AgentBoardSource.Failure)?.message ?? error.localizedDescription
+        }
+        await refresh()
+        return nil
+    }
+
     func dismiss(_ keys: [String]) {
         dismissed.formUnion(keys)
         save()
