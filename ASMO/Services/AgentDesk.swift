@@ -1,0 +1,104 @@
+#if os(macOS)
+import AppKit
+import Foundation
+import Observation
+
+/// The agent sessions as the 「Agents」 view shows them: the latest reading of the source (`rosetta sessions --json`
+/// by default, see AgentBoardSource), when it was read, and what the person said they no longer need. The source is
+/// run off the main thread with a time limit; a reading that fails keeps the last good one on screen.
+@MainActor @Observable
+final class AgentDesk {
+    static let shared = AgentDesk()
+
+    private(set) var source: AgentBoardSource?
+    private(set) var board: AgentBoard?
+    private(set) var readAt: Date?
+    /// Why the last reading failed (nil when it worked).
+    private(set) var failure: String?
+    private(set) var reading = false
+    /// Leftovers and questions the person said are not needed (AgentBoardSummary's keys).
+    private(set) var dismissed: Set<String>
+
+    private let dismissedURL: URL
+    private let home = FileManager.default.homeDirectoryForCurrentUser.path
+
+    private init() {
+        var name = "agents-dismissed.json"
+        if ProcessInfo.processInfo.environment["ASMO_TEST_STORE"] != nil { name = "agents-dismissed-test.json" }
+        dismissedURL = AppPaths.support.appendingPathComponent(name)
+        dismissed = Set((try? JSONDecoder().decode([String].self, from: Data(contentsOf: dismissedURL))) ?? [])
+        findSource()
+    }
+
+    private var timer: Timer?
+    private var openedKey: String {
+        ProcessInfo.processInfo.environment["ASMO_TEST_STORE"] != nil ? "agentsViewOpened.test" : "agentsViewOpened"
+    }
+
+    /// Called once the app is up. Once the person has opened the view, the source is read now and every five minutes,
+    /// so the rail's count stays near the truth (the view itself reads every minute while it shows). Before that,
+    /// nothing is run: someone who never opens the view never has the source run for them.
+    func start() {
+        guard timer == nil, source != nil, UserDefaults.standard.bool(forKey: openedKey) else { return }
+        Task { @MainActor in await self.refresh() }
+        timer = Timer.scheduledTimer(withTimeInterval: 300, repeats: true) { _ in
+            Task { @MainActor in await AgentDesk.shared.refresh() }
+        }
+    }
+
+    /// The view was opened: from now on it is kept fresh in the background too.
+    func opened() {
+        guard !UserDefaults.standard.bool(forKey: openedKey) else { return }
+        UserDefaults.standard.set(true, forKey: openedKey)
+        start()
+    }
+
+    /// Whether anything describes the sessions (the view is offered only then).
+    var available: Bool { source != nil }
+
+    /// Looks for the source again (after the setting changed, or Rosetta was installed).
+    func findSource() {
+        let found = AgentBoardSource.resolve(setting: UserDefaults.standard.string(forKey: AgentBoardSource.settingKey),
+                                             environment: ProcessInfo.processInfo.environment, home: home)
+        if found != source {
+            source = found
+            board = nil
+            readAt = nil
+            failure = nil
+        }
+    }
+
+    /// Reads the source now (one reading at a time; asking during one waits for it).
+    func refresh() async {
+        guard let source, !reading else { return }
+        reading = true
+        defer { reading = false }
+        do {
+            let data = try await source.read(home: home)
+            board = try AgentBoard.decode(data)
+            readAt = .now
+            failure = nil
+        } catch let failure as AgentBoardSource.Failure {
+            self.failure = failure.message
+        } catch {
+            self.failure = String(localized: "读到的不是会话列表")
+        }
+    }
+
+    func dismiss(_ keys: [String]) {
+        dismissed.formUnion(keys)
+        save()
+    }
+
+    func undismiss(_ keys: [String]) {
+        dismissed.subtract(keys)
+        save()
+    }
+
+    private func save() {
+        // Kept to a few thousand (sessions older than the source's window never come back anyway).
+        let kept = Array(dismissed.sorted().prefix(3000))
+        try? JSONEncoder().encode(kept).write(to: dismissedURL, options: .atomic)
+    }
+}
+#endif

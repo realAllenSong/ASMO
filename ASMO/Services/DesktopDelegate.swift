@@ -27,7 +27,10 @@ final class DesktopDelegate: NSObject, NSApplicationDelegate {
         }
         // Agents' questions (asmo ask): their panel comes up beside the planner once its window is there.
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
-            MainActor.assumeIsolated { QuestionsPanel.shared.start() }
+            MainActor.assumeIsolated {
+                QuestionsPanel.shared.start()
+                AgentDesk.shared.start()
+            }
         }
     }
 

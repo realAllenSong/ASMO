@@ -4,6 +4,7 @@ Every release of ASMO (逐日), newest first. Downloads are on [GitHub Releases]
 
 ## Unreleased
 
+- **Your coding agents, in one view.** If something on your Mac lists your agent sessions (Claude Code, Codex, Cursor, Antigravity, Gemini CLI), a new rail button (⌘3) opens them: one sentence of what is true ("1 session at work, 1 left work unfinished, 9 things wait for you"), then each project with its hand-offs and its sessions, each session with its plan, marked where something waits for you and where it is done. Tick a hand-off and it stays, struck through, for the day (tick again to take it back); put what a session left unfinished among your hand-offs, or say it isn't needed; open a session where it runs (its Terminal or iTerm tab, or its app) or continue a stopped one in Terminal; copy its resume command. Nothing is sent to an agent. The sessions come from `rosetta sessions --json` when that is installed, or from any command or JSON file you name (see the README).
 - **A slow notes folder no longer freezes 逐日.** The notes are read in the background, one reading at a time, so a folder that hangs (an iCloud-synced Desktop downloading, a slow disk) leaves the planner and every `asmo` command answering; the notes catch up when the folder does.
 
 ## 2.9.1 · 2026-11-27

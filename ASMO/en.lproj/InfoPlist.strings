@@ -1,2 +1,3 @@
 "CFBundleDisplayName" = "逐日";
 "CFBundleName" = "逐日";
+"NSAppleEventsUsageDescription" = "When you click Open on an agent session, 逐日 brings the Terminal tab it runs in forward, or continues it in a new Terminal window.";
