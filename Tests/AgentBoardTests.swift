@@ -215,3 +215,37 @@ struct EventKitGateTests {
         #expect(EventKitGate.allowed(environment: ["ASMO_TEST_STORE": "demo"], simulator: true))
     }
 }
+
+struct DateMirrorTests {
+    private let mom = DateMirror.Face(title: "妈生日", month: 11, day: 21)
+
+    @Test func eachSideTakesTheOthersChangesAndDeletes() {
+        let written = DateMirror.Written(face: mom, identifier: "e1")
+        // New here: written there.
+        #expect(DateMirror.decide(here: mom, written: nil, there: nil, gone: false) == .create)
+        // In step: nothing.
+        #expect(DateMirror.decide(here: mom, written: written, there: mom, gone: false) == .none)
+        // Renamed or moved on the phone: taken here.
+        let moved = DateMirror.Face(title: "妈妈生日", month: 11, day: 22)
+        #expect(DateMirror.decide(here: mom, written: written, there: moved, gone: false) == .pull(moved))
+        // Changed here: written there.
+        let edited = DateMirror.Face(title: "妈生日", month: 11, day: 20)
+        #expect(DateMirror.decide(here: edited, written: written, there: mom, gone: false) == .update)
+        // Changed on both sides: 逐日's wins.
+        #expect(DateMirror.decide(here: edited, written: written, there: moved, gone: false) == .update)
+        // Deleted on the phone while unchanged here: deleted here.
+        #expect(DateMirror.decide(here: mom, written: written, there: nil, gone: true) == .deleteHere)
+        // Deleted there but changed here since: written again.
+        #expect(DateMirror.decide(here: edited, written: written, there: nil, gone: true) == .create)
+        // Not found where it was looked for, though the event still exists: rewritten in place, never deleted here.
+        #expect(DateMirror.decide(here: mom, written: written, there: nil, gone: false) == .update)
+    }
+
+    @Test func aBirthdayContactsAlreadyShowsIsNotWrittenTwice() {
+        #expect(DateMirror.inContacts("lzl生日", contacts: ["LZL’s Birthday"]))
+        #expect(DateMirror.inContacts("Mom's birthday", contacts: ["Mom’s Birthday", "Ann’s Birthday"]))
+        #expect(!DateMirror.inContacts("妈生日", contacts: ["Ann’s Birthday"]))
+        #expect(!DateMirror.inContacts("生日", contacts: ["Ann’s Birthday"]))
+        #expect(!DateMirror.inContacts("结婚纪念日", contacts: []))
+    }
+}
