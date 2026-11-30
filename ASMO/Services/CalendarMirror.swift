@@ -53,8 +53,10 @@ final class CalendarMirror {
         observers.append(NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: store, queue: .main) { _ in
             MainActor.assumeIsolated {
                 let mirror = CalendarMirror.shared
-                guard Date.now > mirror.quietUntil else { return }
-                mirror.schedule(after: 1.5)
+                // Right after 逐日's own commit the notice is mostly its own echo; one that comes then still gets a
+                // pass, just after the quiet, so a change made on the phone at that moment isn't left for the timer.
+                let quiet = mirror.quietUntil.timeIntervalSinceNow
+                mirror.schedule(after: quiet > 0 ? quiet + 0.5 : 1)
             }
         })
         // The Mac went to another time zone (New York to Beijing): the days are read in the new one, and the
@@ -66,17 +68,31 @@ final class CalendarMirror {
             }
         })
         schedule(after: 3)
-        // A change on the phone reaches this Mac through iCloud and is announced; a check every two minutes
-        // catches one that wasn't (the Mac asleep, the notice dropped).
-        timer = Timer.scheduledTimer(withTimeInterval: 120, repeats: true) { _ in
-            MainActor.assumeIsolated { CalendarMirror.shared.schedule(after: 0) }
+        // A change on the phone reaches this Mac through iCloud and is announced. Every minute 逐日 also asks the
+        // accounts to fetch what's new (iCloud can sit on a change made on the phone for minutes otherwise) and
+        // checks, which catches a notice that never came (the Mac asleep, the notice dropped); and again whenever
+        // 逐日 comes to the front.
+        timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { _ in
+            MainActor.assumeIsolated { CalendarMirror.shared.fetchNow() }
         }
+        observers.append(NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil,
+                                                                queue: .main) { _ in
+            MainActor.assumeIsolated { CalendarMirror.shared.fetchNow() }
+        })
     }
     private var timer: Timer?
     /// When the first change not yet written to Calendar and Reminders was saved here.
     private var changedAt: Date?
     /// How long the last change took from being saved here to being committed to Calendar and Reminders.
     private var lastLag: TimeInterval?
+
+    /// Asks Calendar's and Reminders' accounts to fetch changes from their servers now, then runs a pass (the store's
+    /// change notice brings another when something arrives).
+    func fetchNow() {
+        guard enabled, context != nil else { return }
+        store.refreshSourcesIfNecessary()
+        schedule(after: 0.5)
+    }
 
     func schedule(after delay: TimeInterval) {
         guard enabled else { return }
@@ -342,7 +358,11 @@ final class CalendarMirror {
                 "dates": oneWay.count, "routineDays": routineDays.count,
                 "events": wanted.filter { $0.value.kind == .event && !oneWay.contains($0.key) }.count,
                 "reminders": wanted.values.filter { $0.kind == .reminder }.count,
-                "calendarAccount": Self.account(calendar), "listAccount": Self.account(list), "committed": committed]
+                "calendarAccount": Self.account(calendar), "listAccount": Self.account(list), "committed": committed,
+                // Where a reminder or event made without choosing a list goes on this Mac: only what goes into 逐日's
+                // own list and calendar comes in here.
+                "newRemindersGoTo": store.defaultCalendarForNewReminders()?.title ?? "",
+                "newEventsGoTo": store.defaultCalendarForNewEvents?.title ?? ""]
             .merging(counts.mapValues { $0 as Any }) { $1 }
             .merging(dateCounts.mapValues { $0 as Any }) { $1 }
     }

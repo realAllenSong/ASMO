@@ -2,11 +2,12 @@
 
 Every release of ASMO (逐日), newest first. Downloads are on [GitHub Releases](https://github.com/realAllenSong/ASMO/releases). 中文版：[CHANGELOG.zh.md](CHANGELOG.zh.md)
 
-## Unreleased
+## 2.11 · 2026-11-29
 
 - **The Agents tab no longer counts at you.** It opens with one sentence of who is at work, and the rail button shows a small dot only when something new waits that you haven't seen; the Dock icon shows no number.
 - **Sessions at work breathe**: a slow dot, what you last said there, the app it lives in, and 去会话, which opens that very session: in the Claude app or the Codex app by the app's own link, in its terminal tab, or resumed in a new terminal window once it has stopped.
 - **Nothing to tick.** What a session left for you is a plain line under it (a click shows the note; 去处理 goes to the session). When it's done, the agent closes it and the line fades away. What sessions no longer running left you is folded under 早一些留下的 and goes by itself after three days; idle sessions are folded too.
+- **What you add on the phone arrives sooner.** Every minute, and whenever 逐日 comes to the front, it asks iCloud for what's new in Calendar and Reminders instead of waiting for iCloud to send it; a change that arrived just as 逐日 was writing its own is no longer left for the next check. `asmo mirror` also says which list and calendar a new reminder or event goes to when none is chosen: only what goes into the 逐日 list and calendar comes in.
 - Plans, done steps and 换计划时没再提 are gone from the tab. The questions agents ask (Rosetta's memory review) are still answered here.
 
 ## 2.10 · 2026-11-29

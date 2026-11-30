@@ -48,14 +48,12 @@ The `asmo` command is the other way in. Any agent that can run a shell command (
   <br/><sub>A note: tables, callouts, formulas and diagrams drawn in place, all of it plain Markdown that Obsidian opens too.</sub>
 </p>
 
-## What's new in 2.10
+## What's new in 2.11
 
-- **A tab for everything your agents leave you** (⌘3): hand-offs to tick, yes/no questions answered with ✓ or ✗, and each coding-agent session's plan, by project and session. Nothing agents generate goes on your days. See [The Agents view](#the-agents-view).
-- **Birthdays and other yearly dates sync both ways with your phone**, as yearly events in the 逐日 calendar; changes reach Calendar and Reminders within about a second.
-- No more stray "✦ …" to-dos made from a birthday or calendar event drawn on a day.
-- A slow notes folder (an iCloud Desktop still downloading) no longer freezes the planner or `asmo`.
+- **The Agents tab no longer counts at you** (⌘3): one sentence of who is at work, a breathing dot for each session at work, and 去会话, which opens that very session (in the Claude app or the Codex app by their own links, or in its terminal). Nothing to tick: what's done fades away by itself. The rail button shows a small dot only when something new waits. See [The Agents view](#the-agents-view).
+- **What you add on the phone arrives sooner**: 逐日 asks iCloud for what's new every minute and whenever it comes to the front.
 
-2.9 brought a welcome for new users and your own calendars (holidays, flights) on their days. All changes: [CHANGELOG](CHANGELOG.md) · [Releases](https://github.com/realAllenSong/ASMO/releases)
+2.10 brought the Agents tab and birthdays synced both ways with the phone. All changes: [CHANGELOG](CHANGELOG.md) · [Releases](https://github.com/realAllenSong/ASMO/releases)
 
 ## Features
 
