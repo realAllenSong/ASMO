@@ -136,7 +136,10 @@ struct AgentBoardTests {
         let live = AgentSession(client: "claude", id: "abc", cwd: "/w", pid: 42)
         #expect(AgentJump.plan(live, host: ("com.apple.Terminal", 7), tty: "/dev/ttys004", iTermRunning: false) == .tab(.terminal, tty: "/dev/ttys004"))
         #expect(AgentJump.plan(live, host: ("com.googlecode.iterm2", 7), tty: "/dev/ttys004", iTermRunning: true) == .tab(.iTerm, tty: "/dev/ttys004"))
-        #expect(AgentJump.plan(live, host: ("com.anthropic.claudefordesktop", 9), tty: nil, iTermRunning: false) == .app(pid: 9))
+        // In the Claude app: the session itself, by the app's own link; another app is brought forward.
+        #expect(AgentJump.plan(live, host: ("com.anthropic.claudefordesktop", 9), tty: nil, iTermRunning: false)
+                == .link(URL(string: "claude://claude.ai/epitaxy/local_abc")!))
+        #expect(AgentJump.plan(live, host: ("com.microsoft.VSCode", 9), tty: nil, iTermRunning: false) == .app(pid: 9))
         #expect(AgentJump.plan(live, host: nil, tty: nil, iTermRunning: false) == .resume(.terminal, command: "cd '/w' && claude --resume abc"))
         #expect(AgentJump.plan(live, host: nil, tty: nil, iTermRunning: true) == .resume(.iTerm, command: "cd '/w' && claude --resume abc"))
         #expect(AgentJump.plan(AgentSession(client: "antigravity", id: "x", cwd: "/w"), host: nil, tty: nil, iTermRunning: false) == .folder("/w"))
@@ -146,6 +149,46 @@ struct AgentBoardTests {
         #expect(script.contains(#"do script "cd '/a \"b\"\\c' && claude --resume abc""#))
         #expect(AgentJump.folder("/w").script == nil)
         #expect(try AgentBoard.decode(Data(#"{"sessions": [{"id": "a", "client": "claude", "pid": 123}]}"#.utf8)).sessions[0].pid == 123)
+    }
+
+    @Test func aStoppedAppSessionOpensInItsAppByItsOwnLink() throws {
+        let board = try AgentBoard.decode(Data(#"""
+        {"sessions": [
+         {"id": "abc-1", "client": "claude", "app": "claude-desktop", "cwd": "/w", "doing": "  开始吧。 "},
+         {"id": "019f-2", "client": "codex", "app": "codex-desktop"},
+         {"id": "x y", "client": "claude", "app": "claude-desktop", "cwd": "/w"},
+         {"id": "c-3", "client": "claude", "app": "cli", "cwd": "/w"}
+        ]}
+        """#.utf8))
+        let s = board.sessions
+        #expect(s[0].doing == "开始吧。" && s[0].place == .claudeDesktop && s[0].place.label == "Claude 桌面版")
+        #expect(AgentJump.plan(s[0], host: nil, tty: nil, iTermRunning: false) == .link(URL(string: "claude://claude.ai/epitaxy/local_abc-1")!))
+        #expect(AgentJump.plan(s[1], host: nil, tty: nil, iTermRunning: false) == .link(URL(string: "codex://threads/019f-2")!))
+        // An id that isn't plain is never put into a link (or a command): its folder opens instead.
+        #expect(AgentJump.plan(s[2], host: nil, tty: nil, iTermRunning: false) == .folder("/w"))
+        // A terminal session that stopped is resumed in a terminal, as before.
+        #expect(AgentJump.plan(s[3], host: nil, tty: nil, iTermRunning: false) == .resume(.terminal, command: "cd '/w' && claude --resume c-3"))
+        #expect(AgentSession.Place(bundleID: "com.openai.codex") == .codexDesktop)
+    }
+
+    @Test func theTabShowsWhoIsAtWorkAndOnlyWhatStillWaits() throws {
+        var board = try board
+        let now = try #require(AgentBoard.date("2026-11-29T12:00:00"))
+        board.handoffs += [
+            AgentHandoff(id: "h4", text: "Old and nobody picked it up", project: "Spill", created: now.addingTimeInterval(-4 * 86_400)),
+            AgentHandoff(id: "h5", text: "Yesterday's", project: "Spill", created: now.addingTimeInterval(-86_400)),
+        ]
+        let layout = AgentsLayout(AgentBoardSummary(board: board, questions: [question("q2")]), now: now)
+        #expect(layout.workingProjects == ["Rosetta"])
+        #expect(layout.working.map(\.session.id) == ["d3ff75cb-b97b-43ed-81c7-72ee782db7d3"])
+        #expect(layout.working[0].handoffs.map(\.id) == ["h1"])
+        // Stopped with something for the person: asking, or left unfinished.
+        #expect(Set(layout.waiting.map(\.session.id)) == ["369cfe70", "019f8cbb-adad-7713"])
+        #expect(layout.idle.map(\.session.id) == ["g-1"])
+        // Done hand-offs aren't shown; one nobody picked up for three days is gone by itself.
+        #expect(Set(layout.loose.map(\.id)) == ["h2", "h5"])
+        #expect(layout.waitingKeys.contains("h:h1") && layout.waitingKeys.contains("q:q2") && !layout.waitingKeys.contains("h:h4"))
+        #expect(!layout.waitingKeys.contains("h:h3"))
     }
 
     @Test func resumeCommandsAreOnlyMadeFromPlainIdsAndQuoteTheFolder() throws {

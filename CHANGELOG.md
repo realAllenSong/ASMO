@@ -2,6 +2,13 @@
 
 Every release of ASMO (逐日), newest first. Downloads are on [GitHub Releases](https://github.com/realAllenSong/ASMO/releases). 中文版：[CHANGELOG.zh.md](CHANGELOG.zh.md)
 
+## Unreleased
+
+- **The Agents tab no longer counts at you.** It opens with one sentence of who is at work, and the rail button shows a small dot only when something new waits that you haven't seen; the Dock icon shows no number.
+- **Sessions at work breathe**: a slow dot, what you last said there, the app it lives in, and 去会话, which opens that very session: in the Claude app or the Codex app by the app's own link, in its terminal tab, or resumed in a new terminal window once it has stopped.
+- **Nothing to tick.** What a session left for you is a plain line under it (a click shows the note; 去处理 goes to the session). When it's done, the agent closes it and the line fades away. What sessions no longer running left you is folded under 早一些留下的 and goes by itself after three days; idle sessions are folded too.
+- Plans, done steps and 换计划时没再提 are gone from the tab. The questions agents ask (Rosetta's memory review) are still answered here.
+
 ## 2.10 · 2026-11-29
 
 - **Everything your agents leave for you, in one tab of its own.** A new rail button (⌘3) opens it: one sentence of what is true ("1 session at work, 1 left work unfinished, 9 things wait for you"), then each project, its coding-agent sessions (Claude Code, Codex, Cursor, Antigravity, Gemini CLI), and under each session what it left for you and its plan: hand-offs to tick (a ticked one stays struck through for the day; tick again to take it back), yes/no questions to answer with ✓ or ✗, a question it ended its turn on, done steps, what it left unfinished (交给我 makes it a hand-off, 不用了 forgets it). Open a session where it runs (its Terminal or iTerm tab, or its app) or continue a stopped one in Terminal; copy its resume command. Nothing is sent to an agent, and nothing agents generate is put on your days. The sessions come from `rosetta sessions --json` when that is installed, or from any command or JSON file you name (see the README).

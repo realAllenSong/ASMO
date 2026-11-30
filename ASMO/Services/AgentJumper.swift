@@ -20,6 +20,9 @@ enum AgentJumper {
             run(script)
             if case .resume = jump { return String(localized: "在终端里接着这个会话") }
             return nil
+        case .link(let url):
+            NSWorkspace.shared.open(url)
+            return nil
         case .app:
             host?.activate()
             // The app has no address for one session: the command that resumes it is copied, to find or reopen it.
@@ -36,6 +39,17 @@ enum AgentJumper {
         case .nothing:
             return String(localized: "这个会话没法从这里打开")
         }
+    }
+
+    /// The app the session lives in: the one its live process runs under, else what the source says.
+    @MainActor
+    static func place(_ session: AgentSession) -> AgentSession.Place {
+        let live = session.pid.flatMap { kill($0, 0) == 0 || errno == EPERM ? $0 : nil }
+        if let id = live.flatMap(hostApp)?.bundleIdentifier {
+            let found = AgentSession.Place(bundleID: id)
+            if found != .unknown { return found }
+        }
+        return session.place
     }
 
     /// The first app with a window above the process (a shell's Terminal, a helper's app).

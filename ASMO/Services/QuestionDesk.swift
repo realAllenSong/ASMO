@@ -65,10 +65,10 @@ final class QuestionDesk {
         updateBadge()
     }
 
-    /// The Dock icon says how many questions wait: noticed without anything popping up over other apps.
+    /// No count on the Dock icon: what waits is a small dot on the Agents tab's rail button, seen when the person
+    /// looks (a number to clear only makes for pressure). Clears a count an earlier version left.
     private func updateBadge() {
-        let count = book.open.count
-        NSApp?.dockTile.badgeLabel = count > 0 ? "\(count)" : nil
+        NSApp?.dockTile.badgeLabel = nil
     }
 
     static func json(_ question: AgentQuestion) -> [String: Any] {

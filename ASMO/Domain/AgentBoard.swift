@@ -126,15 +126,21 @@ struct AgentSession: Decodable, Equatable, Identifiable, Sendable {
     var resume: String?
     /// The session's live process, when the source knows it (used to bring its terminal tab or app forward).
     var pid: Int32?
+    /// What the person last said in it, shortened by the source ("" when unknown).
+    var doing: String = ""
+    /// Where the session runs, when the source knows: "claude-desktop", "claude-vscode", "cli", "codex-desktop",
+    /// "codex-cli", "cursor"… (a stopped session can't be found by its process, so this is how it is opened again).
+    var app: String = ""
 
     enum CodingKeys: String, CodingKey {
-        case client, id, cwd, project, title, state, todos, open, replaced, dropped, waiting, interrupted, resume, pid
+        case client, id, cwd, project, title, state, todos, open, replaced, dropped, waiting, interrupted, resume, pid, doing, app
         case lastActive = "last_active", needsYou = "needs_you"
     }
 
     init(client: String, id: String, cwd: String = "", project: String = "", title: String = "", state: State = .idle,
          lastActive: Date? = nil, todos: [Step] = [], open: [String] = [], replaced: [String] = [], dropped: Bool = false,
-         waiting: String = "", interrupted: Bool = false, needsYou: [String] = [], resume: String? = nil, pid: Int32? = nil) {
+         waiting: String = "", interrupted: Bool = false, needsYou: [String] = [], resume: String? = nil, pid: Int32? = nil,
+         doing: String = "", app: String = "") {
         self.client = client
         self.id = id
         self.cwd = cwd
@@ -151,6 +157,8 @@ struct AgentSession: Decodable, Equatable, Identifiable, Sendable {
         self.needsYou = needsYou
         self.resume = resume
         self.pid = pid
+        self.doing = doing
+        self.app = app
     }
 
     init(from decoder: Decoder) throws {
@@ -177,6 +185,63 @@ struct AgentSession: Decodable, Equatable, Identifiable, Sendable {
         needsYou = list(.needsYou)
         resume = text(.resume).isEmpty ? nil : text(.resume)
         pid = ((try? c.decodeIfPresent(Int32.self, forKey: .pid)) ?? nil).flatMap { $0 > 0 ? $0 : nil }
+        doing = text(.doing).trimmingCharacters(in: .whitespacesAndNewlines)
+        app = text(.app).lowercased()
+    }
+
+    /// The app a session lives in, as far as is known: from the source's `app`, else from the client.
+    enum Place: Equatable, Sendable {
+        case claudeDesktop, codexDesktop, terminal, vscode, cursor, unknown
+
+        static let claudeID = "com.anthropic.claudefordesktop"
+        static let codexID = "com.openai.codex"
+
+        /// The app a live process runs under, by its bundle id.
+        init(bundleID: String) {
+            switch bundleID {
+            case Self.claudeID: self = .claudeDesktop
+            case Self.codexID: self = .codexDesktop
+            case "com.apple.Terminal", "com.googlecode.iterm2": self = .terminal
+            case "com.microsoft.VSCode": self = .vscode
+            case "com.todesktop.230313mzl4w4u92": self = .cursor
+            default: self = .unknown
+            }
+        }
+
+        /// Its name beside the session.
+        var label: String {
+            switch self {
+            case .claudeDesktop: String(localized: "Claude 桌面版")
+            case .codexDesktop: String(localized: "Codex")
+            case .terminal: String(localized: "终端")
+            case .vscode: "VS Code"
+            case .cursor: "Cursor"
+            case .unknown: ""
+            }
+        }
+    }
+
+    /// Where it runs, from what the source says.
+    var place: Place {
+        switch app {
+        case "claude-desktop": .claudeDesktop
+        case "codex-desktop": .codexDesktop
+        case "cli", "codex-cli", "terminal": .terminal
+        case "claude-vscode", "vscode": .vscode
+        case "cursor": .cursor
+        default: .unknown
+        }
+    }
+
+    /// The address that opens this very session in its app: the Claude app's and the Codex app's own links. Only
+    /// made from a plain id.
+    func link(in place: Place) -> URL? {
+        guard id.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }), !id.isEmpty else { return nil }
+        switch place {
+        case .claudeDesktop where client.lowercased() == "claude": return URL(string: "claude://claude.ai/epitaxy/local_\(id)")
+        case .codexDesktop where client.lowercased() == "codex": return URL(string: "codex://threads/\(id)")
+        default: return nil
+        }
     }
 
     /// The name shown for the client.
@@ -223,16 +288,23 @@ struct AgentHandoff: Decodable, Equatable, Identifiable, Sendable {
     /// The id of the session on the board it belongs to ("" when none is known).
     var session: String = ""
     var done = false
+    /// When it was left.
+    var created: Date?
 
-    enum CodingKeys: String, CodingKey { case id, text, note, project, session, done }
+    enum CodingKeys: String, CodingKey {
+        case id, text, note, project, session, done
+        case created = "created_at"
+    }
 
-    init(id: String, text: String, note: String = "", project: String = "", session: String = "", done: Bool = false) {
+    init(id: String, text: String, note: String = "", project: String = "", session: String = "", done: Bool = false,
+         created: Date? = nil) {
         self.id = id
         self.text = text
         self.note = note
         self.project = project
         self.session = session
         self.done = done
+        self.created = created
     }
 
     init(from decoder: Decoder) throws {
@@ -247,6 +319,7 @@ struct AgentHandoff: Decodable, Equatable, Identifiable, Sendable {
         project = text(.project)
         session = text(.session)
         done = ((try? c.decodeIfPresent(Bool.self, forKey: .done)) ?? nil) ?? false
+        created = AgentBoard.date(text(.created))
     }
 }
 
@@ -390,6 +463,79 @@ struct AgentBoardSummary: Equatable, Sendable {
     }
 }
 
+/// The tab as it is laid out: one sentence of who is at work, the sessions at work with what they left the person,
+/// stopped sessions that still have something for the person, what sessions no longer on the board left (only for a
+/// few days: what nobody picks up goes by itself), and the idle rest. Hand-offs that are done are not shown at all.
+struct AgentsLayout: Equatable, Sendable {
+    /// A hand-off whose session is not on the board; `session` is the project's latest session, to go on in.
+    struct Loose: Equatable, Identifiable, Sendable {
+        var id: String { handoff.id }
+        var handoff: AgentHandoff
+        var project: String
+        var session: AgentSession?
+    }
+
+    var askers: [AgentBoardSummary.Asker] = []
+    var working: [AgentBoardSummary.Entry] = []
+    var waiting: [AgentBoardSummary.Entry] = []
+    var loose: [Loose] = []
+    var idle: [AgentBoardSummary.Entry] = []
+
+    /// How long a hand-off nobody picked up stays.
+    static let keep: TimeInterval = 3 * 24 * 3600
+
+    init(_ summary: AgentBoardSummary, now: Date = .now) {
+        askers = summary.askers
+        var entries: [AgentBoardSummary.Entry] = []
+        for project in summary.projects {
+            for var entry in project.entries {
+                entry.handoffs = entry.handoffs.filter { !$0.done }
+                entries.append(entry)
+            }
+            let latest = project.entries.map(\.session).max { ($0.lastActive ?? .distantPast) < ($1.lastActive ?? .distantPast) }
+            for handoff in project.handoffs where !handoff.done {
+                if let created = handoff.created, now.timeIntervalSince(created) > Self.keep { continue }
+                loose.append(Loose(handoff: handoff, project: project.name, session: latest))
+            }
+            // Questions that name a project but no session on the board: with the other questions, under the project.
+            if !project.questions.isEmpty { askers.append(AgentBoardSummary.Asker(name: project.name, questions: project.questions)) }
+        }
+        let latestFirst: (AgentBoardSummary.Entry, AgentBoardSummary.Entry) -> Bool = {
+            ($0.session.lastActive ?? .distantPast) > ($1.session.lastActive ?? .distantPast)
+        }
+        working = entries.filter { $0.session.state == .working }.sorted(by: latestFirst)
+        let stopped = entries.filter { $0.session.state != .working }
+        waiting = stopped.filter(Self.hasSomething).sorted(by: latestFirst)
+        idle = stopped.filter { !Self.hasSomething($0) }.sorted(by: latestFirst)
+        loose.sort { ($0.handoff.created ?? .distantPast) > ($1.handoff.created ?? .distantPast) }
+    }
+
+    private static func hasSomething(_ entry: AgentBoardSummary.Entry) -> Bool {
+        entry.asking || !entry.handoffs.isEmpty || entry.questions.contains(where: \.isOpen) || !entry.leftovers.isEmpty
+    }
+
+    /// The projects at work, in order, each once.
+    var workingProjects: [String] {
+        var seen = Set<String>()
+        return working.map { AgentBoardSummary.projectName($0.session) }.filter { seen.insert($0).inserted }
+    }
+
+    /// Everything shown that waits for the person: the rail shows a dot when one of these hasn't been seen.
+    var waitingKeys: Set<String> {
+        var keys = Set<String>()
+        for asker in askers { for question in asker.questions where question.isOpen { keys.insert("q:" + question.id) } }
+        for entry in working + waiting {
+            for handoff in entry.handoffs { keys.insert("h:" + handoff.id) }
+            for question in entry.questions where question.isOpen { keys.insert("q:" + question.id) }
+            if entry.asking { keys.insert(AgentBoardSummary.askKey(entry.session)) }
+        }
+        for item in loose { keys.insert("h:" + item.handoff.id) }
+        return keys
+    }
+
+    var isEmpty: Bool { askers.isEmpty && working.isEmpty && waiting.isEmpty && loose.isEmpty && idle.isEmpty }
+}
+
 #if os(macOS)
 /// Where a click on a session's 「打开」 takes the person: the terminal tab it runs in, the app it runs in, a new
 /// terminal window that resumes it, or its folder. Worked out here; done by AgentJumper. Only on a click.
@@ -398,7 +544,9 @@ enum AgentJump: Equatable, Sendable {
 
     /// The live session's tab, found by its terminal device ("/dev/ttys012").
     case tab(Terminal, tty: String)
-    /// The app the live session runs in (the Claude app, VS Code, Cursor…), brought forward.
+    /// The session itself, opened in its app by the app's own link (the Claude app, the Codex app).
+    case link(URL)
+    /// The app the live session runs in (VS Code, Cursor…), brought forward.
     case app(pid: Int32)
     /// No live process: a new terminal window in its folder, continuing it.
     case resume(Terminal, command: String)
@@ -413,8 +561,11 @@ enum AgentJump: Equatable, Sendable {
         if let host {
             if let tty, host.bundleID == terminalID { return .tab(.terminal, tty: tty) }
             if let tty, host.bundleID == iTermID { return .tab(.iTerm, tty: tty) }
+            if let link = session.link(in: AgentSession.Place(bundleID: host.bundleID)) { return .link(link) }
             return .app(pid: host.pid)
         }
+        // Not running: an app session is opened in its app, which keeps it.
+        if let link = session.link(in: session.place) { return .link(link) }
         if let command = session.resumeCommand { return .resume(iTermRunning ? .iTerm : .terminal, command: command) }
         if !session.cwd.isEmpty { return .folder(session.cwd) }
         return .nothing

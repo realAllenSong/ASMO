@@ -177,14 +177,16 @@ asmo note search pricing
 
 ### The Agents view
 
-Everything agents generate for you lives in a tab of its own (the speech-bubble button in the rail, or ⌘3), never on the planner's days, which stay yours. It opens with one sentence ("1 session at work, 1 left work unfinished, 9 things wait for you"), then lists each project, each project's sessions, and under each session what it left for you and its plan:
+Everything agents generate for you lives in a tab of its own (the speech-bubble button in the rail, or ⌘3), never on the planner's days, which stay yours. Nothing in it counts at you: it opens with one sentence of who is at work ("ASMO, Rosetta and Open-Jarvis are at work."), and the rail button shows a small dot only when something new waits that you haven't seen.
 
-- hand-offs (things only you can do: install, grant a permission, review, decide), marked 等你. Ticked, one stays struck through for the day; tick again to take it back.
-- yes/no questions agents asked with `asmo ask`, answered with ✓ or ✗ (撤销 takes an answer back).
-- a session that ended its turn on a question to you.
-- the plan: done steps ticked, what a stopped session left, steps a later plan dropped. 交给我 makes a leftover a hand-off; 不用了 forgets it.
+- **At work**: each session at work, with a breathing dot, what you last said there, the app it lives in, and 去会话, which takes you into that very session: in the Claude app or the Codex app by the app's own link, in a terminal to its tab, or, once it has stopped, a new terminal window that resumes it.
+- Under each session, what it left for you (things only you can do: install, grant a permission, review, decide) as plain lines; a click shows the note, 去处理 goes to the session. There is nothing to tick: when it's done, the agent closes it and the line fades away.
+- **Stopped, waiting for you**: a session that ended its turn on a question to you, or stopped with work left.
+- **Left earlier**, folded: what sessions no longer running left you. What nobody picks up goes by itself after three days.
+- **Idle sessions**, folded.
+- Questions agents asked with `asmo ask` (Rosetta's memory review) are the only thing answered here, with the two buttons the question gives.
 
-You can also open a session where it runs (its Terminal or iTerm tab, the app it runs in, or a new Terminal window that resumes it), copy its resume command, or open its folder. Nothing is ever sent to an agent.
+Nothing is ever sent to an agent.
 
 逐日 doesn't read any agent's files. It runs a command that prints the sessions as JSON (`rosetta sessions --json` when that is installed) or reads a JSON file, off the main thread with a 20-second limit: when the tab opens, every minute while it shows, and every five minutes once you have opened it. To name another source, or to hide the sessions, set it once:
 
@@ -204,10 +206,10 @@ The JSON (every field but `sessions` and each session's `id` may be left out):
     "title": "Agents view", "state": "working", "last_active": "2026-11-28T21:13:26",
     "todos": [{"text": "Write the view", "status": "in_progress"}],
     "open": [], "replaced": [], "dropped": false, "waiting": "", "needs_you": [], "interrupted": false,
-    "pid": 29036
+    "pid": 29036, "doing": "what you last said there", "app": "claude-desktop"
   }],
   "handoffs": [{"id": "aa1f88d0", "text": "Review the README", "note": "README.md", "project": "my-app",
-                "session": "d3ff75cb-…", "done": false}],
+                "session": "d3ff75cb-…", "done": false, "created_at": "2026-11-28T20:00:04"}],
   "handoff_done": ["/path/to/tool", "handoff", "--done", "{id}"],
   "handoff_undo": ["/path/to/tool", "handoff", "--undo", "{id}"],
   "handoff_add": ["/path/to/tool", "handoff", "{text}", "--project", "{project}", "--session", "{session}", "--cwd", "{cwd}"],

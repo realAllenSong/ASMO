@@ -1563,11 +1563,12 @@ struct PlannerView: View {
                 // Everything agents generate for the person (sessions, hand-offs, their questions), never the days.
                 railButton("bubble.left.and.text.bubble.right", label: "Agent 会话", shortcut: "3", selected: agentsOpen) { showAgents() }
                     .overlay(alignment: .topTrailing) {
-                        let waiting = agentWaiting
-                        if waiting > 0 {
-                            Text("\(waiting)").font(.system(size: 9, weight: .bold)).foregroundStyle(theme.onAccent)
-                                .padding(.horizontal, 4).frame(minWidth: 15, minHeight: 15).background(theme.accent, in: Capsule())
-                                .offset(x: 3, y: -2).allowsHitTesting(false)
+                        // A small dot, no count: only when something new waits that the tab hasn't shown yet.
+                        if agentUnseen, !agentsOpen {
+                            Circle().fill(theme.accent).frame(width: 7, height: 7)
+                                .overlay(Circle().stroke(theme.sidebar, lineWidth: 2))
+                                .offset(x: -5, y: 5).allowsHitTesting(false)
+                                .transition(.opacity)
                         }
                     }
             }
@@ -1624,13 +1625,13 @@ struct PlannerView: View {
         withAnimation(reduceMotion ? nil : .smooth(duration: 0.2)) { agentsOpen = true }
     }
 
-    /// What waits for the person in the Agents tab, for the rail's count: hand-offs not done, questions not answered,
-    /// sessions that ended on a question (from the last reading).
-    private var agentWaiting: Int {
+    /// Whether something waits for the person in the Agents tab that the tab hasn't shown them yet (the rail's dot).
+    private var agentUnseen: Bool {
         let desk = AgentDesk.shared
         let questions = QuestionDesk.shared.open
-        guard desk.board != nil || !questions.isEmpty else { return 0 }
-        return AgentBoardSummary(board: desk.board ?? AgentBoard(), questions: questions, dismissed: desk.dismissed).waitingCount
+        guard desk.board != nil || !questions.isEmpty else { return false }
+        let summary = AgentBoardSummary(board: desk.board ?? AgentBoard(), questions: questions, dismissed: desk.dismissed)
+        return !AgentsLayout(summary).waitingKeys.subtracting(desk.seen).isEmpty
     }
 
     private var paperSidebar: some View {

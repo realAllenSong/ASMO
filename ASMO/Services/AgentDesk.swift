@@ -2,6 +2,7 @@
 import AppKit
 import Foundation
 import Observation
+import SwiftUI
 
 /// The agent sessions as the 「Agents」 view shows them: the latest reading of the source (`rosetta sessions --json`
 /// by default, see AgentBoardSource), when it was read, and what the person said they no longer need. The source is
@@ -18,6 +19,11 @@ final class AgentDesk {
     private(set) var reading = false
     /// Leftovers and questions the person said are not needed (AgentBoardSummary's keys).
     private(set) var dismissed: Set<String>
+    /// Where each session on the board lives (its app), worked out once per reading.
+    private(set) var places: [String: AgentSession.Place] = [:]
+    /// What waits for the person that they have already seen in the tab (AgentBoardSummary.waitingKeys); the rail
+    /// shows a dot only for what is new.
+    private(set) var seen: Set<String>
 
     private let dismissedURL: URL
     private let home = FileManager.default.homeDirectoryForCurrentUser.path
@@ -27,6 +33,7 @@ final class AgentDesk {
         if ProcessInfo.processInfo.environment["ASMO_TEST_STORE"] != nil { name = "agents-dismissed-test.json" }
         dismissedURL = AppPaths.support.appendingPathComponent(name)
         dismissed = Set((try? JSONDecoder().decode([String].self, from: Data(contentsOf: dismissedURL))) ?? [])
+        seen = Set(UserDefaults.standard.stringArray(forKey: Self.seenKey) ?? [])
         findSource()
     }
 
@@ -75,7 +82,10 @@ final class AgentDesk {
         defer { reading = false }
         do {
             let data = try await source.read(home: home)
-            board = try AgentBoard.decode(data)
+            let read = try AgentBoard.decode(data)
+            places = Dictionary(read.sessions.map { ($0.id, AgentJumper.place($0)) }, uniquingKeysWith: { a, _ in a })
+            // What finished leaves, and what is new arrives, gently.
+            withAnimation(.easeInOut(duration: 0.45)) { board = read }
             readAt = .now
             failure = nil
         } catch let failure as AgentBoardSource.Failure {
@@ -117,6 +127,17 @@ final class AgentDesk {
         }
         await refresh()
         return nil
+    }
+
+    private static var seenKey: String {
+        ProcessInfo.processInfo.environment["ASMO_TEST_STORE"] != nil ? "agentsSeen.test" : "agentsSeen"
+    }
+
+    /// The tab showed these: the rail's dot goes until something new waits. Only what still waits is kept.
+    func markSeen(_ keys: Set<String>) {
+        guard keys != seen else { return }
+        seen = keys
+        UserDefaults.standard.set(Array(keys).sorted(), forKey: Self.seenKey)
     }
 
     func dismiss(_ keys: [String]) {
