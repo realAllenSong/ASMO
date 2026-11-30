@@ -353,18 +353,23 @@ final class CalendarMirror {
         }
         if pulledAny || deletedAny { try context.save() }
         saveRecords(records)
-        return ["state": "ok", "calendar": calendar.title, "list": list.title,
-                "items": wanted.count - oneWay.count - routineDays.count,
-                "dates": oneWay.count, "routineDays": routineDays.count,
-                "events": wanted.filter { $0.value.kind == .event && !oneWay.contains($0.key) }.count,
-                "reminders": wanted.values.filter { $0.kind == .reminder }.count,
-                "calendarAccount": Self.account(calendar), "listAccount": Self.account(list), "committed": committed,
-                // Where a reminder or event made without choosing a list goes on this Mac: only what goes into 逐日's
-                // own list and calendar comes in here.
-                "newRemindersGoTo": store.defaultCalendarForNewReminders()?.title ?? "",
-                "newEventsGoTo": store.defaultCalendarForNewEvents?.title ?? ""]
-            .merging(counts.mapValues { $0 as Any }) { $1 }
-            .merging(dateCounts.mapValues { $0 as Any }) { $1 }
+        // Where a reminder or event made without choosing a list goes on this Mac: only what goes into 逐日's own list
+        // and calendar comes in here.
+        let remindersGoTo: String = store.defaultCalendarForNewReminders()?.title ?? ""
+        let eventsGoTo: String = store.defaultCalendarForNewEvents?.title ?? ""
+        let events: Int = wanted.filter { $0.value.kind == .event && !oneWay.contains($0.key) }.count
+        let reminders: Int = wanted.values.filter { $0.kind == .reminder }.count
+        var result: [String: Any] = ["state": "ok", "calendar": calendar.title, "list": list.title,
+                                     "items": wanted.count - oneWay.count - routineDays.count,
+                                     "dates": oneWay.count, "routineDays": routineDays.count,
+                                     "events": events, "reminders": reminders,
+                                     "calendarAccount": Self.account(calendar), "listAccount": Self.account(list),
+                                     "committed": committed]
+        result["newRemindersGoTo"] = remindersGoTo
+        result["newEventsGoTo"] = eventsGoTo
+        for (key, value) in counts { result[key] = value }
+        for (key, value) in dateCounts { result[key] = value }
+        return result
     }
 
     /// Reminders and events put straight into the 逐日 list or calendar (no 逐日 marker yet) become items: a
