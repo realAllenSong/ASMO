@@ -228,6 +228,13 @@ JSON 格式（除 `sessions` 和每个会话的 `id` 外都可以省略）：
 
 `state` 是 `working`、`idle` 或 `ended`；`last_active` 用本地时间或 ISO 8601；`open` 是会话停下时还没做的步骤，`replaced` 是后来换计划时没再提的步骤，`dropped` 表示留下了其中之一，`waiting` 不为空表示它停在一个问你的问题上，`pid` 是还在运行的进程（只用来把它的窗口带到前面）。`resume` 可以给出继续这个会话的命令。交接事项放在它注明的会话下面，没有会话就放在所属项目的最上面。`handoff_*` 三个命令是逐日勾掉、取消勾掉、把没做完的事变成交接事项的方式：参数逐个填好后直接运行，从不经过 shell；没有这些命令时交接事项只读显示。用 `asmo ask --project P --session ID` 提的问题显示在那个项目和会话下面，没写的放在以提问者命名的项目下。
 
+## 系统要求
+
+- Apple 芯片（M1 及以后）的 Mac，macOS 15 Sequoia 及以上。占用约 22 MB。
+- 想在 iPhone 上看到：Mac 和手机都要在 iCloud 里打开「日历」和「提醒事项」。不用 iCloud 的话，在 Mac 上一样都能用。
+- 想让 agent 帮你排：装有 Claude Code、Codex 或 Claude 桌面版。逐日本身不需要账号，也不跑任何模型。
+- 自己编译：Xcode 26。
+
 ## 工作原理
 
 - app 在 `~/Library/Application Support/ASMO` 里监听一个 Unix socket。`asmo` 发送一条 JSON 请求并打印 JSON 回答；app 没在运行时，会先在后台启动它。
@@ -238,6 +245,36 @@ JSON 格式（除 `sessions` 和每个会话的 `id` 外都可以省略）：
 ## 隐私
 
 逐日自己只发起两种网络请求：向 GitHub Releases 检查更新，以及你粘贴链接时加载预览。日历和提醒事项的同步由 macOS（EventKit）完成，去往存放「逐日」日历和列表的账户，通常是你的 iCloud；可以用 `asmo mirror off` 关掉。页面里用网址引用的图片，由 `asmo` 命令在你的 Mac 上下载。你的 agent 把什么内容发给它的服务商，是你和那个 agent 之间的事；逐日只接收命令。
+
+## 常见问题
+
+### 在手机上加的东西一直没出现
+
+只有进了「逐日」列表和「逐日」日历的东西才会进来。没选列表就新建的提醒、日程会进默认列表，所以把默认列表改成「逐日」：
+- iPhone：**设置 ▸ App ▸ 提醒事项 ▸ 默认列表**，以及 **设置 ▸ App ▸ 日历 ▸ 默认日历**。
+- Mac：**提醒事项 ▸ 设置 ▸ 默认列表**，以及 **日历 ▸ 设置 ▸ 通用 ▸ 默认日历**。
+
+`asmo mirror` 会立刻同步一次，并告诉你新提醒、新日程默认进哪里（`newRemindersGoTo`、`newEventsGoTo`）。iCloud 把手机上的改动送到 Mac 本身可能要一分钟；逐日每分钟、以及每次切回来时都会主动去要。
+
+### 逐日看不到我的日历或提醒事项
+
+打开 **系统设置 ▸ 隐私与安全性 ▸ 日历**（以及 **提醒事项**），给逐日「完全访问」，然后退出再打开逐日。
+
+### macOS 一直问能不能让逐日打开某个文件夹
+
+逐日直接读写你的笔记文件夹。文件夹在「桌面」或「文稿」里的话，macOS 会问一次，选允许。如果每次更新后都问，说明你用的不是 Releases 或 Homebrew 装的版本（那两种每次签名都一样，答案会被记住）。
+
+### `asmo: command not found`
+
+命令装在 `~/.local/bin`。开一个新的终端窗口；还是找不到的话，把 `~/.local/bin` 加进 PATH，或者打开 **设置 ▸ AI 助手**，那里会重新连好。
+
+### Claude 桌面版里看不到逐日的工具
+
+逐日打开时会注册它的 MCP 服务。把 Claude 桌面版完全退出再打开：它只在启动时读取 MCP 列表。
+
+### Homebrew 说这个 tap 未被信任
+
+先运行一次 `brew trust realallensong/tap`，再运行 `brew install --cask realallensong/tap/asmo`。
 
 ## 开发
 

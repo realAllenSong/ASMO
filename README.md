@@ -228,6 +228,13 @@ The JSON (every field but `sessions` and each session's `id` may be left out):
 
 `state` is `working`, `idle` or `ended`; `last_active` is local time or ISO 8601; `open` lists steps still open when a session stopped, `replaced` steps a later plan dropped, `dropped` says it stopped with either, `waiting` (non-empty) that it ended its turn on a question to you, and `pid` its live process (used only to bring its window forward). `resume` may give the command that continues a session. A hand-off sits under the session it names, else at the top of its project. The `handoff_*` commands are how 逐日 ticks one off, takes the tick back, or makes a leftover a hand-off; each is run directly with its arguments filled in, never through a shell, and without them hand-offs are shown read-only. A question asked with `asmo ask --project P --session ID` shows under that project and session; one without goes under a project named after its asker.
 
+## System requirements
+
+- A Mac with Apple silicon (M1 or later) and macOS 15 Sequoia or later. About 22 MB on disk.
+- To have your items on the iPhone: Calendar and Reminders turned on for iCloud, on the Mac and the phone. Without iCloud, everything still works on the Mac.
+- For agents: Claude Code, Codex or the Claude desktop app, if you want them to plan with you. ASMO itself needs no account and runs no model.
+- To build it yourself: Xcode 26.
+
 ## How it works
 
 - The app listens on a Unix socket in `~/Library/Application Support/ASMO`. `asmo` sends one JSON request and prints the JSON answer; if the app isn't running, it is started in the background first.
@@ -238,6 +245,36 @@ The JSON (every field but `sessions` and each session's `id` may be left out):
 ## Privacy
 
 ASMO makes two kinds of network requests of its own: the update check to GitHub Releases, and a preview when you paste a link. Calendar and Reminders sync goes through macOS (EventKit) to whatever account holds the 逐日 calendar and list, normally your iCloud; you can turn it off with `asmo mirror off`. Pictures referenced by URL in a page are downloaded by the `asmo` command on your Mac. Whatever your agent sends to its own provider is between you and that agent; ASMO only receives the commands.
+
+## Troubleshooting
+
+### Something I added on the phone never shows up
+
+Only what goes into the 逐日 list and calendar comes in. A reminder or event made without choosing a list goes to your default one, so make 逐日 the default:
+- iPhone: **Settings ▸ Apps ▸ Reminders ▸ Default List** and **Settings ▸ Apps ▸ Calendar ▸ Default Calendar**.
+- Mac: **Reminders ▸ Settings ▸ Default List** and **Calendar ▸ Settings ▸ General ▸ Default Calendar**.
+
+`asmo mirror` runs a sync now and shows where new reminders and events go (`newRemindersGoTo`, `newEventsGoTo`). iCloud itself can take a minute to bring a change from the phone; ASMO asks for it every minute and whenever you switch to it.
+
+### ASMO can't see my calendars or reminders
+
+Open **System Settings ▸ Privacy & Security ▸ Calendars** (and **Reminders**) and give ASMO full access. Then quit and reopen ASMO.
+
+### macOS keeps asking whether ASMO may open a folder
+
+ASMO reads your notes folder in place. If it is on the Desktop or in Documents, macOS asks once; allow it. If it asks again after every update, you're on a build that isn't from Releases or Homebrew (those are signed the same way each time, so the answer is kept).
+
+### `asmo: command not found`
+
+The command is put in `~/.local/bin`. Open a new terminal; if it's still not found, add `~/.local/bin` to your PATH, or see **Settings ▸ AI assistants**, which reconnects everything.
+
+### The Claude desktop app doesn't list ASMO's tools
+
+ASMO registers its MCP server when it opens. Quit the Claude app completely and open it again; it reads its MCP list only when it starts.
+
+### Homebrew says the tap isn't trusted
+
+Run `brew trust realallensong/tap` once, then `brew install --cask realallensong/tap/asmo` again.
 
 ## Development
 
