@@ -2,7 +2,7 @@
 
 Every release of ASMO (逐日), newest first. Downloads are on [GitHub Releases](https://github.com/realAllenSong/ASMO/releases). 中文版：[CHANGELOG.zh.md](CHANGELOG.zh.md)
 
-## Unreleased
+## 2.12 · 2026-11-29
 
 - **Bring your notes from other apps.** Settings ▸ Notes ▸ Import (also in the welcome, and `asmo import` / the `import_notes` MCP tool) brings a Notion export, everything in Apple Notes, or Evernote exports into 导入/<app> in your notes folder, as Markdown that Obsidian opens too. Notion's ids leave the file names, links between pages follow, databases become tables; Apple Notes and Evernote keep their pictures, folders, tags and dates. Nothing in the other app changes.
 - **The welcome checks where new to-dos go.** If a reminder or event made without choosing a list goes somewhere other than 逐日 (so it would never show up here), the welcome and Settings say so and where to change it, on the Mac and on the iPhone. The 逐日 list and calendar are made right away so they can be picked.

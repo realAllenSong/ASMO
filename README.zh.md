@@ -49,12 +49,13 @@
   <br/><sub>一篇笔记：表格、提示框、公式和图表就地画出来，底下全是普通的 Markdown，Obsidian 也能打开。</sub>
 </p>
 
-## 2.11 新功能
+## 2.12 新功能
 
-- **Agents 标签不再跟你数数**（⌘3）：一句话说谁在干活，每个在干活的会话前一个呼吸的小点，「去会话」直接打开那个会话本身（Claude 桌面版、Codex 桌面版用 App 自己的链接，终端里的跳到它的标签页）。不用打勾：做完的事自己淡出。只有出现新事时，左边栏按钮上才亮一个小红点。详见「Agents 视图」一节。
-- **在手机上新加的东西更快到 Mac**：逐日每分钟、以及每次回到前台时，都会主动向 iCloud 要新变化。
+- **把其他 App 的笔记搬过来**：Notion 的导出、Apple 备忘录里的全部笔记、印象笔记的导出，都变成 Markdown 放进「导入/<App 名>」（设置 ▸ 笔记、新用户引导，或 `asmo import`）。原来的 App 里什么都不改。
+- **新用户引导会检查新待办进哪里**，并告诉你怎么在 Mac 和 iPhone 上把默认列表和日历改成「逐日」，手机上加的东西不会再丢。
+- **没装 Rosetta 也能用 Agents 标签**：逐日自己读 Claude Code 和 Codex 的会话文件，看到谁在干活，一键回到会话。
 
-2.10 带来了 Agents 标签，以及和手机双向同步的生日。全部更新：[更新记录](CHANGELOG.zh.md) · [Releases](https://github.com/realAllenSong/ASMO/releases)
+2.11 带来了更安静的 Agents 标签（不数数、不用打勾）和更快的手机同步。全部更新：[更新记录](CHANGELOG.zh.md) · [Releases](https://github.com/realAllenSong/ASMO/releases)
 
 ## 功能
 

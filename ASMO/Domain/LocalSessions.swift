@@ -55,6 +55,22 @@ enum LocalSessions {
                             state: state(modified, now: now), lastActive: modified, doing: shorten(said), app: app)
     }
 
+    /// What the person typed in one Claude Code line, if it is such a line.
+    static func claudeSaid(_ line: String) -> String? {
+        guard line.contains("\"type\":\"user\""), let object = json(line), object["type"] as? String == "user",
+              object["isSidechain"] as? Bool != true, object["isMeta"] as? Bool != true,
+              let message = object["message"] as? [String: Any] else { return nil }
+        return userText(message["content"])
+    }
+
+    /// What the person typed in one Codex line, if it is such a line.
+    static func codexSaid(_ line: String) -> String? {
+        guard line.contains("user_message"), let object = json(line), object["type"] as? String == "event_msg",
+              let event = object["payload"] as? [String: Any], event["type"] as? String == "user_message",
+              let text = event["message"] as? String else { return nil }
+        return plain(text)
+    }
+
     // MARK: Pieces
 
     static func state(_ modified: Date, now: Date) -> AgentSession.State {
@@ -80,7 +96,8 @@ enum LocalSessions {
     /// Text the app adds itself (command echoes, reminders, caveats) isn't what the person said.
     static func plain(_ text: String) -> String? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty || trimmed.hasPrefix("<") || trimmed.hasPrefix("Caveat:") || trimmed.hasPrefix("[Request interrupted") {
+        if trimmed.isEmpty || trimmed.hasPrefix("<") || trimmed.hasPrefix("Caveat:") || trimmed.hasPrefix("[Request interrupted")
+            || trimmed.hasPrefix("This session is being continued from a previous conversation") {
             return nil
         }
         return trimmed
@@ -108,7 +125,8 @@ enum LocalSessionsScanner {
             for item in items {
                 let values = try? item.resourceValues(forKeys: [.contentModificationDateKey, .isDirectoryKey])
                 if values?.isDirectory == true {
-                    if depth > 0, (values?.contentModificationDate ?? .distantPast) >= since { add(item, client: client, depth: depth - 1) }
+                    // A folder's own date changes only when a file is added, not when a transcript in it grows.
+                    if depth > 0 { add(item, client: client, depth: depth - 1) }
                 } else if item.pathExtension == "jsonl", let modified = values?.contentModificationDate, modified >= since {
                     found.append((item, modified, client))
                 }
@@ -132,9 +150,11 @@ enum LocalSessionsScanner {
                 session = known
             } else {
                 if file.client == "claude" {
-                    session = LocalSessions.claude(lines: tail(file.url), id: id, modified: file.modified, now: now)
+                    session = LocalSessions.claude(lines: tail(file.url, until: LocalSessions.claudeSaid), id: id,
+                                                   modified: file.modified, now: now)
                 } else {
-                    session = LocalSessions.codex(first: firstLine(file.url), lines: tail(file.url), id: id, modified: file.modified, now: now)
+                    session = LocalSessions.codex(first: firstLine(file.url), lines: tail(file.url, until: LocalSessions.codexSaid), id: id,
+                                                  modified: file.modified, now: now)
                 }
                 cache.put(file.url.path, file.modified, session)
             }
@@ -156,8 +176,8 @@ enum LocalSessionsScanner {
     static let reach: UInt64 = 8 << 20
 
     /// The file's last whole lines, read backwards a part at a time until one is something the person typed
-    /// (`wanted`), or `reach` is read. Long lines are left out.
-    static func tail(_ url: URL, wanted: (String) -> Bool = { $0.contains("\"user") }) -> [String] {
+    /// (`until` finds what they said in it), or `reach` is read. Long lines are left out.
+    static func tail(_ url: URL, until: (String) -> String?) -> [String] {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return [] }
         defer { try? handle.close() }
         let size = (try? handle.seekToEnd()) ?? 0
@@ -176,9 +196,7 @@ enum LocalSessionsScanner {
             for part in parts.reversed() where !part.isEmpty && part.count <= longLine {
                 let line = String(decoding: part, as: UTF8.self)
                 lines.insert(line, at: 0)
-                if wanted(line), line.contains("\"user_message\"") || (line.contains("\"type\":\"user\"") && !line.contains("tool_result")) {
-                    found = true
-                }
+                if !found, until(line) != nil { found = true }
             }
             if found { break }
             end = start
