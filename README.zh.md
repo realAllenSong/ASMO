@@ -18,6 +18,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-blue.svg" alt="AGPL-3.0 许可" /></a>
   <img src="https://img.shields.io/badge/platform-macOS%2015%2B-brightgreen" alt="平台：macOS 15 及以上" />
   <a href="https://github.com/realAllenSong/ASMO/releases/latest"><img src="https://img.shields.io/github/v/release/realAllenSong/ASMO?color=orange" alt="最新版本" /></a>
+  <a href="https://github.com/realAllenSong/ASMO/releases"><img src="https://img.shields.io/github/downloads/realAllenSong/ASMO/total?color=blue" alt="下载量" /></a>
 </p>
 
 <p align="center">
@@ -79,6 +80,16 @@
 ## 安装
 
 要求：Apple 芯片的 Mac，macOS 15 及以上。
+
+用 Homebrew：
+
+```sh
+brew install --cask realallensong/tap/asmo
+```
+
+（如果 Homebrew 说这个 tap 未被信任，先运行一次 `brew trust realallensong/tap`，再运行上面这行。）装的是同一个经过公证的 App，之后它会自己更新。
+
+或者手动：
 
 1. 从 [Releases](https://github.com/realAllenSong/ASMO/releases/latest) 下载 `ASMO-v….zip`，解压后把 **逐日** 拖进「应用程序」。它用 Developer ID 签名，并经过 Apple 公证。
 2. 打开它。就这样。

@@ -18,6 +18,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-blue.svg" alt="AGPL-3.0 License" /></a>
   <img src="https://img.shields.io/badge/platform-macOS%2015%2B-brightgreen" alt="Platform: macOS 15 or later" />
   <a href="https://github.com/realAllenSong/ASMO/releases/latest"><img src="https://img.shields.io/github/v/release/realAllenSong/ASMO?color=orange" alt="Latest release" /></a>
+  <a href="https://github.com/realAllenSong/ASMO/releases"><img src="https://img.shields.io/github/downloads/realAllenSong/ASMO/total?color=blue" alt="Downloads" /></a>
 </p>
 
 <p align="center">
@@ -80,6 +81,16 @@ The `asmo` command is the other way in. Any agent that can run a shell command (
 
 You need a Mac with Apple silicon and macOS 15 or later.
 
+With Homebrew:
+
+```sh
+brew install --cask realallensong/tap/asmo
+```
+
+(If Homebrew says the tap isn't trusted, run `brew trust realallensong/tap` once, then the line above.) Homebrew installs the same notarized app; it updates itself from then on.
+
+Or by hand:
+
 1. Download `ASMO-v….zip` from [Releases](https://github.com/realAllenSong/ASMO/releases/latest), unzip it and move **ASMO** to Applications. It is signed with a Developer ID and notarized by Apple.
 2. Open it. That's all.
 
@@ -99,7 +110,7 @@ cd ASMO
 script/install.sh      # builds, replaces /Applications/ASMO.app, installs asmo, the skill and the MCP entry
 ```
 
-`script/release.sh` builds the signed, notarized zip (it needs a Developer ID certificate and a notarytool profile). An iPhone app builds from the same source (`script/install-iphone.sh`, with your own Apple developer team), but the agent features are Mac-only for now. Until the phone app syncs directly, use Calendar and Reminders on the phone.
+`script/release.sh` builds the signed, notarized zip (it needs a Developer ID certificate and a notarytool profile); once the release is published, `script/update-cask.sh <version>` points the Homebrew cask at it. An iPhone app builds from the same source (`script/install-iphone.sh`, with your own Apple developer team), but the agent features are Mac-only for now. Until the phone app syncs directly, use Calendar and Reminders on the phone.
 
 ## Use it from an agent
 
