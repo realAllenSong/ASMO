@@ -276,7 +276,7 @@ struct OnboardingView: View {
 
     // MARK: Parts
 
-    private func point(_ symbol: String, _ title: String, _ detail: String) -> some View {
+    private func point(_ symbol: String, _ title: LocalizedStringKey, _ detail: LocalizedStringKey) -> some View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: symbol).font(.system(size: 15, weight: .medium)).foregroundStyle(theme.accent).frame(width: 22)
             VStack(alignment: .leading, spacing: 2) {

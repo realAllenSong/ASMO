@@ -2,6 +2,11 @@
 
 Every release of ASMO (逐日), newest first. Downloads are on [GitHub Releases](https://github.com/realAllenSong/ASMO/releases). 中文版：[CHANGELOG.zh.md](CHANGELOG.zh.md)
 
+## 2.12.1 · 2026-11-30
+
+- **The whole app in English:** the welcome, the picture viewer, day links and parts of Settings showed Chinese in English mode; they are translated now.
+- **Agents can help set up:** `asmo doctor` (MCP `setup_status`) says how 逐日 is set up (Calendar and Reminders access, where new reminders and events go, the notes folder, which agents are connected) and what is left for the person to do; `asmo notes use FOLDER` (MCP `use_notes_folder`) picks the notes folder.
+
 ## 2.12 · 2026-11-29
 
 - **Bring your notes from other apps.** Settings ▸ Notes ▸ Import (also in the welcome, and `asmo import` / the `import_notes` MCP tool) brings a Notion export, everything in Apple Notes, or Evernote exports into 导入/<app> in your notes folder, as Markdown that Obsidian opens too. Notion's ids leave the file names, links between pages follow, databases become tables; Apple Notes and Evernote keep their pictures, folders, tags and dates. Nothing in the other app changes.

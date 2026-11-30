@@ -42,6 +42,7 @@ The day's page (free notes under the items), written in Markdown
 
 Notes (Markdown files in the notes folder; an Obsidian vault works as it is: [[links]], ![[pictures]])
   asmo notes [FOLDER]                the notes, by path inside the folder
+  asmo notes use FOLDER              use this folder for notes (an Obsidian vault or any Markdown folder, as it is)
   asmo note PATH                     a note's Markdown (PATH: "个人/账号", or just the note's name)
   asmo note write PATH [--file F] [--append|--new]
                                      Markdown from stdin (or --file) becomes the whole note; --append adds it at the
@@ -88,6 +89,7 @@ Questions for the person (yes/no; they wait in a small panel beside the planner,
                                      come in as items), and report what changed; on/off turns it on or off
   asmo open                          bring the app's window to the front
   asmo ping                          is the app there
+  asmo doctor                        the whole setup (access, default lists, notes folder, agents) and what's left to do
   asmo mcp                           run as an MCP server on stdin/stdout (for apps without a shell)
   asmo setup [--skill FILE]          put asmo on your PATH (~/.local/bin), give Claude Code and Codex the skill,
                                      and register the MCP server with the Claude desktop app
@@ -318,6 +320,10 @@ let tools: [Tool] = [
          properties: ["note": stringType, "to": described("string", "A new name, \"folder/\" or \"folder/name\"")],
          required: ["note", "to"], request: passing("note-move")),
     Tool(name: "remove_note", about: "Move a note to the Trash.", properties: ["note": stringType], required: ["note"], request: passing("note-remove")),
+    Tool(name: "setup_status", about: "How 逐日 is set up on this Mac, for helping the user get going: Calendar and Reminders access, where new reminders and events go, the notes folder, which agents are connected, and `todo`: what is left for the user to do (say it in their words).",
+         properties: [:], request: passing("doctor")),
+    Tool(name: "use_notes_folder", about: "Use a folder as the user's notes: an Obsidian vault or any folder of Markdown, read and written as it is (nothing copied). Ask the user which folder first.",
+         properties: ["path": described("string", "Absolute path of the folder")], required: ["path"], request: passing("notes-use")),
     Tool(name: "import_notes", about: "Bring notes in from another app, as Markdown, into 「导入/<app>」 in the notes folder: a Notion export (\"Markdown & CSV\" zip or its unzipped folder), Evernote exports (.enex), or everything in Apple Notes (macOS asks the user once). Nothing in the other app changes.",
          properties: ["source": ["type": "string", "enum": ["notion", "evernote", "apple-notes"]],
                       "paths": ["type": "array", "items": ["type": "string"], "description": "The Notion zip or folder, or the .enex files (absolute paths); not used for apple-notes"]],
@@ -488,6 +494,7 @@ func put(_ names: [String: String]) {
 do {
     switch command {
     case "ping": request["cmd"] = "ping"
+    case "doctor": request["cmd"] = "doctor"
     case "open": request["cmd"] = "show"
     case "undo": request["cmd"] = "undo"
     case "mirror":
@@ -554,6 +561,11 @@ do {
             request = ["cmd": "page", "day": rest.first ?? "today"]
         }
     case "notes":
+        if rest.first == "use" {
+            guard rest.count > 1 else { fail("asmo notes use FOLDER   (an Obsidian vault or any folder of Markdown)") }
+            request = ["cmd": "notes-use", "path": URL(fileURLWithPath: (rest.dropFirst().joined(separator: " ") as NSString).expandingTildeInPath).standardizedFileURL.path]
+            break
+        }
         request = ["cmd": "notes"]
         if let folder = rest.first { request["folder"] = folder }
     case "note":

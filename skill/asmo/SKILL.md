@@ -12,6 +12,19 @@ If `asmo` isn't on the PATH, use `/Applications/ASMO.app/Contents/Helpers/asmo`.
 You do the thinking; the app stores exactly what you send. Work out dates and times yourself and pass them
 explicitly — nothing is guessed from the title.
 
+## Helping someone set up
+
+`asmo doctor` says how 逐日 is set up and lists what is left for the person to do (`todo`): Calendar and Reminders
+access, making 逐日 the default list and calendar (so things added on the phone come in), a notes folder, reopening
+the Claude app. Tell them each step in plain words; access and default lists are theirs to change, in System
+Settings and in Reminders / Calendar.
+
+```bash
+asmo doctor
+asmo notes use ~/Documents/MyVault         # an Obsidian vault or any folder of Markdown, used as it is
+asmo import notion ~/Downloads/Export.zip  # or evernote FILE.enex…, or apple-notes (see Notes)
+```
+
 ## Read first
 
 ```bash

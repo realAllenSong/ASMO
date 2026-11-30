@@ -1,6 +1,7 @@
 #if os(macOS)
 import AppKit
 #endif
+import EventKit
 import Foundation
 import SwiftData
 
@@ -179,6 +180,8 @@ final class AgentCommands {
         case "note-move": return try noteMove(body)
         case "note-remove": return try noteRemove(body)
         case "notes-import": return try await notesImport(body)
+        case "notes-use": return try notesUse(body)
+        case "doctor": return doctor()
         case "ask", "questions", "answer", "answers", "ask-remove": return try questionCommand(command, body)
         case "mirror":
             // Keep Apple Calendar and Reminders in step now, and say what that did.
@@ -602,6 +605,61 @@ final class AgentCommands {
         let notes = library.notes.filter { folder.isEmpty || library.path(of: $0).hasPrefix(folder + "/") }
             .sorted { library.path(of: $0).localizedStandardCompare(library.path(of: $1)) == .orderedAscending }
         return ["folder": library.root?.path ?? "", "notes": notes.map(noteRow)]
+    }
+
+    /// The whole setup, for an agent helping someone get going: what works, and what is left for the person to do.
+    private func doctor() -> [String: Any] {
+        let events = EKEventStore.authorizationStatus(for: .event) == .fullAccess
+        let reminders = EKEventStore.authorizationStatus(for: .reminder) == .fullAccess
+        let agents = AgentSetup.run()
+        var todo: [String] = []
+        var out: [String: Any] = [
+            "app": AppName.display,
+            "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
+            "welcomeDone": Onboarding.done,
+            "calendarAccess": events, "remindersAccess": reminders,
+            "notesFolder": library.root?.path ?? "", "notes": library.notes.count,
+            "agents": ["asmoCommand": agents.command, "claudeCode": agents.claudeCode as Any, "codex": agents.codex as Any,
+                       "claudeDesktop": agents.claudeDesktop as Any],
+            "agentsTab": {
+                switch AgentDesk.shared.source?.kind {
+                case .builtin: return "sessions read here (no Rosetta)"
+                case .some: return "from Rosetta or the configured source"
+                case nil: return "off"
+                }
+            }(),
+        ]
+        if !events || !reminders {
+            todo.append("Allow 逐日 Calendar and Reminders access: open 逐日 (the welcome asks), or System Settings › Privacy & Security › Calendars / Reminders.")
+        }
+        if let defaults = CalendarMirror.shared.defaults() {
+            out["newRemindersGoTo"] = defaults.list
+            out["newEventsGoTo"] = defaults.calendar
+            if !defaults.listIsOurs {
+                todo.append("Make 逐日 the default Reminders list (Mac: Reminders › Settings › Default List; iPhone: Settings › Apps › Reminders › Default List); now \(defaults.list).")
+            }
+            if !defaults.calendarIsOurs {
+                todo.append("Make 逐日 the default calendar (Mac: Calendar › Settings › General › Default Calendar; iPhone: Settings › Apps › Calendar › Default Calendar); now \(defaults.calendar).")
+            }
+        }
+        if library.root == nil {
+            todo.append("Choose a notes folder: `asmo notes use PATH` (an Obsidian vault or any Markdown folder), or in 逐日's welcome.")
+        }
+        if agents.claudeDesktop == false { todo.append("Quit and reopen the Claude desktop app so it loads 逐日's MCP server.") }
+        out["todo"] = todo
+        return out
+    }
+
+    /// The notes folder: an Obsidian vault or any folder of Markdown, used as it is.
+    private func notesUse(_ body: [String: Any]) throws -> [String: Any] {
+        guard let path = body["path"] as? String, !path.isEmpty else { throw Failure(message: "path: the folder to use.") }
+        let folder = URL(fileURLWithPath: (path as NSString).expandingTildeInPath, isDirectory: true).standardizedFileURL
+        var isFolder: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: folder.path, isDirectory: &isFolder), isFolder.boolValue else {
+            throw Failure(message: "Not a folder: \(folder.path)")
+        }
+        library.choose(folder)
+        return ["notesFolder": folder.path]
     }
 
     /// Notes from another app into 「导入/<app>」: {source: notion|apple-notes|evernote, paths: [...]}.

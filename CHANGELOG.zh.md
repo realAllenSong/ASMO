@@ -2,6 +2,11 @@
 
 逐日（ASMO）的每个版本，新的在前。下载在 [GitHub Releases](https://github.com/realAllenSong/ASMO/releases)。English: [CHANGELOG.md](CHANGELOG.md)
 
+## 2.12.1 · 2026-11-30
+
+- **英文界面补全：** 英文模式下，新用户引导、看图窗口、日程里的链接和设置的一部分还是中文，现在都翻译好了。
+- **agent 可以帮你设置：** `asmo doctor`（MCP `setup_status`）说明逐日现在的设置情况（日历和提醒事项权限、新提醒和新日程默认进哪里、笔记文件夹、连上了哪些 agent），以及还要你自己做的事；`asmo notes use 文件夹`（MCP `use_notes_folder`）设置笔记文件夹。
+
 ## 2.12 · 2026-11-29
 
 - **把其他 App 的笔记搬过来。** 设置 ▸ 笔记 ▸ 从其他笔记 App 导入（新用户引导里也有，以及 `asmo import`、MCP 工具 `import_notes`）：Notion 的导出、Apple 备忘录里的全部笔记、印象笔记的导出，都变成 Markdown，放进笔记文件夹的「导入/<App 名>」，Obsidian 也能打开。Notion 加在文件名后面的 id 去掉，页面之间的链接跟着改好，数据库变成表格；Apple 备忘录和印象笔记的图片、文件夹、标签和日期都保留。原来的 App 里什么都不改。
