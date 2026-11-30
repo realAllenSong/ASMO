@@ -10788,6 +10788,550 @@
           }
         }
       }
+    },
+    "%@：没选列表新建的也进「逐日」": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: new items without a list go to 逐日"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@：没选列表新建的也进「逐日」"
+          }
+        }
+      }
+    },
+    "%@：没选列表新建的进「%@」，逐日看不到。把默认改成「逐日」（Mac 和 iPhone 的%@设置里）。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: new items without a list go to “%2$@”, which 逐日 doesn't see. Make 逐日 the default (in %3$@ settings on the Mac and iPhone)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@：没选列表新建的进「%@」，逐日看不到。把默认改成「逐日」（Mac 和 iPhone 的%@设置里）。"
+          }
+        }
+      }
+    },
+    "%@：默认就是「逐日」": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: 逐日 is the default"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@：默认就是「逐日」"
+          }
+        }
+      }
+    },
+    "%@：默认是「%@」": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: the default is “%2$@”"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@：默认是「%@」"
+          }
+        }
+      }
+    },
+    "Apple 备忘录": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Notes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple 备忘录"
+          }
+        }
+      }
+    },
+    "Notion：导出时选「Markdown & CSV」，选那个 zip。印象笔记：导出 .enex。Apple 备忘录：直接读，macOS 会问一次。原来的 App 里什么都不改。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notion: export as “Markdown & CSV” and pick the zip. Evernote: export .enex. Apple Notes: read directly; macOS asks once. Nothing changes in the other app."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notion：导出时选「Markdown & CSV」，选那个 zip。印象笔记：导出 .enex。Apple 备忘录：直接读，macOS 会问一次。原来的 App 里什么都不改。"
+          }
+        }
+      }
+    },
+    "macOS 没允许逐日读取「备忘录」。到 系统设置 › 隐私与安全性 › 自动化 里打开 逐日 › 备忘录，再试一次。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS didn't let 逐日 read Notes. Turn on 逐日 › Notes in System Settings › Privacy & Security › Automation, then try again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS 没允许逐日读取「备忘录」。到 系统设置 › 隐私与安全性 › 自动化 里打开 逐日 › 备忘录，再试一次。"
+          }
+        }
+      }
+    },
+    "、%lld 个附件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": ", %lld attachments"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "、%lld 个附件"
+          }
+        }
+      }
+    },
+    "「备忘录」给的内容读不懂。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't read what Notes gave back."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「备忘录」给的内容读不懂。"
+          }
+        }
+      }
+    },
+    "「备忘录」里没有笔记。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There are no notes in Notes."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「备忘录」里没有笔记。"
+          }
+        }
+      }
+    },
+    "从其他笔记 App 导入": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import from another notes app"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从其他笔记 App 导入"
+          }
+        }
+      }
+    },
+    "从其他笔记 App 搬过来": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bring notes from another app"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从其他笔记 App 搬过来"
+          }
+        }
+      }
+    },
+    "印象笔记": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Evernote"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "印象笔记"
+          }
+        }
+      }
+    },
+    "在手机或 Mac 上没选列表就新建的，会进「%@」，逐日看不到。把默认改成「逐日」：Mac 上 %@，iPhone 上 %@。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anything made on the phone or Mac without choosing a list goes to “%1$@”, which 逐日 doesn't see. Make 逐日 the default: on the Mac, %2$@; on the iPhone, %3$@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在手机或 Mac 上没选列表就新建的，会进「%@」，逐日看不到。把默认改成「逐日」：Mac 上 %@，iPhone 上 %@。"
+          }
+        }
+      }
+    },
+    "导入了 %lld 篇笔记": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imported %lld notes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入了 %lld 篇笔记"
+          }
+        }
+      }
+    },
+    "待办保存在 iCloud 的「逐日」列表，有时间的放在「逐日」日历。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To-dos are kept in the 逐日 list in iCloud, and timed ones in the 逐日 calendar."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "待办保存在 iCloud 的「逐日」列表，有时间的放在「逐日」日历。"
+          }
+        }
+      }
+    },
+    "打开%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开%@"
+          }
+        }
+      }
+    },
+    "提醒事项 › 设置 › 默认列表": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reminders › Settings › Default List"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提醒事项 › 设置 › 默认列表"
+          }
+        }
+      }
+    },
+    "新建的待办和日程默认进哪里": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Where new to-dos and events go"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新建的待办和日程默认进哪里"
+          }
+        }
+      }
+    },
+    "日历 › 设置 › 通用 › 默认日历": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calendar › Settings › General › Default Calendar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日历 › 设置 › 通用 › 默认日历"
+          }
+        }
+      }
+    },
+    "正在导入…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importing…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在导入…"
+          }
+        }
+      }
+    },
+    "没能从「备忘录」读到笔记：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't read notes from Notes: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没能从「备忘录」读到笔记：%@"
+          }
+        }
+      }
+    },
+    "用 Logseq、Bear、Typora、iA Writer 的，Markdown 文件夹直接选就行。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Using Logseq, Bear, Typora or iA Writer? Just choose the Markdown folder."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用 Logseq、Bear、Typora、iA Writer 的，Markdown 文件夹直接选就行。"
+          }
+        }
+      }
+    },
+    "笔记就是「%@」里的 Markdown 文件。从别的 App 搬过来的放在「导入」里。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your notes are the Markdown files in “%@”. Notes brought from other apps go in 导入."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "笔记就是「%@」里的 Markdown 文件。从别的 App 搬过来的放在「导入」里。"
+          }
+        }
+      }
+    },
+    "解不开这个 zip。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't unzip this file."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解不开这个 zip。"
+          }
+        }
+      }
+    },
+    "设置 › App › 提醒事项 › 默认列表": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings › Apps › Reminders › Default List"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设置 › App › 提醒事项 › 默认列表"
+          }
+        }
+      }
+    },
+    "设置 › App › 日历 › 默认日历": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings › Apps › Calendar › Default Calendar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设置 › App › 日历 › 默认日历"
+          }
+        }
+      }
+    },
+    "这不像 Notion 的导出：里面没有 Markdown 或 CSV。导出时格式选「Markdown & CSV」。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This doesn't look like a Notion export: it has no Markdown or CSV. Export with the “Markdown & CSV” format."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这不像 Notion 的导出：里面没有 Markdown 或 CSV。导出时格式选「Markdown & CSV」。"
+          }
+        }
+      }
+    },
+    "选 Notion 导出的 zip（或解压后的文件夹）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose the Notion export zip (or its unzipped folder)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选 Notion 导出的 zip（或解压后的文件夹）"
+          }
+        }
+      }
+    },
+    "选一个 Notion 导出的 zip 或文件夹。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a Notion export zip or folder."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选一个 Notion 导出的 zip 或文件夹。"
+          }
+        }
+      }
+    },
+    "选一个或几个 .enex 文件。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose one or more .enex files."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选一个或几个 .enex 文件。"
+          }
+        }
+      }
+    },
+    "选印象笔记导出的 .enex 文件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose the Evernote .enex files"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选印象笔记导出的 .enex 文件"
+          }
+        }
+      }
+    },
+    "，在「%@」里。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": ", in “%@”."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "，在「%@」里。"
+          }
+        }
+      }
+    },
+    "；%lld 篇上了锁或读不到，没有导入": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "; %lld locked or unreadable notes were left out"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "；%lld 篇上了锁或读不到，没有导入"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

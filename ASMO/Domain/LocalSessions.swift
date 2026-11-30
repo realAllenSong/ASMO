@@ -127,13 +127,20 @@ enum LocalSessionsScanner {
         for file in found {
             guard sessions.count < limit else { break }
             let id = file.url.deletingPathExtension().lastPathComponent
-            let session: AgentSession?
-            if file.client == "claude" {
-                session = LocalSessions.claude(lines: tail(file.url), id: id, modified: file.modified, now: now)
+            var session: AgentSession?
+            if let known = cache.get(file.url.path, file.modified) {
+                session = known
             } else {
-                session = LocalSessions.codex(first: firstLine(file.url), lines: tail(file.url), id: id, modified: file.modified, now: now)
+                if file.client == "claude" {
+                    session = LocalSessions.claude(lines: tail(file.url), id: id, modified: file.modified, now: now)
+                } else {
+                    session = LocalSessions.codex(first: firstLine(file.url), lines: tail(file.url), id: id, modified: file.modified, now: now)
+                }
+                cache.put(file.url.path, file.modified, session)
             }
-            guard let session else { continue }
+            guard var session else { continue }
+            // Working or not is a matter of when, not of what was read.
+            session.state = LocalSessions.state(file.modified, now: now)
             sessions.append(["client": session.client, "id": session.id, "cwd": session.cwd, "project": session.project,
                              "title": session.title, "state": session.state.rawValue,
                              "last_active": local.string(from: session.lastActive ?? file.modified),
@@ -143,17 +150,54 @@ enum LocalSessionsScanner {
                                                            "sessions": sessions])
     }
 
-    /// The whole lines in the file's last part.
-    static func tail(_ url: URL) -> [String] {
+    /// Lines longer than this (a pasted picture, a long tool output) are skipped, never parsed.
+    static let longLine = 300 * 1024
+    /// How far back to look for the person's last message.
+    static let reach: UInt64 = 8 << 20
+
+    /// The file's last whole lines, read backwards a part at a time until one is something the person typed
+    /// (`wanted`), or `reach` is read. Long lines are left out.
+    static func tail(_ url: URL, wanted: (String) -> Bool = { $0.contains("\"user") }) -> [String] {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return [] }
         defer { try? handle.close() }
         let size = (try? handle.seekToEnd()) ?? 0
-        let start = size > UInt64(tailBytes) ? size - UInt64(tailBytes) : 0
-        try? handle.seek(toOffset: start)
-        let data = (try? handle.readToEnd()) ?? Data()
-        var lines = String(decoding: data, as: UTF8.self).components(separatedBy: "\n")
-        if start > 0, !lines.isEmpty { lines.removeFirst() }  // cut in the middle
+        var end = size
+        var carry = Data()  // the start of a line cut at the last part's beginning
+        var lines: [String] = []
+        while end > 0 && size - end < reach {
+            let start = end > UInt64(tailBytes) ? end - UInt64(tailBytes) : 0
+            try? handle.seek(toOffset: start)
+            var chunk = (try? handle.read(upToCount: Int(end - start))) ?? Data()
+            chunk.append(carry)
+            var parts = chunk.split(separator: 0x0A, omittingEmptySubsequences: false)
+            carry = start > 0 ? Data(parts.removeFirst()) : Data()
+            if carry.count > longLine { carry = Data() }  // part of a long line: never needed
+            var found = false
+            for part in parts.reversed() where !part.isEmpty && part.count <= longLine {
+                let line = String(decoding: part, as: UTF8.self)
+                lines.insert(line, at: 0)
+                if wanted(line), line.contains("\"user_message\"") || (line.contains("\"type\":\"user\"") && !line.contains("tool_result")) {
+                    found = true
+                }
+            }
+            if found { break }
+            end = start
+        }
         return lines
+    }
+
+    /// Sessions already read, by file: read again only when the file changed.
+    private static let cache = Cache()
+
+    private final class Cache: @unchecked Sendable {
+        private let lock = NSLock()
+        private var stored: [String: (Date, AgentSession?)] = [:]
+        func get(_ path: String, _ modified: Date) -> AgentSession?? {
+            lock.withLock { stored[path].flatMap { $0.0 == modified ? .some($0.1) : nil } }
+        }
+        func put(_ path: String, _ modified: Date, _ session: AgentSession?) {
+            lock.withLock { stored[path] = (modified, session) }
+        }
     }
 
     static func firstLine(_ url: URL) -> String {
