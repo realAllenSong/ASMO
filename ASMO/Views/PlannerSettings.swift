@@ -14,6 +14,11 @@ struct PlannerSettings: View {
     @AppStorage("voiceSampleCorrect") private var voiceSampleCorrect = 0
     @AppStorage("voiceSampleSeconds") private var voiceSampleSeconds = 0.0
     @State private var error: String?
+    #if os(macOS)
+    @State private var defaults: CalendarMirror.Defaults?
+    @State private var importSaid: String?
+    @State private var importing = false
+    #endif
     @AppStorage("desktopAppearance") private var appearance: DesktopAppearance = .system
     @State private var language = AppLanguage.choice
     #if os(macOS)
@@ -118,7 +123,22 @@ struct PlannerSettings: View {
                 }
                 group("提醒事项") {
                     if system.canReadReminders {
-                        Text("带通知的待办保存在 iCloud「ASMO」列表。").font(.subheadline).foregroundStyle(theme.quiet)
+                        Text("待办保存在 iCloud 的「逐日」列表，有时间的放在「逐日」日历。").font(.subheadline).foregroundStyle(theme.quiet)
+                            #if os(macOS)
+                            .task { defaults = CalendarMirror.shared.defaults() }
+                            #endif
+                        #if os(macOS)
+                        if let defaults {
+                            ForEach([(String(localized: "提醒事项"), defaults.list, defaults.listIsOurs),
+                                     (String(localized: "日历"), defaults.calendar, defaults.calendarIsOurs)], id: \.0) { kind, current, ok in
+                                Label(ok ? String(localized: "\(kind)：没选列表新建的也进「逐日」")
+                                         : String(localized: "\(kind)：没选列表新建的进「\(current)」，逐日看不到。把默认改成「逐日」（Mac 和 iPhone 的\(kind)设置里）。"),
+                                      systemImage: ok ? "checkmark.circle" : "exclamationmark.triangle")
+                                    .font(.footnote).foregroundStyle(ok ? theme.quiet : Color.orange)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        #endif
                     } else {
                         Button("允许访问提醒事项") { authorize { try await system.authorizeReminders() } }
                             .buttonStyle(PlannerActionStyle(theme: theme))
@@ -145,6 +165,28 @@ struct PlannerSettings: View {
                     if voiceSampleCount > 0 {
                         Text("平均耗时 \((voiceSampleSeconds / Double(voiceSampleCount)).formatted(.number.precision(.fractionLength(1)))) 秒")
                             .font(.footnote).foregroundStyle(theme.quiet)
+                    }
+                }
+                #endif
+                #if os(macOS)
+                if let root = NotesLibrary.shared.root {
+                    group("笔记") {
+                        Text("笔记就是「\(root.lastPathComponent)」里的 Markdown 文件。从别的 App 搬过来的放在「导入」里。")
+                            .font(.subheadline).foregroundStyle(theme.quiet)
+                        Menu(importing ? String(localized: "正在导入…") : String(localized: "从其他笔记 App 导入")) {
+                            ForEach(NotesImporter.Source.allCases, id: \.self) { source in
+                                Button(source.label) {
+                                    importing = true
+                                    Task {
+                                        if let said = await NotesImporter.chooseAndRun(source, into: root) { importSaid = said }
+                                        importing = false
+                                    }
+                                }
+                            }
+                        }
+                        .buttonStyle(PlannerActionStyle(theme: theme))
+                        .disabled(importing)
+                        if let importSaid { Text(importSaid).font(.footnote).foregroundStyle(theme.quiet) }
                     }
                 }
                 #endif

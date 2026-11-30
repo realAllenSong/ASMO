@@ -643,6 +643,8 @@ struct AgentBoardSource: Equatable, Sendable {
         case program(String, [String])
         /// A command line the person wrote in Settings, run by /bin/sh.
         case shell(String)
+        /// No Rosetta: 逐日 reads Claude Code's and Codex's session files itself (sessions only, no hand-offs).
+        case builtin
     }
 
     var kind: Kind
@@ -653,7 +655,8 @@ struct AgentBoardSource: Equatable, Sendable {
     /// The source to use: ASMO_AGENTS_SOURCE (tests, screenshots), else the setting, else `rosetta sessions --json`
     /// when Rosetta is installed. Nil: nothing describes the sessions, and the view isn't offered.
     static func resolve(setting: String?, environment: [String: String], home: String,
-                        isExecutable: (String) -> Bool = { FileManager.default.isExecutableFile(atPath: $0) }) -> AgentBoardSource? {
+                        isExecutable: (String) -> Bool = { FileManager.default.isExecutableFile(atPath: $0) },
+                        exists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }) -> AgentBoardSource? {
         for written in [environment["ASMO_AGENTS_SOURCE"], setting] {
             let text = (written ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             if text.isEmpty { continue }
@@ -666,6 +669,8 @@ struct AgentBoardSource: Equatable, Sendable {
         where isExecutable(place) {
             return .init(kind: .program(place, ["sessions", "--json"]))
         }
+        // Without Rosetta, the sessions of the agents that are installed, read here.
+        if exists("\(home)/.claude/projects") || exists("\(home)/.codex/sessions") { return .init(kind: .builtin) }
         return nil
     }
 
@@ -696,6 +701,8 @@ struct AgentBoardSource: Equatable, Sendable {
     private static func readNow(_ kind: Kind, home: String, timeout: TimeInterval) throws -> Data {
         let process = Process()
         switch kind {
+        case .builtin:
+            return try LocalSessionsScanner.board(home: home)
         case .file(let path):
             guard let data = FileManager.default.contents(atPath: path) else { throw Failure(message: "can't read \(path)") }
             return data

@@ -49,6 +49,9 @@ Notes (Markdown files in the notes folder; an Obsidian vault works as it is: [[l
   asmo note search TEXT              notes whose name contains TEXT, and the lines of notes that do
   asmo note mv PATH TO               rename ("新名字"), or move ("folder/" or "folder/新名字"); [[links]] follow
   asmo note rm PATH                  to the Trash
+  asmo import notion EXPORT.zip|FOLDER   a Notion export ("Markdown & CSV") into 导入/Notion
+  asmo import evernote FILE.enex…    Evernote exports into 导入/印象笔记
+  asmo import apple-notes            everything in Apple Notes into 导入/Apple 备忘录 (macOS asks once)
 
 Routines
   asmo routines                      repeating items
@@ -315,6 +318,10 @@ let tools: [Tool] = [
          properties: ["note": stringType, "to": described("string", "A new name, \"folder/\" or \"folder/name\"")],
          required: ["note", "to"], request: passing("note-move")),
     Tool(name: "remove_note", about: "Move a note to the Trash.", properties: ["note": stringType], required: ["note"], request: passing("note-remove")),
+    Tool(name: "import_notes", about: "Bring notes in from another app, as Markdown, into 「导入/<app>」 in the notes folder: a Notion export (\"Markdown & CSV\" zip or its unzipped folder), Evernote exports (.enex), or everything in Apple Notes (macOS asks the user once). Nothing in the other app changes.",
+         properties: ["source": ["type": "string", "enum": ["notion", "evernote", "apple-notes"]],
+                      "paths": ["type": "array", "items": ["type": "string"], "description": "The Notion zip or folder, or the .enex files (absolute paths); not used for apple-notes"]],
+         required: ["source"], request: passing("notes-import")),
     Tool(name: "undo", about: "Take back the last change made through these tools (call again for earlier ones).", properties: [:], request: passing("undo")),
     Tool(name: "ask_user", about: "Leave yes/no questions for the user in 逐日's Agents tab (not a to-do), under your project and session when you give them. Say in `why` where it comes from and what changes, and give your suggestion with a reason; the user answers with ✓/✗ when they look. Read answers back with `answers`, then `remove_questions`. Asking again with the same id updates the question.",
          properties: ["from": described("string", "Who asks, shown on the card (your app or agent's name)"),
@@ -568,6 +575,14 @@ do {
             guard !rest.isEmpty else { fail("asmo note PATH   (see: asmo help)") }
             request = ["cmd": "note-read", "note": rest.joined(separator: " ")]
         }
+    case "import":
+        // asmo import notion EXPORT.zip | asmo import evernote A.enex B.enex | asmo import apple-notes
+        guard let source = rest.first, ["notion", "evernote", "apple-notes"].contains(source) else {
+            fail("asmo import notion EXPORT.zip|FOLDER  ·  asmo import evernote FILE.enex…  ·  asmo import apple-notes")
+        }
+        let paths = rest.dropFirst().map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath).standardizedFileURL.path }
+        if source != "apple-notes", paths.isEmpty { fail("asmo import \(source) PATH…") }
+        request = ["cmd": "notes-import", "source": source, "paths": paths]
     case "pages":
         request = ["cmd": "pages"]
         if let from = rest.first { request["from"] = from }

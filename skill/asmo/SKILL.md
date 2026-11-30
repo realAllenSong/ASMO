@@ -136,6 +136,9 @@ asmo note write 想法 --append <<< "- 再加一条"     # add at the end
 asmo note search 选课               # names containing it, and lines that do
 asmo note mv 想法 归档/旧想法         # rename / move; [[links]] to it follow
 asmo note rm 归档/旧想法              # to the Trash
+asmo import notion ~/Downloads/Export.zip   # a Notion "Markdown & CSV" export → 导入/Notion
+asmo import evernote ~/Downloads/*.enex     # Evernote exports → 导入/印象笔记
+asmo import apple-notes                     # everything in Apple Notes → 导入/Apple 备忘录 (macOS asks the user once)
 ```
 
 - Write the note as the whole Markdown file (`--append` to add, never rewrite a note to add one line).

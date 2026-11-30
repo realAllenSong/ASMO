@@ -19,12 +19,15 @@ struct OnboardingView: View {
     @State private var asking = false
     @State private var problem: String?
     @State private var vaults: [(url: URL, count: Int)] = []
+    @State private var defaults: CalendarMirror.Defaults?
+    @State private var importing: NotesImporter.Source?
+    @State private var imported: String?
 
     private var theme: PlannerTheme { PlannerTheme(dark: scheme == .dark) }
     private let steps = 5
 
     var body: some View {
-        PlannerPanel(title: String(localized: "欢迎使用逐日"), width: 600, height: 520, close: finishNow) {
+        PlannerPanel(title: String(localized: "欢迎使用逐日"), width: 600, height: 600, close: finishNow) {
             VStack(alignment: .leading, spacing: 18) {
                 progress
                 switch step {
@@ -51,6 +54,46 @@ struct OnboardingView: View {
             }
         }
         .task { loadVaults() }
+        .onChange(of: step) { _, now in if now == 1 { checkDefaults() } }
+        // Back from Reminders' or Calendar's settings: look again.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            if step == 1 { checkDefaults() }
+        }
+    }
+
+    private func checkDefaults() {
+        defaults = CalendarMirror.shared.defaults()
+    }
+
+    /// Where a to-do made on the phone without choosing a list goes: only 逐日's own list comes in here.
+    @ViewBuilder private var defaultLists: some View {
+        if let defaults {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("新建的待办和日程默认进哪里").font(.system(size: 13, weight: .medium)).foregroundStyle(theme.ink.opacity(0.8))
+                defaultRow(ok: defaults.listIsOurs, String(localized: "提醒事项"), defaults.list,
+                           mac: String(localized: "提醒事项 › 设置 › 默认列表"), phone: String(localized: "设置 › App › 提醒事项 › 默认列表"),
+                           app: "com.apple.reminders")
+                defaultRow(ok: defaults.calendarIsOurs, String(localized: "日历"), defaults.calendar,
+                           mac: String(localized: "日历 › 设置 › 通用 › 默认日历"), phone: String(localized: "设置 › App › 日历 › 默认日历"),
+                           app: "com.apple.iCal")
+            }
+        }
+    }
+
+    private func defaultRow(ok: Bool, _ kind: String, _ current: String, mac: String, phone: String, app: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Label(ok ? String(localized: "\(kind)：默认就是「逐日」") : String(localized: "\(kind)：默认是「\(current)」"),
+                  systemImage: ok ? "checkmark.circle.fill" : "exclamationmark.triangle")
+                .font(.system(size: 12.5, weight: .medium)).foregroundStyle(ok ? Color.green : Color.orange)
+            if !ok {
+                Text("在手机或 Mac 上没选列表就新建的，会进「\(current)」，逐日看不到。把默认改成「逐日」：Mac 上 \(mac)，iPhone 上 \(phone)。")
+                    .font(.system(size: 12)).foregroundStyle(theme.quiet).fixedSize(horizontal: false, vertical: true)
+                Button(String(localized: "打开\(kind)")) {
+                    if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: app) { NSWorkspace.shared.open(url) }
+                }
+                .buttonStyle(PlannerActionStyle(theme: theme))
+            }
+        }
     }
 
     // MARK: Steps
@@ -83,6 +126,8 @@ struct OnboardingView: View {
             if system.canReadEvents && system.canReadReminders {
                 Label("已经可以访问日历和提醒事项", systemImage: "checkmark.circle.fill")
                     .font(.system(size: 13, weight: .semibold)).foregroundStyle(.green)
+                    .onAppear { checkDefaults() }
+                defaultLists
                 if !hasICloud {
                     Label("这台 Mac 上还没有 iCloud 日历：要同步到手机，请在 系统设置 › Apple 账户 › iCloud 里打开「日历」和「提醒事项」。",
                           systemImage: "exclamationmark.triangle")
@@ -152,6 +197,7 @@ struct OnboardingView: View {
                     .background(theme.surface.opacity(0.6), in: RoundedRectangle(cornerRadius: 10))
                 }
             }
+            Text("用 Logseq、Bear、Typora、iA Writer 的，Markdown 文件夹直接选就行。").font(.system(size: 12)).foregroundStyle(theme.quiet)
             HStack(spacing: 8) {
                 Button("选择其他文件夹…") { pickFolder() }.buttonStyle(PlannerActionStyle(theme: theme))
                 Button("新建「逐日笔记」文件夹") {
@@ -160,6 +206,41 @@ struct OnboardingView: View {
                     library.choose(folder)
                 }.buttonStyle(PlannerActionStyle(theme: theme))
             }
+            if library.root != nil { importRow }
+        }
+    }
+
+    /// Notes from other apps, into 「导入/<app>」 in the folder just chosen.
+    private var importRow: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("从其他笔记 App 搬过来").font(.system(size: 13, weight: .medium)).foregroundStyle(theme.ink.opacity(0.8))
+            HStack(spacing: 8) {
+                ForEach(NotesImporter.Source.allCases, id: \.self) { source in
+                    Button {
+                        runImport(source)
+                    } label: {
+                        HStack(spacing: 5) {
+                            if importing == source { ProgressView().controlSize(.small) }
+                            Text(verbatim: source.label)
+                        }
+                    }
+                    .buttonStyle(PlannerActionStyle(theme: theme))
+                    .disabled(importing != nil)
+                }
+            }
+            Text(imported ?? String(localized: "Notion：导出时选「Markdown & CSV」，选那个 zip。印象笔记：导出 .enex。Apple 备忘录：直接读，macOS 会问一次。原来的 App 里什么都不改。"))
+                .font(.system(size: 12)).foregroundStyle(imported == nil ? theme.quiet : theme.ink.opacity(0.85))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func runImport(_ source: NotesImporter.Source) {
+        guard let root = library.root else { return }
+        importing = source
+        imported = nil
+        Task {
+            if let said = await NotesImporter.chooseAndRun(source, into: root) { imported = said }
+            importing = nil
         }
     }
 

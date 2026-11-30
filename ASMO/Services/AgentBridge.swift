@@ -178,11 +178,18 @@ final class AgentCommands {
         case "note-search": return try noteSearch(body)
         case "note-move": return try noteMove(body)
         case "note-remove": return try noteRemove(body)
+        case "notes-import": return try await notesImport(body)
         case "ask", "questions", "answer", "answers", "ask-remove": return try questionCommand(command, body)
         case "mirror":
             // Keep Apple Calendar and Reminders in step now, and say what that did.
             if let on = body["on"] as? Bool { UserDefaults.standard.set(on, forKey: CalendarMirror.enabledKey) }
-            return await CalendarMirror.shared.run()
+            var summary = await CalendarMirror.shared.run()
+            // Read afresh: the person may have just changed the default list or calendar.
+            if let defaults = CalendarMirror.shared.defaults() {
+                summary["newRemindersGoTo"] = defaults.list
+                summary["newEventsGoTo"] = defaults.calendar
+            }
+            return summary
         #endif
         case "dates": return ["dates": try dates().map(json)]
         case "date-add": return try addDate(body)
@@ -595,6 +602,21 @@ final class AgentCommands {
         let notes = library.notes.filter { folder.isEmpty || library.path(of: $0).hasPrefix(folder + "/") }
             .sorted { library.path(of: $0).localizedStandardCompare(library.path(of: $1)) == .orderedAscending }
         return ["folder": library.root?.path ?? "", "notes": notes.map(noteRow)]
+    }
+
+    /// Notes from another app into 「导入/<app>」: {source: notion|apple-notes|evernote, paths: [...]}.
+    private func notesImport(_ body: [String: Any]) async throws -> [String: Any] {
+        guard let name = body["source"] as? String, let source = NotesImporter.Source(rawValue: name) else {
+            throw Failure(message: "source: notion, apple-notes or evernote.")
+        }
+        guard let root = library.root else { throw Failure(message: "No notes folder yet: choose one in 逐日 first.") }
+        let paths = (body["paths"] as? [String] ?? []).map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath) }
+        for path in paths where !FileManager.default.fileExists(atPath: path.path) {
+            throw Failure(message: "Not found: \(path.path)")
+        }
+        let report = try await NotesImporter.run(source, paths: paths, into: root)
+        library.reload()
+        return report.json.merging(["said": report.sentence]) { a, _ in a }
     }
 
     private func noteRead(_ body: [String: Any]) throws -> [String: Any] {

@@ -2,6 +2,13 @@
 
 逐日（ASMO）的每个版本，新的在前。下载在 [GitHub Releases](https://github.com/realAllenSong/ASMO/releases)。English: [CHANGELOG.md](CHANGELOG.md)
 
+## 未发布
+
+- **把其他 App 的笔记搬过来。** 设置 ▸ 笔记 ▸ 从其他笔记 App 导入（新用户引导里也有，以及 `asmo import`、MCP 工具 `import_notes`）：Notion 的导出、Apple 备忘录里的全部笔记、印象笔记的导出，都变成 Markdown，放进笔记文件夹的「导入/<App 名>」，Obsidian 也能打开。Notion 加在文件名后面的 id 去掉，页面之间的链接跟着改好，数据库变成表格；Apple 备忘录和印象笔记的图片、文件夹、标签和日期都保留。原来的 App 里什么都不改。
+- **新用户引导会检查新待办进哪里。** 没选列表新建的提醒或日程如果进的不是「逐日」（那样逐日永远看不到），引导和设置里会说清楚，并告诉你在 Mac 和 iPhone 上去哪里改。「逐日」列表和日历会马上建好，方便直接选。
+- **没装 Rosetta 也能用 Agents 标签。** 逐日会自己读 Claude Code 和 Codex 的会话文件：谁在干活、你在那里最后说了什么、它在哪个 App 里，以及「去会话」。交接事项和记忆审核仍来自 Rosetta。
+- 设置里不再说待办存在一个叫 ASMO 的列表里。
+
 ## 2.11 · 2026-11-29
 
 - **Agents 标签不再跟你数数。** 开头一句话说谁在干活；只有出现你还没看过的新事时，左边栏按钮上才亮一个小红点；Dock 图标上也不再显示数字。

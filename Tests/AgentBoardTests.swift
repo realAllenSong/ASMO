@@ -207,7 +207,10 @@ struct AgentBoardTests {
         let rosetta: (String) -> Bool = { $0 == "/Users/me/.rosetta/bin/rosetta" }
         #expect(AgentBoardSource.resolve(setting: nil, environment: [:], home: home, isExecutable: rosetta)?.kind
                 == .program("/Users/me/.rosetta/bin/rosetta", ["sessions", "--json"]))
-        #expect(AgentBoardSource.resolve(setting: nil, environment: [:], home: home, isExecutable: { _ in false }) == nil)
+        #expect(AgentBoardSource.resolve(setting: nil, environment: [:], home: home, isExecutable: { _ in false }, exists: { _ in false }) == nil)
+        // No Rosetta, but Claude Code or Codex is there: their sessions are read here.
+        #expect(AgentBoardSource.resolve(setting: nil, environment: [:], home: home, isExecutable: { _ in false },
+                                         exists: { $0 == "/Users/me/.codex/sessions" })?.kind == .builtin)
         #expect(AgentBoardSource.resolve(setting: "off", environment: [:], home: home, isExecutable: rosetta) == nil)
         #expect(AgentBoardSource.resolve(setting: "~/state/board.json", environment: [:], home: home, isExecutable: rosetta)?.kind
                 == .file("/Users/me/state/board.json"))

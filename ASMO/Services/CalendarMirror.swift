@@ -604,6 +604,25 @@ final class CalendarMirror {
     }
 
     /// The 逐日 calendar or list, made once (on iCloud when there is one, so it reaches the other devices).
+    /// Where a reminder or an event made without choosing a list goes on this Mac, and whether that is 逐日's own
+    /// list and calendar (made here now if they aren't yet, so the person can pick them as the defaults).
+    struct Defaults: Equatable {
+        var list: String, listIsOurs: Bool
+        var calendar: String, calendarIsOurs: Bool
+    }
+
+    func defaults() -> Defaults? {
+        guard EventKitGate.current, EKEventStore.authorizationStatus(for: .reminder) == .fullAccess,
+              EKEventStore.authorizationStatus(for: .event) == .fullAccess,
+              let ours = try? (calendar: ensure(.event), list: ensure(.reminder)) else { return nil }
+        // A fresh store: the long-lived one can keep an old answer after the person changed the setting.
+        let fresh = EKEventStore()
+        let list = fresh.defaultCalendarForNewReminders()
+        let calendar = fresh.defaultCalendarForNewEvents
+        return Defaults(list: list?.title ?? "", listIsOurs: list?.calendarIdentifier == ours.list.calendarIdentifier,
+                        calendar: calendar?.title ?? "", calendarIsOurs: calendar?.calendarIdentifier == ours.calendar.calendarIdentifier)
+    }
+
     private func ensure(_ type: EKEntityType) throws -> EKCalendar {
         let key = "appleMirror.\(type == .event ? "calendar" : "list").\(test ? "test" : "main")"
         if let id = UserDefaults.standard.string(forKey: key), let existing = store.calendar(withIdentifier: id) { return existing }
