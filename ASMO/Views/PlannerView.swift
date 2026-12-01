@@ -1341,8 +1341,9 @@ struct PlannerView: View {
         HStack(spacing: 10) {
             Image("BrandMark").resizable().interpolation(.high).scaledToFit().frame(width: 26, height: 24)
                 .accessibilityHidden(true)
-            // Back to this month (to today in it), wherever the document is: ⇧⌘T too.
-            if openNote == nil, !notesHome, !agentsOpen {
+            // Back to this month (to today in it), wherever the document is: ⇧⌘T too. Faded, not taken away,
+            // elsewhere: nothing beside it moves.
+            let onDays = openNote == nil && !notesHome && !agentsOpen
             Button { jump(to: clock.today) } label: {
                 HStack(spacing: 5) {
                     Image(systemName: "arrow.uturn.backward").font(.system(size: 11, weight: .semibold))
@@ -1353,7 +1354,9 @@ struct PlannerView: View {
             }
             .buttonStyle(DesktopButtonStyle(theme: theme))
             .help("回到这个月（今天） ⇧⌘T")
-            }
+            .opacity(onDays ? 1 : 0)
+            .allowsHitTesting(onDays)
+            .accessibilityHidden(!onDays)
         }
     }
 
@@ -1385,6 +1388,7 @@ struct PlannerView: View {
             ZStack {
                 if !notesHome, !agentsOpen, !(openNote.map { ExcalidrawFile.isDrawing($0.lastPathComponent) } ?? false) {
                     PageToolbar(controller: pageController, theme: theme, noteMode: openNote != nil).fixedSize()
+                        .transition(.opacity)
                 }
                 HStack(spacing: 8) {
                     homeLeading
@@ -1416,11 +1420,14 @@ struct PlannerView: View {
                     }
                     .buttonStyle(DesktopButtonStyle(theme: theme))
                     .help("把整份文档复制成 Markdown，可以直接贴给 AI")
+                    .transition(.opacity)
                     }
                 }
             }
-            // The same height and padding as the calendar's row, so nothing jumps when switching.
-            .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 6)
+            // One height whether the formatting bar shows or not (the days, a note) or not (the notes' home, Agents):
+            // switching never moves what is below.
+            .frame(height: 38)
+            .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 4)
             ZStack(alignment: .top) {
                 Rectangle().fill(theme.line.opacity(0.6)).frame(height: 1)
                 if documentOrganizing { ProgressView().progressViewStyle(.linear).tint(theme.accent).frame(height: 2) }
@@ -1430,24 +1437,30 @@ struct PlannerView: View {
             HStack(spacing: 0) {
                 paperRail
                 Rectangle().fill(theme.line.opacity(0.6)).frame(width: 1)
-                if paperContents, !agentsOpen {
+                // The sidebar stays where it is when Agents opens: the page beside it keeps its width.
+                if paperContents {
                     paperSidebar
+                        .transition(.move(edge: .leading).combined(with: .opacity))
                     Rectangle().fill(theme.line.opacity(0.6)).frame(width: 1)
                 }
                 if agentsOpen {
                     AgentsScreen(theme: theme, announce: { text, undo in announce(text, undo: undo) })
                         .background(theme.sheet)
+                        .transition(.opacity)
                 } else if let openNote, ExcalidrawFile.isDrawing(openNote.lastPathComponent) {
                     DrawingScreen(url: openNote, theme: theme, library: noteLibrary, back: noteBefore(openNote).map { previous in { self.openNote = previous } })
                         .background(theme.sheet)
+                        .transition(.opacity)
                 } else if let openNote {
                     NoteScreen(url: openNote, theme: theme, library: noteLibrary, outline: noteOutline, controller: pageController,
                                open: { self.openNote = $0 })
                         .background(theme.sheet)
                         .onAppear { pageController.openNote = { self.openNote = $0 } }
+                        .transition(.opacity)
                 } else if notesHome {
                     NotesHome(library: noteLibrary, theme: theme, days: searchDays, choose: chooseResult, create: createNote)
                         .background(theme.sheet)
+                        .transition(.opacity)
                 } else {
                 DayDocumentView(days: days, anchor: paperFocus ?? clock.today, jump: paperJump, theme: theme,
                                 actions: documentActions, controller: pageController, organizeRequest: organizeTick,
@@ -1459,6 +1472,7 @@ struct PlannerView: View {
                     // The light look: the page is white, edge to edge (the sidebar already is the contents; a
                     // margin either side would only take room from the writing).
                     .background(theme.sheet)
+                        .transition(.opacity)
                 }
             }
         }
@@ -1597,18 +1611,29 @@ struct PlannerView: View {
         }
     }
 
+    /// Switching between the days, the notes and Agents: a short crossfade, the frame around it still.
+    private func switching(_ change: () -> Void) {
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18), change)
+    }
+
     private func showDays() {
-        if agentsOpen { agentsOpen = false; sidebarMode = "days"; return }
-        if sidebarMode == "days", openNote == nil { paperContents.toggle(); return }
-        sidebarMode = "days"
-        paperContents = true
-        if let openNote { lastNote = openNote.path }
-        openNote = nil
+        switching {
+            if agentsOpen { agentsOpen = false; sidebarMode = "days"; return }
+            if sidebarMode == "days", openNote == nil { paperContents.toggle(); return }
+            sidebarMode = "days"
+            paperContents = true
+            if let openNote { lastNote = openNote.path }
+            openNote = nil
+        }
     }
 
     /// The notes: their home page first (what to go on with, what was written before); clicked again there, the
     /// list folds away.
     private func showNotes() {
+        switching { showNotesNow() }
+    }
+
+    private func showNotesNow() {
         if agentsOpen {
             agentsOpen = false
             if sidebarMode == "notes" { return }
@@ -1622,7 +1647,7 @@ struct PlannerView: View {
 
     private func showAgents() {
         if let openNote { lastNote = openNote.path }
-        withAnimation(reduceMotion ? nil : .smooth(duration: 0.2)) { agentsOpen = true }
+        switching { agentsOpen = true }
     }
 
     /// Whether something waits for the person in the Agents tab that the tab hasn't shown them yet (the rail's dot).
@@ -5638,7 +5663,7 @@ struct PaperContentsSidebar: View {
                 }
                 .buttonStyle(.plain).help("收起目录")
             }
-            .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 6)
+            .padding(.leading, 16).padding(.trailing, 10).frame(height: 40)
             ScrollViewReader { reader in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {

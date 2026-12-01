@@ -38,7 +38,8 @@ struct NotesSidebar: View {
                 iconButton("magnifyingglass", help: "找笔记 ⌘P", action: find)
                 iconButton("square.and.pencil", help: "新笔记 ⌘N") { make(in: currentFolder) }
             }
-            .padding(.leading, 16).padding(.trailing, 10).padding(.top, 10).padding(.bottom, 4)
+            // The same header height as the days' contents beside it, so switching doesn't shift the list.
+            .padding(.leading, 16).padding(.trailing, 10).frame(height: 40)
             ScrollViewReader { reader in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
