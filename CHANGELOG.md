@@ -2,6 +2,10 @@
 
 Every release of ASMO (逐日), newest first. Downloads are on [GitHub Releases](https://github.com/realAllenSong/ASMO/releases). 中文版：[CHANGELOG.zh.md](CHANGELOG.zh.md)
 
+## 2.12.2 · 2026-11-30
+
+- **Switching stays still.** Moving between the days, the notes and Agents no longer shifts the window: the top bar keeps one height whether the formatting bar shows or not, the sidebar stays put when Agents opens, both sidebars' headers line up, and the page in the middle crossfades.
+
 ## 2.12.1 · 2026-11-30
 
 - **The whole app in English:** the welcome, the picture viewer, day links and parts of Settings showed Chinese in English mode; they are translated now.
