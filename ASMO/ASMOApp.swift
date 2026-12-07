@@ -83,6 +83,8 @@ struct ASMOApp: App {
         // Always open the planner window on launch, even if it was closed when the app last quit.
         .restorationBehavior(.disabled)
         .commands {
+            // 编辑 › 查找 (⌘F find in the page or note, ⌘G next, ⌘E use selection), spelling and substitutions.
+            TextEditingCommands()
             CommandMenu(String(localized: "待办")) {
                 Button("回到今天") { NotificationCenter.default.post(name: .asmoToday, object: nil) }
                     .keyboardShortcut("t", modifiers: [.command, .shift])
