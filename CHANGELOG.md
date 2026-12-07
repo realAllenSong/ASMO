@@ -2,6 +2,11 @@
 
 Every release of ASMO (逐日), newest first. Downloads are on [GitHub Releases](https://github.com/realAllenSong/ASMO/releases). 中文版：[CHANGELOG.zh.md](CHANGELOG.zh.md)
 
+## 2.12.3 · 2026-12-07
+
+- A sub-item you add stays under the item you wrote it under. Before, if you kept typing among the items, it could move to the bottom and attach to the day's last item.
+- When an item or sub-item wraps, the second line lines up under its own text.
+
 ## 2.12.2 · 2026-11-30
 
 - **Switching stays still.** Moving between the days, the notes and Agents no longer shifts the window: the top bar keeps one height whether the formatting bar shows or not, the sidebar stays put when Agents opens, both sidebars' headers line up, and the page in the middle crossfades.
