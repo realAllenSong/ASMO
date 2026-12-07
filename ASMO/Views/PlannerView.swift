@@ -1335,12 +1335,26 @@ struct PlannerView: View {
     @AppStorage("paperContents") private var paperContents = true
     /// The 「Agents」 view is showing in place of the days or the notes (not kept between launches).
     @State private var agentsOpen = false
+    /// Writing with nothing around the page: no rail, no sidebar, only the toolbar and the page (a note's contents
+    /// in its margin). Kept between launches.
+    @AppStorage("writingFocus") private var focus = false
 
     /// The logo and 文档 | 日历: the same place in both views.
     private var homeLeading: some View {
         HStack(spacing: 10) {
             Image("BrandMark").resizable().interpolation(.high).scaledToFit().frame(width: 26, height: 24)
                 .accessibilityHidden(true)
+            // Focus: the rail and the sidebar fold away, the page stays (⌘\ too).
+            Button { switching { focus.toggle() } } label: {
+                Image(systemName: "sidebar.left").font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(focus ? theme.accent : theme.quiet)
+                    .frame(width: 28, height: 28).contentShape(Rectangle())
+            }
+            .buttonStyle(DesktopButtonStyle(theme: theme))
+            .keyboardShortcut("\\", modifiers: .command)
+            .help(focus ? "显示侧边栏 ⌘\\" : "专注写作：收起侧边栏 ⌘\\")
+            .opacity(agentsOpen ? 0 : 1)
+            .allowsHitTesting(!agentsOpen)
             // Back to this month (to today in it), wherever the document is: ⇧⌘T too. Faded, not taken away,
             // elsewhere: nothing beside it moves.
             let onDays = openNote == nil && !notesHome && !agentsOpen
@@ -1435,10 +1449,13 @@ struct PlannerView: View {
             .frame(height: 2)
             let days = documentDays(paperDays)
             HStack(spacing: 0) {
-                paperRail
-                Rectangle().fill(theme.line.opacity(0.6)).frame(width: 1)
+                if !writingFocused {
+                    paperRail
+                        .transition(.move(edge: .leading).combined(with: .opacity))
+                    Rectangle().fill(theme.line.opacity(0.6)).frame(width: 1)
+                }
                 // The sidebar stays where it is when Agents opens: the page beside it keeps its width.
-                if paperContents {
+                if paperContents, !writingFocused {
                     paperSidebar
                         .transition(.move(edge: .leading).combined(with: .opacity))
                     Rectangle().fill(theme.line.opacity(0.6)).frame(width: 1)
@@ -1505,6 +1522,12 @@ struct PlannerView: View {
             // ⌘P finds a note; ⌘N starts one.
             Button("") { findingNote.toggle() }.keyboardShortcut("p", modifiers: .command).opacity(0)
             Button("") { createNote(nil) }.keyboardShortcut("n", modifiers: .command).opacity(0)
+            // In focus the rail is folded away: its keys still work, and bring the rail back.
+            if writingFocused {
+                Button("") { switching { focus = false }; showDays() }.keyboardShortcut("1", modifiers: .command).opacity(0)
+                Button("") { switching { focus = false }; showNotes() }.keyboardShortcut("2", modifiers: .command).opacity(0)
+                Button("") { switching { focus = false }; showAgents() }.keyboardShortcut("3", modifiers: .command).opacity(0)
+            }
             // ⌥⌘0–4: 正文, 标题 1–4 in a note.
             if openNote != nil {
                 ForEach(0..<5) { level in
@@ -1517,6 +1540,9 @@ struct PlannerView: View {
 
     /// What the sidebar lists: the days by month, or the notes.
     @AppStorage("sidebarMode") private var sidebarMode = "days"
+
+    /// Focus is on, and there is a page to write on (Agents always keeps its rail).
+    private var writingFocused: Bool { focus && !agentsOpen }
 
     /// The notes' home page is showing (the notes chosen, none open).
     private var notesHome: Bool { sidebarMode == "notes" && openNote == nil }

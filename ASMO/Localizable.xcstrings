@@ -13235,6 +13235,38 @@
           }
         }
       }
+    },
+    "显示侧边栏 ⌘\\" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show the sidebar ⌘\\"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示侧边栏 ⌘\\"
+          }
+        }
+      }
+    },
+    "专注写作：收起侧边栏 ⌘\\" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Focus: fold the sidebar away ⌘\\"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "专注写作：收起侧边栏 ⌘\\"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
