@@ -154,6 +154,9 @@ asmo import evernote ~/Downloads/*.enex     # Evernote exports → 导入/印象
 asmo import apple-notes                     # everything in Apple Notes → 导入/Apple 备忘录 (macOS asks the user once)
 ```
 
+- Private notes (in 个人/, or with `private: true` in their frontmatter) are read only with the user's OK: the
+  first `asmo note` on one asks them in 逐日's Agents tab and fails; read it again after they allow it. Never open a
+  private note's file directly (cat, an editor, a search over the folder) to get around this.
 - Write the note as the whole Markdown file (`--append` to add, never rewrite a note to add one line).
 - A schedule item belongs on a day (`asmo add`); a note is for what isn't tied to a day.
 - To join a to-do to a note, put `[[Note name]]` in its title (`asmo add "Prepare the talk [[Talk outline]]"`): the

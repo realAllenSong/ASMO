@@ -13139,6 +13139,102 @@
           }
         }
       }
+    },
+    "「个人」里的笔记，或开头写了 private: true 的笔记是私密的：agent 要读，得先在 Agents 里问你，你允许后半小时内可以读。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notes in 个人, or with private: true at the top, are private: an agent that wants to read one asks you in Agents first, and a yes lets it read for half an hour."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「个人」里的笔记，或开头写了 private: true 的笔记是私密的：agent 要读，得先在 Agents 里问你，你允许后半小时内可以读。"
+          }
+        }
+      }
+    },
+    "让 agent 读私密笔记「%@」吗？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Let an agent read the private note “%@”?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "让 agent 读私密笔记「%@」吗？"
+          }
+        }
+      }
+    },
+    "%@ 想通过逐日读这篇笔记。允许后半小时内可以读，之后再问你。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ wants to read this note through 逐日. If you allow it, it can for half an hour; after that it asks again."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 想通过逐日读这篇笔记。允许后半小时内可以读，之后再问你。"
+          }
+        }
+      }
+    },
+    "私密笔记" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Private note"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "私密笔记"
+          }
+        }
+      }
+    },
+    "允许半小时" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow for 30 min"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "允许半小时"
+          }
+        }
+      }
+    },
+    "不允许" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Don't allow"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不允许"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

@@ -110,3 +110,27 @@ struct NoteImportTests {
                                     id: "f", modified: now, now: now) == nil)
     }
 }
+
+struct NotePrivacyTests {
+    @Test func privateNotesAreThoseInThePrivateFolderOrMarkedPrivate() {
+        #expect(NotePrivacy.isPrivate(path: "个人/账号.md", text: "x"))
+        #expect(!NotePrivacy.isPrivate(path: "个人.md", text: "x"))
+        #expect(!NotePrivacy.isPrivate(path: "财务/投资和交易.md", text: "# 投资"))
+        #expect(NotePrivacy.isPrivate(path: "财务/卡.md", text: "---\ntags: [x]\nprivate: true\n---\n# 卡"))
+        #expect(!NotePrivacy.isPrivate(path: "财务/卡.md", text: "# 卡\nprivate: true"))  // only in the frontmatter
+    }
+
+    @Test func aYesOpensTheNoteForHalfAnHourAndANoRefusesForAsLong() {
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        func asked(_ answer: AgentQuestion.Answer?, minutesAgo: Double) -> AgentQuestion {
+            AgentQuestion(id: "privacy:个人/账号", from: "逐日", title: "t", asked: now, answer: answer,
+                          answered: answer == nil ? nil : now.addingTimeInterval(-minutesAgo * 60))
+        }
+        #expect(NotePrivacy.access(nil, now: now) == .ask)
+        #expect(NotePrivacy.access(asked(nil, minutesAgo: 0), now: now) == .ask)
+        #expect(NotePrivacy.access(asked(.yes, minutesAgo: 10), now: now) == .allowed)
+        #expect(NotePrivacy.access(asked(.yes, minutesAgo: 31), now: now) == .ask)
+        #expect(NotePrivacy.access(asked(.no, minutesAgo: 10), now: now) == .refused)
+        #expect(NotePrivacy.access(asked(.no, minutesAgo: 40), now: now) == .ask)
+    }
+}

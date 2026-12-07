@@ -173,6 +173,8 @@ struct PlannerSettings: View {
                     group("笔记") {
                         Text("笔记就是「\(root.lastPathComponent)」里的 Markdown 文件。从别的 App 搬过来的放在「导入」里。")
                             .font(.subheadline).foregroundStyle(theme.quiet)
+                        Text("「个人」里的笔记，或开头写了 private: true 的笔记是私密的：agent 要读，得先在 Agents 里问你，你允许后半小时内可以读。")
+                            .font(.footnote).foregroundStyle(theme.quiet).fixedSize(horizontal: false, vertical: true)
                         Menu(importing ? String(localized: "正在导入…") : String(localized: "从其他笔记 App 导入")) {
                             ForEach(NotesImporter.Source.allCases, id: \.self) { source in
                                 Button(source.label) {

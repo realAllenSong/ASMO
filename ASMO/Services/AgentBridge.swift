@@ -592,8 +592,9 @@ final class AgentCommands {
 
     private func noteRow(_ url: URL) -> [String: Any] {
         let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
+        let text = library.read(url)
         return ["note": library.path(of: url), "title": NotesLibrary.title(of: url),
-                "chars": (library.read(url) ?? "").count,
+                "chars": (text ?? "").count, "private": NotePrivacy.isPrivate(path: library.path(of: url), text: text),
                 "modified": ((attributes?[.modificationDate] as? Date) ?? .distantPast).formatted(.iso8601)]
     }
 
@@ -679,9 +680,37 @@ final class AgentCommands {
 
     private func noteRead(_ body: [String: Any]) throws -> [String: Any] {
         let url = try noteURL(body)
+        let text = library.read(url) ?? ""
+        try guardPrivate(url, text: text, asker: body["from"] as? String)
         var row = noteRow(url)
-        row["markdown"] = library.read(url) ?? ""
+        row["markdown"] = text
         return row
+    }
+
+    /// A private note (in 「个人」, or `private: true` in its frontmatter) is read only with the person's OK: the
+    /// first request asks them in the Agents tab, a yes opens the note for half an hour, a no refuses it for as long.
+    private func guardPrivate(_ url: URL, text: String, asker: String?) throws {
+        #if os(macOS)
+        let path = library.path(of: url)
+        guard NotePrivacy.isPrivate(path: path, text: text) else { return }
+        let desk = QuestionDesk.shared
+        let id = NotePrivacy.questionID(path)
+        let question = desk.book.questions.first { $0.id == id }
+        switch NotePrivacy.access(question) {
+        case .allowed:
+            return
+        case .refused:
+            throw Failure(message: "「\(path)」 is private and the user said no. Don't read it any other way.")
+        case .ask:
+            if question != nil { try? desk.remove([id]) }
+            try? desk.ask([AgentQuestion(
+                id: id, from: "逐日", title: String(localized: "让 agent 读私密笔记「\(path)」吗？"),
+                why: String(localized: "\(asker ?? "一个 agent") 想通过逐日读这篇笔记。允许后半小时内可以读，之后再问你。"),
+                tags: [String(localized: "私密笔记")], yesLabel: String(localized: "允许半小时"), noLabel: String(localized: "不允许"),
+                asked: .now)])
+            throw Failure(message: "「\(path)」 is private. The user has been asked in 逐日's Agents tab; read it again after they allow it. Don't open the file any other way.")
+        }
+        #endif
     }
 
     /// Writes a note: the whole text ("replace", the default), added at the end ("append"), or a new note
@@ -711,7 +740,10 @@ final class AgentCommands {
         let text = (body["text"] as? String ?? "").trimmingCharacters(in: .whitespaces)
         guard !text.isEmpty else { throw Failure(message: "A \"text\" to look for is needed.") }
         let named = library.named(text).prefix(20).map { library.path(of: $0) }
-        let hits = library.search(text, limit: 100).map { ["note": library.path(of: $0.url), "line": $0.line + 1, "text": $0.snippet] as [String: Any] }
+        // Lines of private notes never come back from a search (their names can: reading one asks first).
+        let hits = library.search(text, limit: 100)
+            .filter { !NotePrivacy.isPrivate(path: library.path(of: $0.url), text: library.read($0.url)) }
+            .map { ["note": library.path(of: $0.url), "line": $0.line + 1, "text": $0.snippet] as [String: Any] }
         return ["named": Array(named), "lines": hits]
     }
 
