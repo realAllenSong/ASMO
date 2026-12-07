@@ -373,12 +373,18 @@ MD</pre>
         });
         document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
         document.querySelectorAll(".lang button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.lang === lang)); });
-        try { localStorage.setItem("asmo-lang", lang); } catch (e) {}
       }
-      document.querySelectorAll(".lang button").forEach(function (b) { b.addEventListener("click", function () { apply(b.dataset.lang); }); });
+      // Only a click on EN / 中文 is remembered; ?lang=zh or ?lang=en picks the language for one visit.
+      document.querySelectorAll(".lang button").forEach(function (b) {
+        b.addEventListener("click", function () {
+          apply(b.dataset.lang);
+          try { localStorage.setItem("asmo-lang", b.dataset.lang); } catch (e) {}
+        });
+      });
+      var asked = (location.search.match(/[?&]lang=(en|zh)/) || [])[1];
       var saved = null;
       try { saved = localStorage.getItem("asmo-lang"); } catch (e) {}
-      apply(saved || (/^zh/i.test(navigator.language || "") ? "zh" : "en"));
+      apply(asked || saved || (/^zh/i.test(navigator.language || "") ? "zh" : "en"));
     })();
   </script>
 </body>
