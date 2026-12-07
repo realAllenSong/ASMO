@@ -1353,6 +1353,7 @@ struct PlannerView: View {
             .buttonStyle(DesktopButtonStyle(theme: theme))
             .keyboardShortcut("\\", modifiers: .command)
             .help(focus ? "显示侧边栏 ⌘\\" : "专注写作：收起侧边栏 ⌘\\")
+            .accessibilityLabel(Text(focus ? "显示侧边栏 ⌘\\" : "专注写作：收起侧边栏 ⌘\\"))
             .opacity(agentsOpen ? 0 : 1)
             .allowsHitTesting(!agentsOpen)
             // Back to this month (to today in it), wherever the document is: ⇧⌘T too. Faded, not taken away,

@@ -693,6 +693,7 @@ final class AgentCommands {
         #if os(macOS)
         let path = library.path(of: url)
         guard NotePrivacy.isPrivate(path: path, text: text) else { return }
+        let shown = path.hasSuffix(".md") ? String(path.dropLast(3)) : path
         let desk = QuestionDesk.shared
         let id = NotePrivacy.questionID(path)
         let question = desk.book.questions.first { $0.id == id }
@@ -700,15 +701,15 @@ final class AgentCommands {
         case .allowed:
             return
         case .refused:
-            throw Failure(message: "「\(path)」 is private and the user said no. Don't read it any other way.")
+            throw Failure(message: "「\(shown)」 is private and the user said no. Don't read it any other way.")
         case .ask:
             if question != nil { try? desk.remove([id]) }
             try? desk.ask([AgentQuestion(
-                id: id, from: "逐日", title: String(localized: "让 agent 读私密笔记「\(path)」吗？"),
+                id: id, from: "逐日", title: String(localized: "让 agent 读私密笔记「\(shown)」吗？"),
                 why: String(localized: "\(asker ?? "一个 agent") 想通过逐日读这篇笔记。允许后半小时内可以读，之后再问你。"),
                 tags: [String(localized: "私密笔记")], yesLabel: String(localized: "允许半小时"), noLabel: String(localized: "不允许"),
                 asked: .now)])
-            throw Failure(message: "「\(path)」 is private. The user has been asked in 逐日's Agents tab; read it again after they allow it. Don't open the file any other way.")
+            throw Failure(message: "「\(shown)」 is private. The user has been asked in 逐日's Agents tab; read it again after they allow it. Don't open the file any other way.")
         }
         #endif
     }
