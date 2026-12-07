@@ -1178,13 +1178,30 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
         result.addAttribute(.asmoKind, value: line.kind.rawValue, range: content)
         result.append(NSAttributedString(string: "\n", attributes: bodyAttributes))
         // One paragraph style for the whole line: a line starting with the checkbox image would otherwise get none,
-        // and indented lines (starting with a tab) would be spaced differently.
-        result.addAttribute(.paragraphStyle, value: bodyAttributes[.paragraphStyle] as Any,
+        // and indented lines (starting with a tab) would be spaced differently. A line that wraps goes on under its
+        // own words, not back at the margin: the indent of its tabs and its bullet.
+        result.addAttribute(.paragraphStyle, value: hangingStyle(for: line),
                             range: NSRange(location: 0, length: result.length))
         drawn[line.id] = line.signature
         kinds[line.id] = line.kind
         lineDays[line.id] = day
         return result
+    }
+
+    /// The body's paragraph style, with wrapped lines starting where the line's words start (after its tabs and its
+    /// bullet or mark).
+    private func hangingStyle(for line: DocLine) -> NSParagraphStyle {
+        let style = ((bodyAttributes[.paragraphStyle] as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle) ?? NSMutableParagraphStyle()
+        let mark: String
+        switch line.kind {
+        case .task, .routine: mark = ["•", "◦", "▪", "‣"][min(line.depth, 3)] + "  "
+        case .event: mark = "◆ "
+        case .occasion: mark = "✦ "
+        case .archive: mark = ""
+        }
+        let width = mark.isEmpty ? 0 : (mark as NSString).size(withAttributes: [.font: bodyFont]).width
+        style.headIndent = CGFloat(line.depth) * style.defaultTabInterval + ceil(width)
+        return style
     }
 
     private func apply(_ style: String, to attributes: inout [NSAttributedString.Key: Any]) {
@@ -2410,21 +2427,24 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
                 lineDays[id] = nil
             }
         }
-        // Add lines for items that aren't in the document yet, after the day's last item line.
-        // (Never one just deleted here: the store may not have caught up yet.)
-        let present = Set(paragraphs().compactMap(\.id))
+        // Add lines for items that aren't in the document yet, each right after the line that comes before it in
+        // the day's order (a subtask straight under its parent, or under the sibling before it), else right under
+        // the heading. Never after the day's last item: a subtask put there sits under another item, and the next
+        // save would take that item for its parent. (Never one just deleted here: the store may not have caught up.)
+        var present = Set(paragraphs().compactMap(\.id))
         let fresh = Set(removedHere.filter { Date.now.timeIntervalSince($0.value) < 3 }.keys)
         for day in days {
-            for line in day.lines where !present.contains(line.id) && !fresh.contains(line.id) {
+            for (index, line) in day.lines.enumerated() where !present.contains(line.id) && !fresh.contains(line.id) {
                 let current = paragraphs()
                 guard let headingIndex = current.firstIndex(where: { $0.isHeading && $0.day == day.day }) else { continue }
-                var insertAt = NSMaxRange(current[headingIndex].range)
-                var cursor = headingIndex + 1
-                while cursor < current.count, !current[cursor].isHeading, current[cursor].id != nil {
-                    insertAt = NSMaxRange(current[cursor].range)
-                    cursor += 1
-                }
+                var end = headingIndex + 1
+                while end < current.count, !current[end].isHeading { end += 1 }
+                let section = current[(headingIndex + 1)..<end]
+                let before = day.lines[..<index].reversed().first { earlier in section.contains { $0.id == earlier.id } }
+                let insertAt = before.flatMap { earlier in section.first { $0.id == earlier.id } }.map { NSMaxRange($0.range) }
+                    ?? NSMaxRange(current[headingIndex].range)
                 storage.insert(render(line, day: day.day), at: insertAt)
+                present.insert(line.id)
                 changed = true
             }
         }
