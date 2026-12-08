@@ -669,16 +669,16 @@
     },
     "「%@」每年 %lld月%lld日都会提醒" : {
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "「%1$@」每年 %2$lld月%3$lld日都会提醒"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "“%1$@” will remind you every year on %2$lld/%3$lld"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "「%1$@」每年 %2$lld月%3$lld日都会提醒"
           }
         }
       }
@@ -727,6 +727,32 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "「%@」这天跳过"
+          }
+        }
+      }
+    },
+    "「%@」那里已经有别的文件夹了，换个位置。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There is already another folder at “%@”. Choose another place."
+          }
+        }
+      }
+    },
+    "「个人」里的笔记，或开头写了 private: true 的笔记是私密的：agent 要读，得先在 Agents 里问你，你允许后半小时内可以读。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notes in 个人, or with private: true at the top, are private: an agent that wants to read one asks you in Agents first, and a yes lets it read for half an hour."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「个人」里的笔记，或开头写了 private: true 的笔记是私密的：agent 要读，得先在 Agents 里问你，你允许后半小时内可以读。"
           }
         }
       }
@@ -829,16 +855,32 @@
     },
     "%@ 年 %lld 月 · 这个月里" : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%2$lld/%1$@ · this month"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$@ 年 %2$lld 月 · 这个月里"
           }
-        },
+        }
+      }
+    },
+    "%@ 想通过逐日读这篇笔记。允许后半小时内可以读，之后再问你。" : {
+      "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%2$lld/%1$@ · this month"
+            "value" : "%@ wants to read this note through 逐日. If you allow it, it can for half an hour; after that it asks again."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 想通过逐日读这篇笔记。允许后半小时内可以读，之后再问你。"
           }
         }
       }
@@ -1650,16 +1692,16 @@
     },
     "%lld 篇 · %@" : {
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$lld 篇 · %2$@"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$lld notes · %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld 篇 · %2$@"
           }
         }
       }
@@ -1860,6 +1902,22 @@
         }
       }
     },
+    "⌘1 日程 · ⌘2 笔记 · ⌘P 搜索一切" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⌘1 Days · ⌘2 Notes · ⌘P Search everything"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⌘1 日程 · ⌘2 笔记 · ⌘P 搜索一切"
+          }
+        }
+      }
+    },
     "⌘K" : {
       "localizations" : {
         "en" : {
@@ -2006,6 +2064,22 @@
         }
       }
     },
+    "AI 助手可以直接帮你安排" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI assistants can plan for you"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI 助手可以直接帮你安排"
+          }
+        }
+      }
+    },
     "Apple 备忘录" : {
       "localizations" : {
         "en" : {
@@ -2050,6 +2124,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Apple 日历"
+          }
+        }
+      }
+    },
+    "Claude Code、Codex 等已经自动连好，让它们加事项、写笔记就行。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude Code, Codex and others are connected already: ask them to add items or write notes."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude Code、Codex 等已经自动连好，让它们加事项、写笔记就行。"
           }
         }
       }
@@ -2115,6 +2205,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "English (US)"
+          }
+        }
+      }
+    },
+    "GitHub 令牌" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub token"
+          }
+        }
+      }
+    },
+    "GitHub 没认这个令牌（或者仓库地址不对）。看一下令牌能不能读这个仓库，再贴一次。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub didn’t accept this token (or the address is wrong). Check that the token can read this repository and paste it again."
           }
         }
       }
@@ -2264,6 +2374,38 @@
         }
       }
     },
+    "一条一条加" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add them one by one"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一条一条加"
+          }
+        }
+      }
+    },
+    "一次粘贴一串" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paste a list at once"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一次粘贴一串"
+          }
+        }
+      }
+    },
     "三" : {
       "localizations" : {
         "en" : {
@@ -2276,6 +2418,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "三"
+          }
+        }
+      }
+    },
+    "上一个 ⇧⌘G" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Previous ⇧⌘G"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上一个 ⇧⌘G"
           }
         }
       }
@@ -2312,6 +2470,16 @@
         }
       }
     },
+    "上次备份：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last backup: %@"
+          }
+        }
+      }
+    },
     "下%@ %lld/%lld" : {
       "localizations" : {
         "en" : {
@@ -2324,6 +2492,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "下%@ %lld/%lld"
+          }
+        }
+      }
+    },
+    "下一个 ⌘G" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next ⌘G"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下一个 ⌘G"
           }
         }
       }
@@ -2377,6 +2561,16 @@
         }
       }
     },
+    "下载仓库要用 Git，这台 Mac 还没装。点下面的按钮，macOS 会装 Apple 的命令行工具（几分钟），装好再点「恢复」。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloading the repository needs Git, which this Mac doesn’t have yet. Click below and macOS installs Apple’s command line tools (a few minutes); then click Restore again."
+          }
+        }
+      }
+    },
     "下载的文件里没有 逐日。" : {
       "localizations" : {
         "en" : {
@@ -2389,6 +2583,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "下载的文件里没有 逐日。"
+          }
+        }
+      }
+    },
+    "不允许" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Don't allow"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不允许"
           }
         }
       }
@@ -2470,6 +2680,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "不用了，从这里拿掉"
+          }
+        }
+      }
+    },
+    "专注写作：收起侧边栏 ⌘\\" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Focus: fold the sidebar away ⌘\\"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "专注写作：收起侧边栏 ⌘\\"
           }
         }
       }
@@ -2583,6 +2809,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "也可以粘贴带日期的文本"
+          }
+        }
+      }
+    },
+    "也能从设置重新打开这份引导。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This guide opens again from Settings too."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "也能从设置重新打开这份引导。"
           }
         }
       }
@@ -2764,6 +3006,16 @@
         }
       }
     },
+    "从 GitHub 恢复" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore from GitHub"
+          }
+        }
+      }
+    },
     "从今天起不再出现；以前的记录保留" : {
       "localizations" : {
         "en" : {
@@ -2828,6 +3080,16 @@
         }
       }
     },
+    "从备份恢复…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore from Backup…"
+          }
+        }
+      }
+    },
     "代码（选中文字）或代码块" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -2858,6 +3120,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "会话都停了，也没有留下没做完的事。"
+          }
+        }
+      }
+    },
+    "位置" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Location"
           }
         }
       }
@@ -3168,6 +3440,38 @@
         }
       }
     },
+    "像写文档一样写每一天" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Write each day like a document"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "像写文档一样写每一天"
+          }
+        }
+      }
+    },
+    "允许半小时" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow for 30 min"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "允许半小时"
+          }
+        }
+      }
+    },
     "允许访问 Apple 日历" : {
       "localizations" : {
         "en" : {
@@ -3296,6 +3600,22 @@
         }
       }
     },
+    "全部替换" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replace All"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全部替换"
+          }
+        }
+      }
+    },
     "全部笔记" : {
       "localizations" : {
         "en" : {
@@ -3308,6 +3628,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "全部笔记"
+          }
+        }
+      }
+    },
+    "全部笔记：最近打开的、各个分类" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All notes: recently opened, and every folder"
           }
         }
       }
@@ -3393,6 +3723,16 @@
         }
       }
     },
+    "关闭 ⌘W" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close ⌘W"
+          }
+        }
+      }
+    },
     "关闭 Esc" : {
       "localizations" : {
         "en" : {
@@ -3409,6 +3749,16 @@
         }
       }
     },
+    "关闭其他标签" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close Other Tabs"
+          }
+        }
+      }
+    },
     "关闭日期详情" : {
       "localizations" : {
         "en" : {
@@ -3421,6 +3771,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "关闭日期详情"
+          }
+        }
+      }
+    },
+    "关闭标签" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close Tab"
           }
         }
       }
@@ -3457,6 +3817,16 @@
         }
       }
     },
+    "最近" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recent"
+          }
+        }
+      }
+    },
     "最近 %lld 天" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -3482,6 +3852,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "最近 %lld 天"
+          }
+        }
+      }
+    },
+    "写下的行会自己整理：带时间的进日程，其余是待办，按时间排好。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lines sort themselves: those with a time go on the schedule, the rest become to-dos, in time order."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写下的行会自己整理：带时间的进日程，其余是待办，按时间排好。"
           }
         }
       }
@@ -3531,6 +3917,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "写入日历前，请设置开始和结束时间。"
+          }
+        }
+      }
+    },
+    "写名字、选日期、选每年重复，还能选农历和时区。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type a name, pick a date and yearly repeat, and optionally the lunar calendar and a time zone."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写名字、选日期、选每年重复，还能选农历和时区。"
           }
         }
       }
@@ -3595,6 +3997,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "写或说一件事 · ⌘K"
+          }
+        }
+      }
+    },
+    "写日程时顺手加" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add one while writing your days"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写日程时顺手加"
           }
         }
       }
@@ -4066,6 +4484,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "勾选框"
+          }
+        }
+      }
+    },
+    "区分大小写" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Match case"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "区分大小写"
           }
         }
       }
@@ -4645,6 +5079,32 @@
         }
       }
     },
+    "在一行里打 #" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type # in a line"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在一行里打 #"
+          }
+        }
+      }
+    },
+    "在别的 Mac 上用过逐日？从 GitHub 恢复" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Used 逐日 on another Mac? Restore from GitHub"
+          }
+        }
+      }
+    },
     "在干活" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -4690,6 +5150,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在日期标题显示全天事件"
+          }
+        }
+      }
+    },
+    "在本页查找" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find in this page"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在本页查找"
+          }
+        }
+      }
+    },
+    "在某天写一行，打 # 选「生日」或「纪念日」，这一天就每年提醒。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Write a line on a day, type #, and choose Birthday or Anniversary: that day reminds you every year."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在某天写一行，打 # 选「生日」或「纪念日」，这一天就每年提醒。"
           }
         }
       }
@@ -4835,6 +5327,78 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在逐日里一起显示这些日历（只读，比如节假日、航班、别人发来的邀请）："
+          }
+        }
+      }
+    },
+    "填你的笔记仓库。逐日把它下载到这台 Mac、设成笔记文件夹，再把里面备份的日程（待办、每天的页面、例行、生日）放回来。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter your notes repository. 逐日 downloads it to this Mac, uses it as your notes folder, and brings back the planner backed up in it (to-dos, each day’s page, routines, birthdays)."
+          }
+        }
+      }
+    },
+    "备份" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Backup"
+          }
+        }
+      }
+    },
+    "备份好了，两分钟内推到 GitHub。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Backed up; it goes to GitHub within two minutes."
+          }
+        }
+      }
+    },
+    "备份好了。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Backed up."
+          }
+        }
+      }
+    },
+    "备份来自「%@」，%@。现在的日程会先另存一份（~/Library/Application Support/ASMO/backups），不会丢。逐日会重新打开。" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "备份来自「%1$@」，%2$@。现在的日程会先另存一份（~/Library/Application Support/ASMO/backups），不会丢。逐日会重新打开。"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The backup is from “%@”, %@. Your current planner is saved first (~/Library/Application Support/ASMO/backups), so nothing is lost. 逐日 will reopen."
+          }
+        }
+      }
+    },
+    "备份来自「%@」，%@。这台 Mac 上现在的日程会先另存一份，不会丢。逐日会重新打开。" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "备份来自「%1$@」，%2$@。这台 Mac 上现在的日程会先另存一份，不会丢。逐日会重新打开。"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The backup is from “%@”, %@. The planner on this Mac is saved first, so nothing is lost. 逐日 will reopen."
           }
         }
       }
@@ -5015,6 +5579,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "安排生日祝福"
+          }
+        }
+      }
+    },
+    "安装命令行工具" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Install Command Line Tools"
           }
         }
       }
@@ -6138,6 +6712,22 @@
         }
       }
     },
+    "待办和日程同步到 Apple 的提醒事项和日历，iPhone 和手表会准时提醒。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To-dos and events go to Apple Reminders and Calendar, so your iPhone and watch remind you on time."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "待办和日程同步到 Apple 的提醒事项和日历，iPhone 和手表会准时提醒。"
+          }
+        }
+      }
+    },
     "待办标题" : {
       "localizations" : {
         "en" : {
@@ -6187,6 +6777,16 @@
         }
       }
     },
+    "恢复" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore"
+          }
+        }
+      }
+    },
     "恢复 " : {
       "extractionState" : "stale",
       "localizations" : {
@@ -6216,6 +6816,32 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "恢复 %@"
+          }
+        }
+      }
+    },
+    "恢复好了：%@；日程 %lld 条事项、%lld 天的页面、%lld 个日子、%lld 个例行（%@ 备份的）。" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "恢复好了：%1$@；日程 %2$lld 条事项、%3$lld 天的页面、%4$lld 个日子、%5$lld 个例行（%6$@ 备份的）。"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restored: %1$@; planner: %2$lld items, %3$lld days of pages, %4$lld dates, %5$lld routines (backed up on %6$@)."
+          }
+        }
+      }
+    },
+    "恢复日程" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore Planner"
           }
         }
       }
@@ -6281,6 +6907,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "所有笔记一览：最近写的、翻到以前写的、各个分类"
+          }
+        }
+      }
+    },
+    "手机上不用装 App" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing to install on the phone"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "手机上不用装 App"
           }
         }
       }
@@ -6656,6 +7298,16 @@
         }
       }
     },
+    "换个位置…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change…"
+          }
+        }
+      }
+    },
     "换几篇" : {
       "localizations" : {
         "en" : {
@@ -6706,6 +7358,7 @@
       }
     },
     "接着写" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -6911,6 +7564,22 @@
         }
       }
     },
+    "搜索同时找笔记和日程里的事项。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search finds notes and the items on your days together."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "搜索同时找笔记和日程里的事项。"
+          }
+        }
+      }
+    },
     "搜索所有笔记和日程…" : {
       "localizations" : {
         "en" : {
@@ -7039,6 +7708,22 @@
         }
       }
     },
+    "收起替换" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide replace"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "收起替换"
+          }
+        }
+      }
+    },
     "收起目录" : {
       "localizations" : {
         "en" : {
@@ -7067,6 +7752,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "改成每周哪几天重复，或不再重复"
+          }
+        }
+      }
+    },
+    "放在 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Goes to %@"
+          }
+        }
+      }
+    },
+    "放在这里" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Put It Here"
           }
         }
       }
@@ -7562,6 +8267,22 @@
         }
       }
     },
+    "无结果" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No results"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无结果"
+          }
+        }
+      }
+    },
     "日" : {
       "localizations" : {
         "en" : {
@@ -7686,6 +8407,82 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "日程"
+          }
+        }
+      }
+    },
+    "日程备份在笔记文件夹里" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Planner backed up in the notes folder"
+          }
+        }
+      }
+    },
+    "日程存在这台 Mac 上，同时备份在笔记文件夹的 .asmo 里，跟笔记一起同步到 GitHub。换新 Mac 时在新手引导里选「从 GitHub 恢复」就全部回来。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The planner is kept on this Mac and backed up in .asmo inside your notes folder, which syncs to GitHub with the notes. On a new Mac, choose “Restore from GitHub” in the welcome and everything comes back."
+          }
+        }
+      }
+    },
+    "日程存在这台 Mac 上，同时备份在笔记文件夹的 .asmo 里。笔记文件夹是 Git 仓库的话，会一起同步到 GitHub。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The planner is kept on this Mac and backed up in .asmo inside your notes folder. If the notes folder is a Git repository, it syncs to GitHub with the notes."
+          }
+        }
+      }
+    },
+    "日程存在这台 Mac 上。选好笔记文件夹后，也会备份在它里面。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The planner is kept on this Mac. Once you choose a notes folder, it is backed up there too."
+          }
+        }
+      }
+    },
+    "日程恢复好了：%lld 条事项、%lld 天的页面、%lld 个日子、%lld 个例行（%@ 备份的）。" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "日程恢复好了：%1$lld 条事项、%2$lld 天的页面、%3$lld 个日子、%4$lld 个例行（%5$@ 备份的）。"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Planner restored: %1$lld items, %2$lld days of pages, %3$lld dates, %4$lld routines (backed up on %5$@)."
+          }
+        }
+      }
+    },
+    "日程没能备份：" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The planner couldn’t be backed up: "
+          }
+        }
+      }
+    },
+    "日程没能恢复：" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The planner couldn’t be restored: "
           }
         }
       }
@@ -7866,6 +8663,22 @@
         }
       }
     },
+    "显示侧边栏 ⌘\\" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show the sidebar ⌘\\"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示侧边栏 ⌘\\"
+          }
+        }
+      }
+    },
     "显示待归位段落" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -7879,6 +8692,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "显示待归位段落"
+          }
+        }
+      }
+    },
+    "显示更多" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show More"
           }
         }
       }
@@ -8037,6 +8860,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "更新文件没有通过检查。"
+          }
+        }
+      }
+    },
+    "替换" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replace"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "替换"
+          }
+        }
+      }
+    },
+    "替换为" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replace with"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "替换为"
           }
         }
       }
@@ -8279,6 +9134,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "来自 %@"
+          }
+        }
+      }
+    },
+    "查找…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "查找…"
+          }
+        }
+      }
+    },
+    "查找上一个" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find Previous"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "查找上一个"
+          }
+        }
+      }
+    },
+    "查找下一个" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find Next"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "查找下一个"
           }
         }
       }
@@ -8526,6 +9429,16 @@
         }
       }
     },
+    "正在下载…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloading…"
+          }
+        }
+      }
+    },
     "正在下载新版本…" : {
       "localizations" : {
         "en" : {
@@ -8687,6 +9600,26 @@
         }
       }
     },
+    "正在恢复，逐日会重新打开…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restoring; 逐日 will reopen…"
+          }
+        }
+      }
+    },
+    "正在恢复…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restoring…"
+          }
+        }
+      }
+    },
     "正在打开这个会话…" : {
       "localizations" : {
         "en" : {
@@ -8785,16 +9718,16 @@
     },
     "正在用：%@（%lld 篇）" : {
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "正在用：%1$@（%2$lld 篇）"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "In use: %1$@ (%2$lld notes)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "正在用：%1$@（%2$lld 篇）"
           }
         }
       }
@@ -8961,16 +9894,16 @@
     },
     "每年 %lld月%lld日" : {
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "每年 %1$lld月%2$lld日"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Every year on %1$lld/%2$lld"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "每年 %1$lld月%2$lld日"
           }
         }
       }
@@ -9118,6 +10051,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "每行一条，保留行首的日期或月份。要拆成多条，就重复同一个日期。"
+          }
+        }
+      }
+    },
+    "比如从备忘录复制「11.22 妈生日」这样的一列，逐日认出日期再让你确认。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy a list like “11.22 Mom's birthday” from Notes; 逐日 finds the dates and lets you confirm."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "比如从备忘录复制「11.22 妈生日」这样的一列，逐日认出日期再让你确认。"
           }
         }
       }
@@ -9296,6 +10245,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "没有符合条件的记录。"
+          }
+        }
+      }
+    },
+    "没能下载：" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t download: "
+          }
+        }
+      }
+    },
+    "没能下载：仓库地址不对，或者这是私有仓库、这台 Mac 还没登录 GitHub。地址没错的话，贴一个 GitHub 令牌（只给这个仓库 Contents 读写权限就够），Git 会把它存进钥匙串，以后同步也用它。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t download: the address is wrong, or the repository is private and this Mac isn’t signed in to GitHub. If the address is right, paste a GitHub token (read and write access to this repository’s Contents is enough); Git keeps it in the Keychain and uses it for syncing too."
           }
         }
       }
@@ -9574,6 +10543,16 @@
         }
       }
     },
+    "现在备份" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back Up Now"
+          }
+        }
+      }
+    },
     "现在没有会话在干活。" : {
       "localizations" : {
         "en" : {
@@ -9586,6 +10565,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "现在没有会话在干活。"
+          }
+        }
+      }
+    },
+    "生成令牌" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Create Token"
           }
         }
       }
@@ -9734,6 +10723,32 @@
         }
       }
     },
+    "用备份替换现在的日程？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replace the current planner with the backup?"
+          }
+        }
+      }
+    },
+    "用所选内容查找" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use Selection for Find"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用所选内容查找"
+          }
+        }
+      }
+    },
     "用这个" : {
       "localizations" : {
         "en" : {
@@ -9811,6 +10826,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "目录"
+          }
+        }
+      }
+    },
+    "直接用你现在的 Obsidian 笔记库，文件原样不动；也可以新建一个。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use your Obsidian vault as it is, files untouched, or start a new folder."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "直接用你现在的 Obsidian 笔记库，文件原样不动；也可以新建一个。"
           }
         }
       }
@@ -9907,6 +10938,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "祝福时间"
+          }
+        }
+      }
+    },
+    "私密笔记" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Private note"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "私密笔记"
           }
         }
       }
@@ -10040,6 +11087,36 @@
         }
       }
     },
+    "笔记 %lld 篇" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld notes"
+          }
+        }
+      }
+    },
+    "笔记下载好了（%@），仓库里没有日程备份。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notes downloaded (%@); the repository has no planner backup."
+          }
+        }
+      }
+    },
+    "笔记仓库，比如 yourname/notes 或 GitHub 链接" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notes repository, e.g. yourname/notes or a GitHub link"
+          }
+        }
+      }
+    },
     "笔记和 GitHub 同步了；点一下现在再同步" : {
       "localizations" : {
         "en" : {
@@ -10056,6 +11133,16 @@
         }
       }
     },
+    "笔记和日程一起同步到 GitHub" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notes and planner sync to GitHub together"
+          }
+        }
+      }
+    },
     "笔记和远端有冲突，没有合并：" : {
       "localizations" : {
         "en" : {
@@ -10068,6 +11155,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "笔记和远端有冲突，没有合并："
+          }
+        }
+      }
+    },
+    "笔记就在旁边" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your notes, right beside it"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "笔记就在旁边"
           }
         }
       }
@@ -10154,16 +11257,16 @@
     },
     "第 %lld 步，共 %lld 步" : {
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "第 %1$lld 步，共 %2$lld 步"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Step %1$lld of %2$lld"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "第 %1$lld 步，共 %2$lld 步"
           }
         }
       }
@@ -10781,6 +11884,38 @@
         }
       }
     },
+    "让 agent 读私密笔记「%@」吗？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Let an agent read the private note “%@”?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "让 agent 读私密笔记「%@」吗？"
+          }
+        }
+      }
+    },
+    "让它每天、每周重复，存成生日，或者连到一篇笔记。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Make it repeat daily or weekly, keep it as a birthday, or join it to a note."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "让它每天、每周重复，存成生日，或者连到一篇笔记。"
+          }
+        }
+      }
+    },
     "记一件事" : {
       "localizations" : {
         "en" : {
@@ -11083,6 +12218,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "设置时段"
+          }
+        }
+      }
+    },
+    "设置里随时可以改" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change anything later in Settings"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "设置里随时可以改"
           }
         }
       }
@@ -11826,6 +12977,16 @@
         }
       }
     },
+    "还没有笔记文件夹，日程没地方备份" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No notes folder yet, so the planner has nowhere to be backed up"
+          }
+        }
+      }
+    },
     "这一页有格式、表格或图片，请在 Mac 上修改。在下面写的内容会加到页面末尾。" : {
       "localizations" : {
         "en" : {
@@ -11887,6 +13048,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "这个会话留下的都不用了"
+          }
+        }
+      }
+    },
+    "这个文件夹里有逐日的日程备份（%@，%@）。" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "这个文件夹里有逐日的日程备份（%1$@，%2$@）。"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This folder has a 逐日 planner backup (%@, %@)."
           }
         }
       }
@@ -12163,6 +13340,16 @@
         }
       }
     },
+    "选一个文件夹，仓库会下载到它里面" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a folder; the repository is downloaded into it"
+          }
+        }
+      }
+    },
     "选入 %lld 条计划" : {
       "localizations" : {
         "en" : {
@@ -12251,6 +13438,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "选印象笔记导出的 .enex 文件"
+          }
+        }
+      }
+    },
+    "选好笔记文件夹后，日程会备份在它里面" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Once a notes folder is chosen, the planner is backed up in it"
           }
         }
       }
@@ -12820,658 +14017,22 @@
         }
       }
     },
-    "像写文档一样写每一天" : {
+    "显示更少" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Write each day like a document"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "像写文档一样写每一天"
+            "value" : "Show Less"
           }
         }
       }
     },
-    "写下的行会自己整理：带时间的进日程，其余是待办，按时间排好。" : {
+    "笔记已经下载好了，但日程没能恢复：" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lines sort themselves: those with a time go on the schedule, the rest become to-dos, in time order."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "写下的行会自己整理：带时间的进日程，其余是待办，按时间排好。"
-          }
-        }
-      }
-    },
-    "笔记就在旁边" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your notes, right beside it"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "笔记就在旁边"
-          }
-        }
-      }
-    },
-    "直接用你现在的 Obsidian 笔记库，文件原样不动；也可以新建一个。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Use your Obsidian vault as it is, files untouched, or start a new folder."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "直接用你现在的 Obsidian 笔记库，文件原样不动；也可以新建一个。"
-          }
-        }
-      }
-    },
-    "手机上不用装 App" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nothing to install on the phone"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "手机上不用装 App"
-          }
-        }
-      }
-    },
-    "待办和日程同步到 Apple 的提醒事项和日历，iPhone 和手表会准时提醒。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "To-dos and events go to Apple Reminders and Calendar, so your iPhone and watch remind you on time."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "待办和日程同步到 Apple 的提醒事项和日历，iPhone 和手表会准时提醒。"
-          }
-        }
-      }
-    },
-    "AI 助手可以直接帮你安排" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "AI assistants can plan for you"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "AI 助手可以直接帮你安排"
-          }
-        }
-      }
-    },
-    "Claude Code、Codex 等已经自动连好，让它们加事项、写笔记就行。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Claude Code, Codex and others are connected already: ask them to add items or write notes."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Claude Code、Codex 等已经自动连好，让它们加事项、写笔记就行。"
-          }
-        }
-      }
-    },
-    "一条一条加" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Add them one by one"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "一条一条加"
-          }
-        }
-      }
-    },
-    "写名字、选日期、选每年重复，还能选农历和时区。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Type a name, pick a date and yearly repeat, and optionally the lunar calendar and a time zone."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "写名字、选日期、选每年重复，还能选农历和时区。"
-          }
-        }
-      }
-    },
-    "一次粘贴一串" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Paste a list at once"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "一次粘贴一串"
-          }
-        }
-      }
-    },
-    "比如从备忘录复制「11.22 妈生日」这样的一列，逐日认出日期再让你确认。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copy a list like “11.22 Mom's birthday” from Notes; 逐日 finds the dates and lets you confirm."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "比如从备忘录复制「11.22 妈生日」这样的一列，逐日认出日期再让你确认。"
-          }
-        }
-      }
-    },
-    "写日程时顺手加" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Add one while writing your days"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "写日程时顺手加"
-          }
-        }
-      }
-    },
-    "在某天写一行，打 # 选「生日」或「纪念日」，这一天就每年提醒。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Write a line on a day, type #, and choose Birthday or Anniversary: that day reminds you every year."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在某天写一行，打 # 选「生日」或「纪念日」，这一天就每年提醒。"
-          }
-        }
-      }
-    },
-    "⌘1 日程 · ⌘2 笔记 · ⌘P 搜索一切" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "⌘1 Days · ⌘2 Notes · ⌘P Search everything"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "⌘1 日程 · ⌘2 笔记 · ⌘P 搜索一切"
-          }
-        }
-      }
-    },
-    "搜索同时找笔记和日程里的事项。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Search finds notes and the items on your days together."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "搜索同时找笔记和日程里的事项。"
-          }
-        }
-      }
-    },
-    "在一行里打 #" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Type # in a line"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在一行里打 #"
-          }
-        }
-      }
-    },
-    "让它每天、每周重复，存成生日，或者连到一篇笔记。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Make it repeat daily or weekly, keep it as a birthday, or join it to a note."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "让它每天、每周重复，存成生日，或者连到一篇笔记。"
-          }
-        }
-      }
-    },
-    "设置里随时可以改" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Change anything later in Settings"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "设置里随时可以改"
-          }
-        }
-      }
-    },
-    "也能从设置重新打开这份引导。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This guide opens again from Settings too."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "也能从设置重新打开这份引导。"
-          }
-        }
-      }
-    },
-    "「个人」里的笔记，或开头写了 private: true 的笔记是私密的：agent 要读，得先在 Agents 里问你，你允许后半小时内可以读。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Notes in 个人, or with private: true at the top, are private: an agent that wants to read one asks you in Agents first, and a yes lets it read for half an hour."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "「个人」里的笔记，或开头写了 private: true 的笔记是私密的：agent 要读，得先在 Agents 里问你，你允许后半小时内可以读。"
-          }
-        }
-      }
-    },
-    "让 agent 读私密笔记「%@」吗？" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Let an agent read the private note “%@”?"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "让 agent 读私密笔记「%@」吗？"
-          }
-        }
-      }
-    },
-    "%@ 想通过逐日读这篇笔记。允许后半小时内可以读，之后再问你。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ wants to read this note through 逐日. If you allow it, it can for half an hour; after that it asks again."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ 想通过逐日读这篇笔记。允许后半小时内可以读，之后再问你。"
-          }
-        }
-      }
-    },
-    "私密笔记" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Private note"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "私密笔记"
-          }
-        }
-      }
-    },
-    "允许半小时" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Allow for 30 min"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "允许半小时"
-          }
-        }
-      }
-    },
-    "不允许" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Don't allow"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "不允许"
-          }
-        }
-      }
-    },
-    "显示侧边栏 ⌘\\" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show the sidebar ⌘\\"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "显示侧边栏 ⌘\\"
-          }
-        }
-      }
-    },
-    "专注写作：收起侧边栏 ⌘\\" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Focus: fold the sidebar away ⌘\\"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "专注写作：收起侧边栏 ⌘\\"
-          }
-        }
-      }
-    },
-    "在本页查找" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Find in this page"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在本页查找"
-          }
-        }
-      }
-    },
-    "替换为" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Replace with"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "替换为"
-          }
-        }
-      }
-    },
-    "替换" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Replace"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "替换"
-          }
-        }
-      }
-    },
-    "全部替换" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Replace All"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "全部替换"
-          }
-        }
-      }
-    },
-    "无结果" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No results"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无结果"
-          }
-        }
-      }
-    },
-    "区分大小写" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Match case"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "区分大小写"
-          }
-        }
-      }
-    },
-    "上一个 ⇧⌘G" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Previous ⇧⌘G"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "上一个 ⇧⌘G"
-          }
-        }
-      }
-    },
-    "下一个 ⌘G" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Next ⌘G"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "下一个 ⌘G"
-          }
-        }
-      }
-    },
-    "收起替换" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hide replace"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "收起替换"
-          }
-        }
-      }
-    },
-    "查找…" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Find…"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "查找…"
-          }
-        }
-      }
-    },
-    "查找下一个" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Find Next"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "查找下一个"
-          }
-        }
-      }
-    },
-    "查找上一个" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Find Previous"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "查找上一个"
-          }
-        }
-      }
-    },
-    "用所选内容查找" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Use Selection for Find"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "用所选内容查找"
+            "value" : "The notes are downloaded, but the planner couldn’t be restored: "
           }
         }
       }

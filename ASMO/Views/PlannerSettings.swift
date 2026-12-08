@@ -18,6 +18,9 @@ struct PlannerSettings: View {
     @State private var defaults: CalendarMirror.Defaults?
     @State private var importSaid: String?
     @State private var importing = false
+    @ObservedObject private var backup = PlannerBackup.shared
+    @State private var backupSaid: String?
+    @State private var confirmRestore: (folder: URL, snapshot: PlannerSnapshot)?
     #endif
     @AppStorage("desktopAppearance") private var appearance: DesktopAppearance = .system
     @State private var language = AppLanguage.choice
@@ -193,8 +196,12 @@ struct PlannerSettings: View {
                 }
                 #endif
                 group("存储") {
+                    #if os(macOS)
+                    backupSection
+                    #else
                     Text(ASMOStore.cloudID.isEmpty ? "此构建保存在本设备。" : "使用当前 Apple 账户的私有 iCloud 容器。")
                         .font(.subheadline).foregroundStyle(theme.quiet)
+                    #endif
                     if let openArchive, let openImportant {
                         HStack(spacing: 8) {
                             Button("历史归档", action: openArchive)
@@ -211,6 +218,56 @@ struct PlannerSettings: View {
     }
 
     private var theme: PlannerTheme { PlannerTheme(dark: scheme == .dark) }
+
+    #if os(macOS)
+    /// Where the planner is: this Mac, and a backup beside the notes (to GitHub with them when they sync).
+    @ViewBuilder private var backupSection: some View {
+        if let root = NotesLibrary.shared.root {
+            let synced = FileManager.default.fileExists(atPath: root.appendingPathComponent(".git").path)
+            Text(synced ? "日程存在这台 Mac 上，同时备份在笔记文件夹的 .asmo 里，跟笔记一起同步到 GitHub。换新 Mac 时在新手引导里选「从 GitHub 恢复」就全部回来。"
+                        : "日程存在这台 Mac 上，同时备份在笔记文件夹的 .asmo 里。笔记文件夹是 Git 仓库的话，会一起同步到 GitHub。")
+                .font(.subheadline).foregroundStyle(theme.quiet).fixedSize(horizontal: false, vertical: true)
+            switch backup.state {
+            case .saved(let date):
+                Text("上次备份：\(date.formatted(date: .abbreviated, time: .shortened))").font(.footnote).foregroundStyle(theme.quiet)
+            case .failed(let message):
+                Text(message).font(.footnote).foregroundStyle(.orange)
+            case .idle:
+                EmptyView()
+            }
+            HStack(spacing: 8) {
+                Button("现在备份") {
+                    backupSaid = backup.save() ?? (synced ? String(localized: "备份好了，两分钟内推到 GitHub。") : String(localized: "备份好了。"))
+                    if synced { NotesGit.shared.sync() }
+                }
+                if let newest = backup.newest(in: root) {
+                    Button("从备份恢复…") { confirmRestore = newest }
+                }
+            }
+            .buttonStyle(PlannerActionStyle(theme: theme))
+            if let backupSaid { Text(backupSaid).font(.footnote).foregroundStyle(theme.quiet) }
+            if let restored = UserDefaults.standard.string(forKey: PlannerBackup.saidKey) {
+                Text(restored).font(.footnote).foregroundStyle(.green)
+                    .onDisappear { UserDefaults.standard.removeObject(forKey: PlannerBackup.saidKey) }
+            }
+            Color.clear.frame(height: 0)
+                .alert(String(localized: "用备份替换现在的日程？"), isPresented: Binding(get: { confirmRestore != nil }, set: { if !$0 { confirmRestore = nil } })) {
+                    Button(String(localized: "取消"), role: .cancel) { confirmRestore = nil }
+                    Button(String(localized: "替换")) {
+                        guard let pick = confirmRestore else { return }
+                        confirmRestore = nil
+                        backup.requestRestore(from: pick.folder)
+                    }
+                } message: {
+                    if let pick = confirmRestore {
+                        Text("备份来自「\(pick.snapshot.device)」，\(pick.snapshot.exportedAt.formatted(date: .abbreviated, time: .shortened))。现在的日程会先另存一份（~/Library/Application Support/ASMO/backups），不会丢。逐日会重新打开。")
+                    }
+                }
+        } else {
+            Text("日程存在这台 Mac 上。选好笔记文件夹后，也会备份在它里面。").font(.subheadline).foregroundStyle(theme.quiet)
+        }
+    }
+    #endif
 
     private func close() { closePanel?() }
 

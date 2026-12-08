@@ -354,12 +354,25 @@ final class NotesLibrary: ObservableObject {
     /// Notes opened lately, newest first (kept between launches).
     private(set) var opened: [String] = UserDefaults.standard.stringArray(forKey: "notesOpened") ?? []
 
+    /// When each of those was last opened (seconds since 1970, by path).
+    private(set) var openedAt: [String: Double] = UserDefaults.standard.dictionary(forKey: "notesOpenedAt") as? [String: Double] ?? [:]
+
     func noteOpened(_ url: URL) {
         let key = path(of: url)
         opened.removeAll { $0 == key }
         opened.insert(key, at: 0)
-        opened = Array(opened.prefix(20))
-        if ProcessInfo.processInfo.environment["ASMO_TEST_STORE"] == nil { UserDefaults.standard.set(opened, forKey: "notesOpened") }
+        opened = Array(opened.prefix(40))
+        openedAt[key] = Date.now.timeIntervalSince1970
+        openedAt = openedAt.filter { opened.contains($0.key) }
+        if ProcessInfo.processInfo.environment["ASMO_TEST_STORE"] == nil {
+            UserDefaults.standard.set(opened, forKey: "notesOpened")
+            UserDefaults.standard.set(openedAt, forKey: "notesOpenedAt")
+        }
+    }
+
+    /// When a note was last opened here (nil: not lately).
+    func lastOpened(_ url: URL) -> Date? {
+        openedAt[path(of: url)].map { Date(timeIntervalSince1970: $0) }
     }
 
     /// The notes to go on with: the ones opened lately, then the ones written lately.
@@ -497,6 +510,14 @@ enum Onboarding {
     }
 
     static func finish() { UserDefaults.standard.set(true, forKey: key) }
+
+    /// Called before the planner's store is opened for the first time: opening it makes the file that otherwise
+    /// says "used before", so a new Mac would skip the welcome.
+    static func decideBeforeOpening() {
+        let defaults = UserDefaults.standard
+        guard defaults.object(forKey: key) == nil, ProcessInfo.processInfo.environment["ASMO_TEST_STORE"] == nil else { return }
+        if !done { defaults.set(false, forKey: key) }
+    }
 }
 
 /// Keeps a notes folder that is a Git repository in step with its remote, as the Obsidian Git plugin did (the phone
@@ -532,7 +553,10 @@ final class NotesGit: ObservableObject {
             MainActor.assumeIsolated { NotesGit.shared.sync() }
         }
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { NotesGit.shared.syncNow(timeout: 8) }
+            MainActor.assumeIsolated {
+                PlannerBackup.shared.saveIfNeeded()
+                NotesGit.shared.syncNow(timeout: 8)
+            }
         }
     }
 

@@ -52,9 +52,13 @@ struct ASMOApp: App {
         #if os(macOS)
         // Coding agents reach the app through the `asmo` command, set up for them without any typing.
         if case .success(let container) = storage {
+            // A restore asked for in the last run, before anything reads the planner.
+            PlannerBackup.applyPendingRestore(container)
             AgentBridge.start(container)
             // Items kept in Apple Calendar and Reminders (the 逐日 calendar and list), both ways.
             CalendarMirror.shared.start(container)
+            // The planner backed up beside the notes (and with them to GitHub).
+            PlannerBackup.shared.start(container)
         }
         Task.detached(priority: .utility) { AgentSetup.run() }
         Updater.shared.checkInBackground()

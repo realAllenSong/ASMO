@@ -182,6 +182,7 @@ final class AgentCommands {
         case "notes-import": return try await notesImport(body)
         case "notes-use": return try notesUse(body)
         case "doctor": return doctor()
+        case "backup": return backupNow()
         case "ask", "questions", "answer", "answers", "ask-remove": return try questionCommand(command, body)
         case "mirror":
             // Keep Apple Calendar and Reminders in step now, and say what that did.
@@ -647,7 +648,33 @@ final class AgentCommands {
             todo.append("Choose a notes folder: `asmo notes use PATH` (an Obsidian vault or any Markdown folder), or in 逐日's welcome.")
         }
         if agents.claudeDesktop == false { todo.append("Quit and reopen the Claude desktop app so it loads 逐日's MCP server.") }
+        let backup = backupStatus()
+        out["backup"] = backup
+        if library.root != nil, backup["syncsToGitHub"] as? Bool != true {
+            todo.append("The planner is backed up only inside the notes folder on this Mac. To keep it (and the notes) if this Mac is lost, make the notes folder a Git repository with a private GitHub remote; 逐日 then syncs both.")
+        }
         out["todo"] = todo
+        return out
+    }
+
+    /// Where the planner's backup is and whether it leaves this Mac.
+    private func backupStatus() -> [String: Any] {
+        guard let root = library.root else { return ["folder": "", "syncsToGitHub": false] }
+        let folder = root.appendingPathComponent(PlannerSnapshot.folderName).appendingPathComponent(PlannerBackup.deviceFolderName)
+        // A Git repository with a remote: the notes' sync takes the backup off this Mac.
+        let config = try? String(contentsOf: root.appendingPathComponent(".git/config"), encoding: .utf8)
+        let remote = config?.contains("[remote ") ?? false
+        var out: [String: Any] = ["folder": folder.path, "syncsToGitHub": remote]
+        if let saved = PlannerBackup.savedAt(folder) { out["savedAt"] = ISO8601DateFormatter().string(from: saved) }
+        return out
+    }
+
+    /// `asmo backup`: the planner written into the notes folder now, and pushed with the notes.
+    private func backupNow() -> [String: Any] {
+        if let problem = PlannerBackup.shared.save() { return ["ok": false, "error": problem] }
+        var out = backupStatus()
+        if out["syncsToGitHub"] as? Bool == true { NotesGit.shared.sync(); out["pushing"] = true }
+        out["ok"] = true
         return out
     }
 

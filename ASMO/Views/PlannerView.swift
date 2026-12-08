@@ -900,6 +900,27 @@ struct PlannerView: View {
             openNote = nil
         } else if command == "find" {
             findingNote = true
+        } else if command == "backup" {
+            // Writes the planner's backup now; the result (or what went wrong) goes to asmo-ed.txt.
+            let said = PlannerBackup.shared.save() ?? "saved"
+            try? said.write(to: out, atomically: true, encoding: .utf8)
+        } else if command.hasPrefix("restore:") {
+            // The real way: remembered, 逐日 reopens and restores before the window.
+            PlannerBackup.shared.requestRestore(from: URL(fileURLWithPath: String(command.dropFirst(8)), isDirectory: true))
+        } else if command.hasPrefix("clone:") {
+            // "clone:ADDRESS|FOLDER": NotesClone as the welcome uses it; the outcome to asmo-ed.txt.
+            let parts = String(command.dropFirst(6)).components(separatedBy: "|")
+            guard parts.count == 2, let url = RepoAddress.cloneURL(parts[0]) else { return }
+            Task {
+                let result = await NotesClone.clone(url, into: URL(fileURLWithPath: parts[1], isDirectory: true), token: nil)
+                try? "\(result)".write(to: out, atomically: true, encoding: .utf8)
+            }
+        } else if command == "tabs" {
+            try? noteTabs.paths.joined(separator: "\n").write(to: out, atomically: true, encoding: .utf8)
+        } else if command == "tab:close", let openNote {
+            closeTab(openNote)
+        } else if command == "tab:next" {
+            stepTab(true)
         } else if command == "rewrite" {
             // Each note goes through the editor's text (styled, as when shown) and back out, unchanged or not.
             var report: [String] = []
@@ -1463,6 +1484,14 @@ struct PlannerView: View {
                         .transition(.move(edge: .leading).combined(with: .opacity))
                     Rectangle().fill(theme.line.opacity(0.6)).frame(width: 1)
                 }
+                VStack(spacing: 0) {
+                // The notes open as tabs above the page (Shimo-like): one click between them.
+                if sidebarMode == "notes", !agentsOpen {
+                    NoteTabStrip(tabs: noteTabURLs, current: openNote, theme: theme, library: noteLibrary,
+                                 select: { openNote = $0 }, close: closeTab, closeOthers: { url in
+                                     noteTabs.closeOthers(noteLibrary.path(of: url)); saveTabs()
+                                 }, home: { openNote = nil }, new: { createNote(nil) })
+                }
                 if agentsOpen {
                     AgentsScreen(theme: theme, announce: { text, undo in announce(text, undo: undo) })
                         .background(theme.sheet)
@@ -1494,11 +1523,18 @@ struct PlannerView: View {
                     .background(theme.sheet)
                         .transition(.opacity)
                 }
+                }
             }
         }
         // Someone new: the welcome, once.
         .task {
-            if !Onboarding.done, sheet == nil { onboardingStep = 0; sheet = .onboarding }
+            if !Onboarding.done, sheet == nil {
+                // Back from restoring a backup in the welcome: on at the step after it.
+                let defaults = UserDefaults.standard
+                onboardingStep = defaults.integer(forKey: PlannerBackup.resumeKey)
+                defaults.removeObject(forKey: PlannerBackup.resumeKey)
+                sheet = .onboarding
+            }
         }
         // Events in the person's own calendars (holidays, flights, invitations), on their days, read only.
         .task(id: AgendaCalendarRequest(first: paperDays.first, last: paperDays.last, timeZone: clock.calendar.timeZone,
@@ -1529,8 +1565,17 @@ struct PlannerView: View {
         .onChange(of: openNote) { _, _ in if finder.shown { finder.close() } }
         .onChange(of: agentsOpen) { _, open in if open, finder.shown { finder.close() } }
         // A note opened from anywhere (⌘P, a link, an agent) brings the notes into the sidebar.
-        .onChange(of: openNote) { _, note in
+        .onChange(of: openNote) { old, note in
             if let note { sidebarMode = "notes"; lastNote = note.path; agentsOpen = false }
+            if let note { noteTabOpened(note, from: old) }
+        }
+        // Notes deleted or moved away lose their tabs.
+        .onChange(of: noteLibrary.notes) { _, _ in
+            guard noteLibrary.root != nil, !noteLibrary.notes.isEmpty else { return }
+            let known = Set(noteLibrary.notes.map { noteLibrary.path(of: $0) })
+            let before = noteTabs.paths
+            noteTabs.keep { known.contains($0) || ExcalidrawFile.isDrawing($0) }
+            if noteTabs.paths != before { saveTabs() }
         }
         .overlay(alignment: .top) {
             if findingNote {
@@ -1551,6 +1596,14 @@ struct PlannerView: View {
                 Button("") { switching { focus = false }; showDays() }.keyboardShortcut("1", modifiers: .command).opacity(0)
                 Button("") { switching { focus = false }; showNotes() }.keyboardShortcut("2", modifiers: .command).opacity(0)
                 Button("") { switching { focus = false }; showAgents() }.keyboardShortcut("3", modifiers: .command).opacity(0)
+            }
+            // The tabs: ⌘W closes the one in front, ⌘⇧] / ⌘⇧[ and ⌃Tab / ⌃⇧Tab go along them.
+            if sidebarMode == "notes", !agentsOpen {
+                if let openNote { Button("") { closeTab(openNote) }.keyboardShortcut("w", modifiers: .command).opacity(0) }
+                Button("") { stepTab(true) }.keyboardShortcut("]", modifiers: [.command, .shift]).opacity(0)
+                Button("") { stepTab(false) }.keyboardShortcut("[", modifiers: [.command, .shift]).opacity(0)
+                Button("") { stepTab(true) }.keyboardShortcut(.tab, modifiers: .control).opacity(0)
+                Button("") { stepTab(false) }.keyboardShortcut(.tab, modifiers: [.control, .shift]).opacity(0)
             }
             // ⌥⌘0–4: 正文, 标题 1–4 in a note.
             if openNote != nil {
@@ -1615,6 +1668,54 @@ struct PlannerView: View {
     }
     /// The note open when the notes were last left (opened again on coming back).
     @AppStorage("lastNote") private var lastNote = ""
+
+    /// The notes open as tabs (paths inside the notes folder), kept between launches.
+    @State private var noteTabs = NoteTabList(paths: PlannerView.savedTabs())
+
+    private static var tabsKey: String { ProcessInfo.processInfo.environment["ASMO_TEST_STORE"] == nil ? "noteTabs" : "noteTabs.test" }
+
+    private static func savedTabs() -> [String] {
+        UserDefaults.standard.stringArray(forKey: tabsKey) ?? []
+    }
+
+    private func saveTabs() {
+        UserDefaults.standard.set(noteTabs.paths, forKey: Self.tabsKey)
+    }
+
+    private var noteTabURLs: [URL] {
+        guard let root = noteLibrary.root else { return [] }
+        return noteTabs.paths.map { root.appendingPathComponent($0) }
+    }
+
+    /// A note came to the front: its tab, or a new one beside the tab that was in front. A note renamed in place
+    /// (the old file gone) keeps its tab.
+    private func noteTabOpened(_ note: URL, from old: URL?) {
+        let path = noteLibrary.path(of: note)
+        let previous = old.map { noteLibrary.path(of: $0) }
+        if let old, let previous, previous != path, noteTabs.paths.contains(previous), !FileManager.default.fileExists(atPath: old.path) {
+            noteTabs.rename(previous, to: path)
+        } else {
+            noteTabs.open(path, after: previous ?? noteTabs.paths.last)
+        }
+        saveTabs()
+    }
+
+    /// ⌘W / the tab's ×: the tab goes; the one beside it comes to the front (none left: the notes' home).
+    private func closeTab(_ url: URL) {
+        let current = openNote.map { noteLibrary.path(of: $0) }
+        let next = noteTabs.close(noteLibrary.path(of: url), current: current)
+        saveTabs()
+        if current == noteLibrary.path(of: url) {
+            openNote = next.flatMap { path in noteLibrary.root.map { $0.appendingPathComponent(path) } }
+        }
+    }
+
+    /// ⌃Tab / ⌃⇧Tab, ⌘⇧] / ⌘⇧[: the next or previous tab.
+    private func stepTab(_ forward: Bool) {
+        guard let root = noteLibrary.root,
+              let next = noteTabs.neighbour(of: openNote.map { noteLibrary.path(of: $0) }, forward: forward) else { return }
+        openNote = root.appendingPathComponent(next)
+    }
 
     /// The rail at the far left: the days, the notes, finding, settings. A click on the one showing folds its list
     /// away (and back).

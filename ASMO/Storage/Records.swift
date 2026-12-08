@@ -259,6 +259,8 @@ enum ASMOStore {
         // Outside the sandbox the store lives in ~/Library/Application Support/ASMO (copied over once from the
         // sandbox container earlier versions used).
         AppPaths.moveOutOfSandbox(name)
+        // Whether this is someone new is decided before the store file is made (opening it makes one).
+        Onboarding.decideBeforeOpening()
         var synced = name == "ASMO"
         #if DEBUG
         // Testing iCloud sync on a test store (ASMO_CLOUD=1): Debug builds use Apple's development environment,

@@ -22,6 +22,10 @@ struct OnboardingView: View {
     @State private var defaults: CalendarMirror.Defaults?
     @State private var importing: NotesImporter.Source?
     @State private var imported: String?
+    /// Debug runs can open it already (ASMO_RESTORE_OPEN=1), for screenshots.
+    @State private var restoring = ProcessInfo.processInfo.environment["ASMO_RESTORE_OPEN"] != nil
+    @State private var restored: String?
+    @State private var restoredSaid: String? = UserDefaults.standard.string(forKey: PlannerBackup.saidKey)
 
     private var theme: PlannerTheme { PlannerTheme(dark: scheme == .dark) }
     private let steps = 5
@@ -30,6 +34,11 @@ struct OnboardingView: View {
         PlannerPanel(title: String(localized: "欢迎使用逐日"), width: 600, height: 600, close: finishNow) {
             VStack(alignment: .leading, spacing: 18) {
                 progress
+                // Just restored from a backup (逐日 reopened to do it): said once.
+                if let said = restoredSaid {
+                    Label(said, systemImage: "checkmark.circle.fill")
+                        .font(.system(size: 12.5, weight: .semibold)).foregroundStyle(.green).fixedSize(horizontal: false, vertical: true)
+                }
                 switch step {
                 case 0: welcome
                 case 1: calendars
@@ -115,6 +124,32 @@ struct OnboardingView: View {
             point("doc.text", "笔记就在旁边", "直接用你现在的 Obsidian 笔记库，文件原样不动；也可以新建一个。")
             point("iphone", "手机上不用装 App", "待办和日程同步到 Apple 的提醒事项和日历，iPhone 和手表会准时提醒。")
             point("sparkles", "AI 助手可以直接帮你安排", "Claude Code、Codex 等已经自动连好，让它们加事项、写笔记就行。")
+            Rectangle().fill(theme.line).frame(height: 1).padding(.top, 2)
+            restoreBlock
+        }
+    }
+
+    /// Someone moving to a new Mac: their notes repository brings everything back (notes and the planner).
+    private var restoreBlock: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if restoring || restored != nil {
+                Text("从 GitHub 恢复").font(.system(size: 13.5, weight: .semibold)).foregroundStyle(theme.ink)
+                Text("填你的笔记仓库。逐日把它下载到这台 Mac、设成笔记文件夹，再把里面备份的日程（待办、每天的页面、例行、生日）放回来。")
+                    .font(.system(size: 12)).foregroundStyle(theme.quiet).fixedSize(horizontal: false, vertical: true)
+                GitHubRestore(library: library, theme: theme, done: { said in restored = said }, resumeWelcome: 1)
+            } else {
+                Button {
+                    withAnimation(.easeOut(duration: 0.18)) { restoring = true }
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "arrow.down.circle").foregroundStyle(theme.accent)
+                        Text("在别的 Mac 上用过逐日？从 GitHub 恢复").font(.system(size: 13, weight: .medium)).foregroundStyle(theme.ink.opacity(0.85))
+                        Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(theme.quiet)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
         }
     }
 
@@ -206,6 +241,7 @@ struct OnboardingView: View {
                     library.choose(folder)
                 }.buttonStyle(PlannerActionStyle(theme: theme))
             }
+            BackupOffer(library: library, theme: theme, resumeWelcome: 3)
             if library.root != nil { importRow }
         }
     }
@@ -265,6 +301,7 @@ struct OnboardingView: View {
             Text("都准备好了").font(.system(size: 17, weight: .semibold)).foregroundStyle(theme.ink)
             status(system.canReadEvents && system.canReadReminders, "日历和提醒事项", system.canReadEvents ? "已连接" : "未连接，可以在设置里打开")
             status(library.root != nil, "笔记", library.root.map { "\($0.lastPathComponent) · \(library.notes.count) 篇" } ?? "还没选，可以在笔记里随时选")
+            status(library.root != nil, String(localized: "备份"), backupLine)
             status(!dates.isEmpty, "生日和纪念日", dates.isEmpty ? "还没加" : "\(dates.count) 个")
             Rectangle().fill(theme.line).frame(height: 1)
             Text("几个常用的").font(.system(size: 13, weight: .semibold)).foregroundStyle(theme.ink.opacity(0.8))
@@ -272,6 +309,13 @@ struct OnboardingView: View {
             point("number", "在一行里打 #", "让它每天、每周重复，存成生日，或者连到一篇笔记。")
             point("gearshape", "设置里随时可以改", "也能从设置重新打开这份引导。")
         }
+    }
+
+    /// Where the planner is kept besides this Mac.
+    private var backupLine: String {
+        guard let root = library.root else { return String(localized: "选好笔记文件夹后，日程会备份在它里面") }
+        return FileManager.default.fileExists(atPath: root.appendingPathComponent(".git").path)
+            ? String(localized: "笔记和日程一起同步到 GitHub") : String(localized: "日程备份在笔记文件夹里")
     }
 
     // MARK: Parts
@@ -344,6 +388,7 @@ struct OnboardingView: View {
     }
 
     private func finishNow() {
+        UserDefaults.standard.removeObject(forKey: PlannerBackup.saidKey)
         Onboarding.finish()
         finish()
     }

@@ -229,6 +229,171 @@ struct NotesSidebar: View {
     }
 }
 
+/// The notes open as tabs above the page, like Shimo: the notes' home at the left, a tab a note, + for a new one.
+/// The tab in front joins the page below it; the others are quiet text between hairlines.
+struct NoteTabStrip: View {
+    let tabs: [URL]
+    let current: URL?
+    let theme: PlannerTheme
+    @ObservedObject var library: NotesLibrary
+    let select: (URL) -> Void
+    let close: (URL) -> Void
+    let closeOthers: (URL) -> Void
+    let home: () -> Void
+    let new: () -> Void
+
+    static let height: CGFloat = 36
+
+    var body: some View {
+        GeometryReader { geometry in
+            // Tabs share the width, between a comfortable and a narrow size (Chrome-like).
+            let room = geometry.size.width - 44 - 36 - 16
+            let width = tabs.isEmpty ? 200 : min(210, max(92, room / CGFloat(tabs.count)))
+            HStack(spacing: 0) {
+                homeTab
+                ForEach(Array(tabs.enumerated()), id: \.element) { index, url in
+                    let front = current?.standardizedFileURL == url.standardizedFileURL
+                    let nextFront = tabs.indices.contains(index + 1) && current?.standardizedFileURL == tabs[index + 1].standardizedFileURL
+                    NoteTab(url: url, title: title(url), front: front, theme: theme,
+                            select: { select(url) }, close: { close(url) }, closeOthers: { closeOthers(url) })
+                        .frame(width: width)
+                        .overlay(alignment: .trailing) {
+                            // A hairline between two quiet tabs (none beside the one in front).
+                            if !front, !nextFront {
+                                Rectangle().fill(theme.line).frame(width: 1, height: 14)
+                            }
+                        }
+                        .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .leading)))
+                }
+                Button(action: new) {
+                    Image(systemName: "plus").font(.system(size: 12, weight: .medium)).foregroundStyle(theme.quiet)
+                        .frame(width: 30, height: 26).contentShape(Rectangle())
+                }
+                .buttonStyle(DesktopButtonStyle(theme: theme))
+                .help("新笔记 ⌘N")
+                .padding(.leading, 4)
+                Spacer(minLength: 0)
+            }
+            .padding(.leading, 8)
+            .frame(height: Self.height, alignment: .bottom)
+        }
+        .frame(height: Self.height)
+        .background(alignment: .bottom) {
+            Rectangle().fill(theme.line.opacity(0.7)).frame(height: 1)
+        }
+        .background(theme.sidebar)
+        .animation(.easeOut(duration: 0.16), value: tabs)
+        .animation(.easeOut(duration: 0.12), value: current)
+    }
+
+    private var homeTab: some View {
+        let atHome = current == nil
+        return Button(action: home) {
+            Image(systemName: "square.grid.2x2").font(.system(size: 12, weight: atHome ? .semibold : .regular))
+                .foregroundStyle(atHome ? theme.accent : theme.quiet)
+                .frame(width: 40, height: Self.height - 6)
+                .background(alignment: .bottom) { if atHome { FrontTabShape().fill(theme.sheet) } }
+                .overlay(alignment: .bottom) { if atHome { FrontTabShape(open: true).stroke(theme.line, lineWidth: 1) } }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("全部笔记：最近打开的、各个分类")
+        .padding(.trailing, 4)
+    }
+
+    private func title(_ url: URL) -> String {
+        let name = NotesLibrary.title(of: url)
+        return name.isEmpty ? String(localized: "未命名") : name
+    }
+}
+
+/// One tab: the note's name, × on the one in front or under the pointer.
+private struct NoteTab: View {
+    let url: URL
+    let title: String
+    let front: Bool
+    let theme: PlannerTheme
+    let select: () -> Void
+    let close: () -> Void
+    let closeOthers: () -> Void
+
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: ExcalidrawFile.isDrawing(url.lastPathComponent) ? "scribble" : "doc.text")
+                .font(.system(size: 10.5)).foregroundStyle(front ? theme.accent : theme.quiet.opacity(0.8))
+            Text(title)
+                .font(.system(size: 12.5, weight: front ? .semibold : .regular))
+                .foregroundStyle(front ? theme.ink : theme.ink.opacity(hovering ? 0.75 : 0.55))
+                .lineLimit(1).truncationMode(.middle)
+            Spacer(minLength: 0)
+            Button(action: close) {
+                Image(systemName: "xmark").font(.system(size: 8.5, weight: .bold)).foregroundStyle(theme.quiet)
+                    .frame(width: 18, height: 18)
+                    .background(Circle().fill(theme.line.opacity(0.0001)))
+                    .contentShape(Circle())
+            }
+            .buttonStyle(CloseStyle(theme: theme))
+            .opacity(front || hovering ? 1 : 0)
+            .help("关闭 ⌘W")
+        }
+        .padding(.leading, 12).padding(.trailing, 6)
+        .frame(height: NoteTabStrip.height - 6)
+        .background(alignment: .bottom) {
+            if front { FrontTabShape().fill(theme.sheet) }
+            else if hovering { RoundedRectangle(cornerRadius: 7).fill(theme.ink.opacity(0.045)).padding(.vertical, 3).padding(.horizontal, 2) }
+        }
+        .overlay(alignment: .bottom) { if front { FrontTabShape(open: true).stroke(theme.line, lineWidth: 1) } }
+        .contentShape(Rectangle())
+        .onTapGesture(perform: select)
+        .onHover { hovering = $0 }
+        .help(title)
+        .contextMenu {
+            Button(String(localized: "关闭标签")) { close() }
+            Button(String(localized: "关闭其他标签")) { closeOthers() }
+            Divider()
+            Button(String(localized: "在访达中显示")) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+        }
+    }
+
+    private struct CloseStyle: ButtonStyle {
+        let theme: PlannerTheme
+        func makeBody(configuration: Configuration) -> some View {
+            CloseBody(configuration: configuration, theme: theme)
+        }
+        private struct CloseBody: View {
+            let configuration: ButtonStyleConfiguration
+            let theme: PlannerTheme
+            @State private var hovering = false
+            var body: some View {
+                configuration.label
+                    .background(Circle().fill(theme.ink.opacity(hovering ? 0.09 : 0)))
+                    .opacity(configuration.isPressed ? 0.6 : 1)
+                    .onHover { hovering = $0 }
+            }
+        }
+    }
+}
+
+/// The tab in front: rounded at the top, open at the bottom where it joins the page (its outline leaves the bottom
+/// edge out, so the strip's hairline is broken there).
+private struct FrontTabShape: Shape {
+    var open = false
+    func path(in rect: CGRect) -> Path {
+        let r: CGFloat = 7
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.maxY + (open ? 0 : 1)))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.minY + r))
+        path.addQuadCurve(to: CGPoint(x: rect.minX + r, y: rect.minY), control: CGPoint(x: rect.minX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX - r, y: rect.minY))
+        path.addQuadCurve(to: CGPoint(x: rect.maxX, y: rect.minY + r), control: CGPoint(x: rect.maxX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY + (open ? 0 : 1)))
+        if !open { path.closeSubpath() }
+        return path
+    }
+}
+
 /// One note on the page: its folder and name above the text (the name is edited in place: renames the file),
 /// in one centred column that scrolls together.
 struct NoteScreen: View {
@@ -507,6 +672,7 @@ struct NotesHome: View {
 
     @State private var query = ""
     @State private var shuffle = 0
+    @State private var showAllRecent = false
     @FocusState private var searching: Bool
     @AppStorage("notesOpenFolders") private var openFoldersRaw = ""
 
@@ -574,27 +740,61 @@ struct NotesHome: View {
         }
     }
 
+    /// The notes opened or written lately, one a row (Shimo's 最近): name, where it is, when — newest first.
     private var recentSection: some View {
-        let recent = library.recent(4)
-        return VStack(alignment: .leading, spacing: 12) {
-            sectionTitle("接着写")
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 200), spacing: 12, alignment: .top)], alignment: .leading, spacing: 12) {
+        let recent = library.recent(showAllRecent ? 30 : 10)
+        return VStack(alignment: .leading, spacing: 8) {
+            sectionTitle("最近")
+            VStack(spacing: 0) {
+                HStack(spacing: 0) {
+                    Text("名称").frame(maxWidth: .infinity, alignment: .leading)
+                    Text("位置").frame(width: 220, alignment: .leading)
+                    Text("时间").frame(width: 120, alignment: .leading)
+                }
+                .font(.system(size: 11.5, weight: .medium)).foregroundStyle(theme.quiet)
+                .padding(.horizontal, 12).frame(height: 30)
+                Rectangle().fill(theme.line).frame(height: 1)
                 ForEach(recent, id: \.self) { url in
-                    card(url) {
-                        VStack(alignment: .leading, spacing: 7) {
-                            Text(folderName(url)).font(.system(size: 11, weight: .medium)).foregroundStyle(theme.quiet).lineLimit(1)
-                            Text(NotesLibrary.title(of: url)).font(.system(size: 14.5, weight: .semibold)).foregroundStyle(theme.ink).lineLimit(2)
-                            Text(library.excerpt(url)).font(.system(size: 12.5)).foregroundStyle(theme.ink.opacity(0.6))
-                                .lineLimit(3).lineSpacing(2)
-                            Spacer(minLength: 0)
-                            Text(library.modifiedDate(url).formatted(.relative(presentation: .named)))
-                                .font(.system(size: 11)).foregroundStyle(theme.quiet)
+                    Button { choose(.init(id: url.path, target: .note(url, find: nil), symbol: "", title: "", detail: "")) } label: {
+                        HStack(spacing: 0) {
+                            HStack(spacing: 9) {
+                                Image(systemName: ExcalidrawFile.isDrawing(url.lastPathComponent) ? "scribble" : "doc.text")
+                                    .font(.system(size: 12)).foregroundStyle(theme.quiet).frame(width: 14)
+                                Text(NotesLibrary.title(of: url)).font(.system(size: 13.5)).foregroundStyle(theme.ink).lineLimit(1)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            Text(folderName(url)).font(.system(size: 12.5)).foregroundStyle(theme.quiet).lineLimit(1).truncationMode(.middle)
+                                .frame(width: 220, alignment: .leading)
+                            Text(when(url)).font(.system(size: 12.5)).foregroundStyle(theme.quiet).monospacedDigit()
+                                .frame(width: 120, alignment: .leading)
                         }
-                        .frame(maxWidth: .infinity, minHeight: 128, alignment: .topLeading)
+                        .padding(.horizontal, 12).frame(height: 40)
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(RecentRowStyle(theme: theme))
+                    .overlay(alignment: .bottom) { Rectangle().fill(theme.line.opacity(0.6)).frame(height: 1) }
                 }
             }
+            if library.notes.count > 10 {
+                Button { withAnimation(.easeOut(duration: 0.18)) { showAllRecent.toggle() } } label: {
+                    Text(showAllRecent ? "显示更少" : "显示更多").font(.system(size: 12, weight: .medium)).foregroundStyle(theme.accent)
+                }
+                .buttonStyle(.plain).padding(.leading, 12).padding(.top, 2)
+            }
         }
+    }
+
+    /// "今天 15:34", "昨天 15:34", "11/29 21:14", "2025/5/12": when opened here, else when last written.
+    private func when(_ url: URL) -> String {
+        let date = library.lastOpened(url) ?? library.modifiedDate(url)
+        let calendar = Calendar.current
+        let time = date.formatted(date: .omitted, time: .shortened)
+        if calendar.isDateInToday(date) { return String(localized: "今天 \(time)") }
+        if calendar.isDateInYesterday(date) { return String(localized: "昨天 \(time)") }
+        if calendar.isDate(date, equalTo: .now, toGranularity: .year) {
+            return date.formatted(.dateTime.month(.defaultDigits).day()) + " " + time
+        }
+        return date.formatted(.dateTime.year().month(.defaultDigits).day())
     }
 
     /// A few notes, a line from each: what was written and might be forgotten. New ones every day (or on asking).
@@ -773,6 +973,25 @@ private struct LiftStyle: ButtonStyle {
                 .shadow(color: .black.opacity(hovering ? 0.1 : 0), radius: 10, y: 4)
                 .opacity(configuration.isPressed ? 0.85 : 1)
                 .animation(.easeOut(duration: 0.15), value: hovering)
+                .onHover { hovering = $0 }
+        }
+    }
+}
+
+/// A row of the recent list: shades under the pointer, a little more when pressed.
+private struct RecentRowStyle: ButtonStyle {
+    let theme: PlannerTheme
+    func makeBody(configuration: Configuration) -> some View {
+        RecentBody(configuration: configuration, theme: theme)
+    }
+
+    private struct RecentBody: View {
+        let configuration: ButtonStyleConfiguration
+        let theme: PlannerTheme
+        @State private var hovering = false
+        var body: some View {
+            configuration.label
+                .background(theme.accent.opacity(configuration.isPressed ? 0.12 : (hovering ? 0.06 : 0)), in: RoundedRectangle(cornerRadius: 6))
                 .onHover { hovering = $0 }
         }
     }

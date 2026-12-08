@@ -25,6 +25,16 @@ asmo notes use ~/Documents/MyVault         # an Obsidian vault or any folder of 
 asmo import notion ~/Downloads/Export.zip  # or evernote FILE.enex…, or apple-notes (see Notes)
 ```
 
+Backup and a new Mac: the planner (to-dos, the days' pages, routines, important dates) is backed up into the notes
+folder, `.asmo/<this Mac>/`, half a minute after a change and on quitting; when the notes folder is a Git repository
+with a remote, it goes to GitHub with the notes. `asmo backup` writes it now and says where and when (`doctor` shows
+it too). On a new Mac the person installs 逐日 and picks 「从 GitHub 恢复」 in the welcome: the repository is cloned,
+used as the notes folder, and the planner comes back from `.asmo`. Never edit files in `.asmo` by hand.
+
+```bash
+asmo backup
+```
+
 ## Read first
 
 ```bash

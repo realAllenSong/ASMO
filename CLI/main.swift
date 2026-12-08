@@ -90,6 +90,8 @@ Questions for the person (yes/no; they wait in a small panel beside the planner,
   asmo open                          bring the app's window to the front
   asmo ping                          is the app there
   asmo doctor                        the whole setup (access, default lists, notes folder, agents) and what's left to do
+  asmo backup                        back the planner up now into the notes folder (.asmo/<this Mac>) and, when
+                                     the notes are a Git repository, push it to GitHub with them; says when and where
   asmo mcp                           run as an MCP server on stdin/stdout (for apps without a shell)
   asmo setup [--skill FILE]          put asmo on your PATH (~/.local/bin), give Claude Code and Codex the skill,
                                      and register the MCP server with the Claude desktop app
@@ -322,6 +324,8 @@ let tools: [Tool] = [
     Tool(name: "remove_note", about: "Move a note to the Trash.", properties: ["note": stringType], required: ["note"], request: passing("note-remove")),
     Tool(name: "setup_status", about: "How 逐日 is set up on this Mac, for helping the user get going: Calendar and Reminders access, where new reminders and events go, the notes folder, which agents are connected, and `todo`: what is left for the user to do (say it in their words).",
          properties: [:], request: passing("doctor")),
+    Tool(name: "backup", about: "Back the planner (to-dos, the days' pages, routines, important dates) up now into the notes folder (.asmo/<this Mac>/), pushed to GitHub with the notes when the notes folder is a Git repository. Says where it is and when it was written. A new Mac restores it in 逐日's welcome (从 GitHub 恢复).",
+         properties: [:], request: passing("backup")),
     Tool(name: "use_notes_folder", about: "Use a folder as the user's notes: an Obsidian vault or any folder of Markdown, read and written as it is (nothing copied). Ask the user which folder first.",
          properties: ["path": described("string", "Absolute path of the folder")], required: ["path"], request: passing("notes-use")),
     Tool(name: "import_notes", about: "Bring notes in from another app, as Markdown, into 「导入/<app>」 in the notes folder: a Notion export (\"Markdown & CSV\" zip or its unzipped folder), Evernote exports (.enex), or everything in Apple Notes (macOS asks the user once). Nothing in the other app changes.",
@@ -496,6 +500,7 @@ do {
     switch command {
     case "ping": request["cmd"] = "ping"
     case "doctor": request["cmd"] = "doctor"
+    case "backup": request["cmd"] = "backup"
     case "open": request["cmd"] = "show"
     case "undo": request["cmd"] = "undo"
     case "mirror":

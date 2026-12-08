@@ -100,7 +100,9 @@ final class DesktopDelegate: NSObject, NSApplicationDelegate {
     }
 
     private static func writeSnapshot(to url: URL) {
-        let candidates = NSApp.windows.filter { $0.isVisible && $0.frame.width > 400 && !($0 is NSPanel) }
+        // A window in the Dock or on another Space draws all the same (testing copies often open behind).
+        var candidates = NSApp.windows.filter { $0.isVisible && $0.frame.width > 400 && !($0 is NSPanel) }
+        if candidates.isEmpty { candidates = NSApp.windows.filter { $0.frame.width > 400 && !($0 is NSPanel) && $0.contentView != nil } }
         guard let window = candidates.first(where: { $0.title == AppName.window }) ?? NSApp.mainWindow ?? candidates.first,
               let view = window.contentView,
               let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
