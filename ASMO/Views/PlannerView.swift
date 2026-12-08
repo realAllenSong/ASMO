@@ -3123,6 +3123,17 @@ struct PlannerView: View {
                 #if os(macOS)
                 if text.trimmed == "agents" { showAgents(); return }
                 #if DEBUG
+                // "find:<text>": what ⌘F and typing <text> do; "findnext" / "findreplace:<text>" / "findclose".
+                if text.hasPrefix("find:") {
+                    finder.open(on: pageController.textView, useSelection: false)
+                    finder.query = String(text.dropFirst(5)); return
+                }
+                if text.trimmed == "findnext" { finder.step(true); return }
+                if text.hasPrefix("findreplace:") { finder.replacing = true; finder.replacement = String(text.dropFirst(12)); return }
+                if text.trimmed == "findclose" { finder.close(); return }
+                if text.trimmed == "findreplaceall" { finder.replaceAll(); return }
+                #endif
+                #if DEBUG
                 // "agenttick:ID": what a click on that hand-off's box does (through the source's own command).
                 if text.hasPrefix("agenttick:") {
                     let id = String(text.dropFirst(10)).trimmed
