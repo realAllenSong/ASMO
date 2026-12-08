@@ -2,6 +2,12 @@
 
 Every release of ASMO (逐日), newest first. Downloads are on [GitHub Releases](https://github.com/realAllenSong/ASMO/releases). 中文版：[CHANGELOG.zh.md](CHANGELOG.zh.md)
 
+## 2.13 · 2026-12-07
+
+- Focus: the top-bar button or ⌘\ folds the sidebar away, leaving the toolbar and the page, with a note's contents in the margin.
+- Private notes: an agent must ask you in Agents before reading a note in 个人 or marked `private: true`; a yes lasts half an hour, and search never returns their lines.
+- ⌘F find in the page: works in the days and in notes (find, replace, next).
+
 ## 2.12.3 · 2026-12-07
 
 - A sub-item you add stays under the item you wrote it under. Before, if you kept typing among the items, it could move to the bottom and attach to the day's last item.
