@@ -49,13 +49,13 @@ The `asmo` command is the other way in. Any agent that can run a shell command (
   <br/><sub>A note: tables, callouts, formulas and diagrams drawn in place, all of it plain Markdown that Obsidian opens too.</sub>
 </p>
 
-## What's new in 2.12
+## What's new in 2.13
 
-- **Bring your notes from other apps:** a Notion export, everything in Apple Notes, or Evernote exports, as Markdown in 导入/<app> (Settings ▸ Notes, the welcome, or `asmo import`). Nothing in the other app changes.
-- **The welcome checks where new to-dos go**, and says how to make 逐日 the default list and calendar on the Mac and the iPhone, so nothing you add on the phone gets lost.
-- **The Agents tab works without Rosetta:** 逐日 reads Claude Code's and Codex's own session files to show who is at work and take you back into a session.
+- **Focus:** the top-bar button or ⌘\ folds the sidebar away, leaving the toolbar and the page, with a note's contents in the margin.
+- **Private notes:** an agent must ask you in Agents before reading a note in 个人 or marked `private: true`; a yes lasts half an hour, and search never returns their lines.
+- **⌘F find in the page:** works in the days and in notes (find, replace, next).
 
-2.11 brought a calmer Agents tab (no counts, nothing to tick) and faster syncing from the phone. All changes: [CHANGELOG](CHANGELOG.md) · [Releases](https://github.com/realAllenSong/ASMO/releases)
+2.12 brought notes from Notion, Apple Notes and Evernote, a welcome that checks where new to-dos go, and the Agents tab without Rosetta. All changes: [CHANGELOG](CHANGELOG.md) · [Releases](https://github.com/realAllenSong/ASMO/releases)
 
 ## Features
 
