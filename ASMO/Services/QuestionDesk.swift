@@ -75,6 +75,7 @@ final class QuestionDesk {
         var out: [String: Any] = ["id": question.id, "from": question.from, "title": question.title,
                                   "asked": question.asked.ISO8601Format(), "tags": question.tags]
         if let why = question.why { out["why"] = why }
+        if let detail = question.detail { out["detail"] = detail }
         if let suggest = question.suggest { out["suggest"] = suggest.rawValue }
         if let reason = question.reason { out["reason"] = reason }
         if let project = question.project { out["project"] = project }
@@ -112,7 +113,7 @@ extension AgentCommands {
                 func text(_ key: String) -> String? { (item[key] as? String).flatMap { $0.isEmpty ? nil : $0 } }
                 return AgentQuestion(id: text("id") ?? UUID().uuidString.lowercased(),
                                      from: text("from") ?? asker ?? String(localized: "agent"), title: title,
-                                     why: text("why"), suggest: suggest, reason: text("reason"), tags: tags,
+                                     why: text("why"), detail: text("detail"), suggest: suggest, reason: text("reason"), tags: tags,
                                      project: text("project"), session: text("session"),
                                      yesLabel: text("yes"), noLabel: text("no"), asked: .now)
             }

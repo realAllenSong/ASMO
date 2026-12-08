@@ -75,8 +75,8 @@ Questions for the person (yes/no; they wait in a small panel beside the planner,
   asmo ask TITLE [--id ID] [--from NAME] [--why TEXT] [--suggest yes|no] [--reason TEXT]
            [--tags a,b] [--yes LABEL] [--no LABEL] [--project NAME] [--session ID]
                                      ask, or update the question with that id (answer kept unless it changed)
-  asmo ask --json [--from NAME]      many at once, JSON on stdin: [{"id","title","why","suggest","reason",
-                                       "tags":[…],"yes","no"}]
+  asmo ask --json [--from NAME]      many at once, JSON on stdin: [{"id","title","why","detail","suggest",
+                                       "reason","tags":[…],"yes","no"}]  (title: one short line, **bold** the key part)
   asmo questions [--from NAME] [--all]
                                      the open ones (--all: answered ones too)
   asmo answers [--from NAME]         answered ones, oldest first: "answer" is yes or no
@@ -335,6 +335,7 @@ let tools: [Tool] = [
                         "id": described("string", "Your own stable key, e.g. \"myapp:item:42\""),
                         "title": described("string", "The thing to decide, one plain sentence in the user's language"),
                         "why": described("string", "Why it is asked: where it came from, what changes if yes"),
+                        "detail": described("string", "Optional full text behind a short title, folded under 原文 on the card"),
                         "suggest": ["type": "string", "enum": ["yes", "no"]],
                         "reason": described("string", "Why you suggest that"),
                         "tags": ["type": "array", "items": stringType],
@@ -638,7 +639,7 @@ do {
         } else {
             guard !rest.isEmpty else { fail("asmo ask TITLE [--suggest yes|no] [--why TEXT] … See: asmo help") }
             request = ["cmd": "ask", "title": rest.joined(separator: " ")]
-            put(["id": "id", "from": "from", "why": "why", "suggest": "suggest", "reason": "reason", "tags": "tags",
+            put(["id": "id", "from": "from", "why": "why", "detail": "detail", "suggest": "suggest", "reason": "reason", "tags": "tags",
                  "yes": "yes", "no": "no", "project": "project", "session": "session"])
         }
     case "questions":

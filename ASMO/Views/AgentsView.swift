@@ -492,18 +492,49 @@ private struct QuestionRow: View {
     private var yes: String { question.yesLabel ?? String(localized: "是") }
     private var no: String { question.noLabel ?? String(localized: "否") }
 
+    @State private var showDetail = false
+
+    /// The title as written, with `**…**` drawn bold: the part to see first when scanning a list of questions.
+    private var headline: AttributedString {
+        var text = (try? AttributedString(markdown: question.title,
+                                          options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
+            ?? AttributedString(question.title)
+        for run in text.runs where run.inlinePresentationIntent?.contains(.stronglyEmphasized) == true {
+            text[run.range].font = .system(size: 14, weight: .semibold)
+        }
+        return text
+    }
+
     private var open: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(verbatim: question.title).font(.system(size: 14)).foregroundStyle(theme.ink)
+            VStack(alignment: .leading, spacing: 3) {
+                if !question.tags.isEmpty {
+                    Text(verbatim: question.tags.joined(separator: " · ")).font(.system(size: 11)).foregroundStyle(theme.quiet)
+                }
+                Text(headline).font(.system(size: 14)).foregroundStyle(theme.ink)
                     .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                 Group {
+                    if let suggest = question.suggest {
+                        let label = suggest == .yes ? String(localized: "建议\(yes)") : String(localized: "建议\(no)")
+                        Text(verbatim: label + (question.reason.map { " · " + $0 } ?? "")).foregroundStyle(theme.ink.opacity(0.72))
+                    }
                     if let why = question.why, !why.isEmpty {
                         Text(verbatim: why).foregroundStyle(theme.quiet)
                     }
-                    if let suggest = question.suggest {
-                        let label = suggest == .yes ? String(localized: "建议\(yes)") : String(localized: "建议\(no)")
-                        Text(verbatim: label + (question.reason.map { "：" + $0 } ?? "")).foregroundStyle(theme.quiet)
+                    if let detail = question.detail, !detail.isEmpty {
+                        Button {
+                            withAnimation(.easeOut(duration: 0.15)) { showDetail.toggle() }
+                        } label: {
+                            HStack(spacing: 3) {
+                                Image(systemName: showDetail ? "chevron.down" : "chevron.right").font(.system(size: 8.5, weight: .semibold))
+                                Text("原文")
+                            }
+                            .foregroundStyle(theme.quiet).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        if showDetail {
+                            Text(verbatim: detail).foregroundStyle(theme.quiet).textSelection(.enabled)
+                        }
                     }
                 }
                 .font(.system(size: 12.5)).fixedSize(horizontal: false, vertical: true)
@@ -533,7 +564,7 @@ private struct QuestionRow: View {
     private var answered: some View {
         let label = question.answer == .yes ? yes : no
         return HStack(alignment: .firstTextBaseline, spacing: 9) {
-            (Text(String(localized: "已\(label)")) + Text(verbatim: "  " + question.title))
+            (Text(String(localized: "已\(label)")) + Text(verbatim: "  " + String(headline.characters)))
                 .font(.system(size: 13)).foregroundStyle(theme.quiet).lineLimit(1).truncationMode(.tail)
             Spacer(minLength: 8)
             Button("撤销") { withAnimation(.easeOut(duration: 0.2)) { desk.answer(question.id, nil) } }

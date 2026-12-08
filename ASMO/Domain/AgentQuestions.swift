@@ -11,10 +11,12 @@ struct AgentQuestion: Codable, Equatable, Identifiable, Sendable {
     var id: String
     /// Who asks, shown on the card ("Rosetta").
     var from: String
-    /// The thing to decide, one plain sentence.
+    /// The thing to decide, one short line to scan; `**word**` marks the part to see first.
     var title: String
     /// Why it is asked (where it came from, what changes if kept).
     var why: String?
+    /// The full text behind a short title (e.g. the memory as stored, often in English), folded under 原文.
+    var detail: String? = nil
     /// What the asker would do, and why.
     var suggest: Answer?
     var reason: String?
