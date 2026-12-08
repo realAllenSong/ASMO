@@ -2,6 +2,10 @@
 
 逐日（ASMO）的每个版本，新的在前。下载在 [GitHub Releases](https://github.com/realAllenSong/ASMO/releases)。English: [CHANGELOG.md](CHANGELOG.md)
 
+## 2.13.1 · 2026-12-07
+
+- ⌘F 换成了逐日自己的查找栏：所有结果都高亮、显示第几个、区分大小写、替换和全部替换，页面变化时结果跟着更新。
+
 ## 2.13 · 2026-12-07
 
 - 专注写作：顶栏按钮或 ⌘\ 收起侧边栏，只留工具栏和页面，笔记的目录显示在页边。

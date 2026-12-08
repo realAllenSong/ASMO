@@ -2,6 +2,10 @@
 
 Every release of ASMO (逐日), newest first. Downloads are on [GitHub Releases](https://github.com/realAllenSong/ASMO/releases). 中文版：[CHANGELOG.zh.md](CHANGELOG.zh.md)
 
+## 2.13.1 · 2026-12-07
+
+- ⌘F is now 逐日's own find bar: every match lit, a count, match case, replace and replace all, and the results follow the page as it changes.
+
 ## 2.13 · 2026-12-07
 
 - Focus: the top-bar button or ⌘\ folds the sidebar away, leaving the toolbar and the page, with a note's contents in the margin.
