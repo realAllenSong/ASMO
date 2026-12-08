@@ -49,13 +49,13 @@ The `asmo` command is the other way in. Any agent that can run a shell command (
   <br/><sub>A note: tables, callouts, formulas and diagrams drawn in place, all of it plain Markdown that Obsidian opens too.</sub>
 </p>
 
-## What's new in 2.13
+## What's new in 2.14
 
-- **Focus:** the top-bar button or ⌘\ folds the sidebar away, leaving the toolbar and the page, with a note's contents in the margin.
-- **Private notes:** an agent must ask you in Agents before reading a note in 个人 or marked `private: true`; a yes lasts half an hour, and search never returns their lines.
-- **⌘F find in the page:** works in the days and in notes (find, replace, next).
+- **Planner backup:** the planner is backed up into the notes folder's `.asmo` and, when your notes sync with Git, to your private repo with them.
+- **Restore on a new Mac:** the welcome's "restore from GitHub" clones your notes and puts the planner back before any window opens.
+- **Note tabs:** notes open as tabs (⌘W, ⌘⇧[ ]), and the notes' home lists recent notes with where and when.
 
-2.12 brought notes from Notion, Apple Notes and Evernote, a welcome that checks where new to-dos go, and the Agents tab without Rosetta. All changes: [CHANGELOG](CHANGELOG.md) · [Releases](https://github.com/realAllenSong/ASMO/releases)
+2.13 brought focus writing, private notes and ⌘F find. All changes: [CHANGELOG](CHANGELOG.md) · [Releases](https://github.com/realAllenSong/ASMO/releases)
 
 ## Features
 

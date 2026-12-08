@@ -2,6 +2,12 @@
 
 Every release of ASMO (逐日), newest first. Downloads are on [GitHub Releases](https://github.com/realAllenSong/ASMO/releases). 中文版：[CHANGELOG.zh.md](CHANGELOG.zh.md)
 
+## 2.14 · 2026-12-08
+
+- The planner is backed up into the notes folder's `.asmo`; if your notes sync with Git, it goes to your private repo with them. Backups run on their own after changes, or by hand from Settings or `asmo backup`.
+- A new Mac can restore from GitHub in the welcome: it clones the notes repo and puts the planner back before any window opens.
+- Notes open as tabs (⌘W closes, ⌘⇧[ ] switches); the notes' home lists recent notes with where they are and when you opened them.
+
 ## 2.13.1 · 2026-12-07
 
 - ⌘F is now 逐日's own find bar: every match lit, a count, match case, replace and replace all, and the results follow the page as it changes.

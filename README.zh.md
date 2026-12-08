@@ -49,13 +49,13 @@
   <br/><sub>一篇笔记：表格、提示框、公式和图表就地画出来，底下全是普通的 Markdown，Obsidian 也能打开。</sub>
 </p>
 
-## 2.13 新功能
+## 2.14 新功能
 
-- **专注写作**：顶栏按钮或 ⌘\ 收起侧边栏，只留工具栏和页面，笔记的目录显示在页边。
-- **私密笔记**：「个人」里的笔记或标了 `private: true` 的笔记，agent 要读得先在 Agents 里问你，允许后半小时内可读；搜索不会返回它们的内容。
-- **⌘F 页内查找**：日程和笔记里都能用（查找、替换、下一个）。
+- **日程有备份**：日程备份到笔记文件夹的 `.asmo` 里，笔记用 Git 同步的话会一起推到你的私有仓库。
+- **新 Mac 一步恢复**：欢迎页「从 GitHub 恢复」克隆你的笔记，并在任何窗口打开前把日程放回去。
+- **笔记标签页**：笔记打开后是标签页（⌘W、⌘⇧[ ]），笔记首页列出最近的笔记，带位置和时间。
 
-2.12 带来了 Notion、Apple 备忘录和印象笔记的导入，会检查新待办进哪里的新用户引导，以及不装 Rosetta 也能用的 Agents 标签。全部更新：[更新记录](CHANGELOG.zh.md) · [Releases](https://github.com/realAllenSong/ASMO/releases)
+2.13 带来了专注写作、私密笔记和 ⌘F 查找。全部更新：[更新记录](CHANGELOG.zh.md) · [Releases](https://github.com/realAllenSong/ASMO/releases)
 
 ## 功能
 
