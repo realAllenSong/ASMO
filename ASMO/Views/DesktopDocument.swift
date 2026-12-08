@@ -265,9 +265,8 @@ struct DayDocumentView: NSViewRepresentable {
         view.minSize = .zero
         view.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
         view.autoresizingMask = [.width]
-        // ⌘F: the find bar over the days, highlighting every match as you type.
-        view.usesFindBar = true
-        view.isIncrementalSearchingEnabled = true
+        // ⌘F is 逐日's own find bar (PageFind), not the system's.
+        view.usesFindBar = false
         // Only what's on screen is laid out (years of history otherwise lay out on every jump and resize).
         view.layoutManager?.allowsNonContiguousLayout = true
         scroll.documentView = view

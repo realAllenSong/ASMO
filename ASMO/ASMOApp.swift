@@ -83,8 +83,18 @@ struct ASMOApp: App {
         // Always open the planner window on launch, even if it was closed when the app last quit.
         .restorationBehavior(.disabled)
         .commands {
-            // 编辑 › 查找 (⌘F find in the page or note, ⌘G next, ⌘E use selection), spelling and substitutions.
-            TextEditingCommands()
+            // 编辑 › 查找: 逐日's own find bar over the page or note (⌘F, ⌘G / ⇧⌘G, ⌘E with the selection).
+            CommandGroup(after: .pasteboard) {
+                Divider()
+                Button("查找…") { NotificationCenter.default.post(name: .asmoFind, object: PageFind.Command.open) }
+                    .keyboardShortcut("f", modifiers: .command)
+                Button("查找下一个") { NotificationCenter.default.post(name: .asmoFind, object: PageFind.Command.next) }
+                    .keyboardShortcut("g", modifiers: .command)
+                Button("查找上一个") { NotificationCenter.default.post(name: .asmoFind, object: PageFind.Command.previous) }
+                    .keyboardShortcut("g", modifiers: [.command, .shift])
+                Button("用所选内容查找") { NotificationCenter.default.post(name: .asmoFind, object: PageFind.Command.useSelection) }
+                    .keyboardShortcut("e", modifiers: .command)
+            }
             CommandMenu(String(localized: "待办")) {
                 Button("回到今天") { NotificationCenter.default.post(name: .asmoToday, object: nil) }
                     .keyboardShortcut("t", modifiers: [.command, .shift])

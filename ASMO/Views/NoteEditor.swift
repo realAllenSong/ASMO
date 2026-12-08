@@ -97,8 +97,8 @@ struct NoteEditorView: NSViewRepresentable {
         view.importsGraphics = false
         view.allowsUndo = true
         view.drawsBackground = false
-        view.usesFindBar = true
-        view.isIncrementalSearchingEnabled = true
+        // ⌘F is 逐日's own find bar (PageFind), not the system's.
+        view.usesFindBar = false
         view.isAutomaticQuoteSubstitutionEnabled = false
         view.isAutomaticDashSubstitutionEnabled = false
         view.isAutomaticTextReplacementEnabled = false

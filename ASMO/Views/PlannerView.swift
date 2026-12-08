@@ -1338,6 +1338,8 @@ struct PlannerView: View {
     /// Writing with nothing around the page: no rail, no sidebar, only the toolbar and the page (a note's contents
     /// in its margin). Kept between launches.
     @AppStorage("writingFocus") private var focus = false
+    /// ⌘F: find (and replace) in the page or note being written.
+    @State private var finder = PageFind()
 
     /// The logo and 文档 | 日历: the same place in both views.
     private var homeLeading: some View {
@@ -1505,6 +1507,27 @@ struct PlannerView: View {
             let result = await system.agendaEvents(on: paperDays, calendar: clock.calendar, linkedAnchors: [:])
             if !Task.isCancelled { journalEvents = result }
         }
+        .overlay(alignment: .topTrailing) {
+            if finder.shown, !agentsOpen {
+                PageFindBar(find: finder, theme: theme)
+                    .padding(.top, 58).padding(.trailing, 22)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .asmoFind)) { note in
+            guard !agentsOpen, let command = note.object as? PageFind.Command else { return }
+            withAnimation(.smooth(duration: 0.18)) {
+                switch command {
+                case .open: finder.open(on: pageController.textView)
+                case .useSelection: finder.open(on: pageController.textView, useSelection: true)
+                case .next: if finder.shown { finder.step(true) } else { finder.open(on: pageController.textView) }
+                case .previous: if finder.shown { finder.step(false) } else { finder.open(on: pageController.textView) }
+                }
+            }
+        }
+        // Another page (a note opened, back to the days): the find bar goes with what it searched.
+        .onChange(of: openNote) { _, _ in if finder.shown { finder.close() } }
+        .onChange(of: agentsOpen) { _, open in if open, finder.shown { finder.close() } }
         // A note opened from anywhere (⌘P, a link, an agent) brings the notes into the sidebar.
         .onChange(of: openNote) { _, note in
             if let note { sidebarMode = "notes"; lastNote = note.path; agentsOpen = false }
