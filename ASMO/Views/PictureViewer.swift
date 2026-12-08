@@ -482,6 +482,14 @@ extension NoteTextView {
 
 // MARK: The note's menu on a picture
 
+/// A row or column change picked from a table's menu, at the cell it was opened on.
+final class TableMenuChoice: NSObject {
+    let start: Int, row: Int, column: Int, name: String
+    init(start: Int, row: Int, column: Int, name: String) {
+        self.start = start; self.row = row; self.column = column; self.name = name
+    }
+}
+
 extension NoteTextView {
     func viewerTitle(_ picture: DrawnPicture) -> String {
         if let file = picture.file { return NotesLibrary.title(of: file) }
@@ -504,6 +512,24 @@ extension NoteTextView {
             item.representedObject = hit.key
             item.tag = tag
             (target ?? menu).addItem(item)
+        }
+        // A table: rows and columns, at the cell under the pointer.
+        if picture.kind == "table", let grid = picture.grid, let start = picture.source?.location,
+           let cell = grid.at(NSPoint(x: point.x - picture.rect.minX, y: point.y - picture.rect.minY)) {
+            func change(_ title: String, _ name: String, enabled: Bool = true) {
+                let item = NSMenuItem(title: title, action: enabled ? #selector(changeTable(_:)) : nil, keyEquivalent: "")
+                item.target = self
+                item.representedObject = TableMenuChoice(start: start, row: cell.row, column: cell.column, name: name)
+                menu.addItem(item)
+            }
+            change(String(localized: "在上方插入行"), "rowAbove", enabled: cell.row > 0)
+            change(String(localized: "在下方插入行"), "rowBelow")
+            change(String(localized: "在左侧插入列"), "columnLeft")
+            change(String(localized: "在右侧插入列"), "columnRight")
+            menu.addItem(.separator())
+            change(String(localized: "删除这一行"), "deleteRow", enabled: cell.row > 0)
+            change(String(localized: "删除这一列"), "deleteColumn", enabled: grid.widths.count > 1)
+            menu.addItem(.separator())
         }
         if picture.kind == "note" || picture.kind == "drawing" {
             add(String(localized: "打开"), #selector(openEmbedded(_:)))
@@ -570,6 +596,21 @@ extension NoteTextView {
         window?.makeFirstResponder(self)
         setSelectedRange(NSRange(location: source.location, length: 0))
         scrollRangeToVisible(NSRange(location: source.location, length: 0))
+    }
+
+    @objc func changeTable(_ sender: Any?) {
+        guard let choice = (sender as? NSMenuItem)?.representedObject as? TableMenuChoice else { return }
+        coordinator?.changeTable(choice.start) { table in
+            switch choice.name {
+            case "rowAbove": table.insertRow(at: choice.row)
+            case "rowBelow": table.insertRow(at: choice.row + 1)
+            case "columnLeft": table.insertColumn(at: choice.column)
+            case "columnRight": table.insertColumn(at: choice.column + 1)
+            case "deleteRow": table.deleteRow(choice.row)
+            case "deleteColumn": table.deleteColumn(choice.column)
+            default: break
+            }
+        }
     }
 
     @objc func copySource(_ sender: Any?) {

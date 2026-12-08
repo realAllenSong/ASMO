@@ -30,6 +30,8 @@ final class NoteImage: NSObject {
     /// What it is ("math", "mermaid", "table", "note", "drawing") and the source it stands for (for the menu).
     var kind = ""
     var source: NSRange?
+    /// A table's columns and rows (where each cell is drawn: a click writes in that cell).
+    var grid: TableGrid?
 
     init(image: NSImage, size: NSSize, inline: Bool, centered: Bool = false, panel: Bool = false, link: String? = nil,
          editAt: Int? = nil, indent: CGFloat = 0, kind: String = "", source: NSRange? = nil) {
@@ -44,6 +46,29 @@ final class NoteImage: NSObject {
         self.editAt = editAt
         self.indent = indent
     }
+}
+
+/// Where a table's cells are, in its picture: each column's width and row's height, and how each column's words
+/// are aligned.
+struct TableGrid {
+    var widths: [CGFloat]
+    var heights: [CGFloat]
+    var alignments: [NSTextAlignment]
+
+    func cell(_ row: Int, _ column: Int) -> NSRect {
+        guard row >= 0, row < heights.count, column >= 0, column < widths.count else { return .zero }
+        return NSRect(x: widths[..<column].reduce(0, +), y: heights[..<row].reduce(0, +), width: widths[column], height: heights[row])
+    }
+
+    /// The cell at a point in the picture.
+    func at(_ point: NSPoint) -> (row: Int, column: Int)? {
+        var x: CGFloat = 0, y: CGFloat = 0
+        guard let column = widths.indices.first(where: { x += widths[$0]; return point.x < x }),
+              let row = heights.indices.first(where: { y += heights[$0]; return point.y < y }), point.x >= 0, point.y >= 0 else { return nil }
+        return (row, column)
+    }
+
+    func alignment(_ column: Int) -> NSTextAlignment { column < alignments.count ? alignments[column] : .left }
 }
 
 /// What a note page shows besides the text: its headings (the contents in the margin).
@@ -77,7 +102,7 @@ struct NoteEditorView: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeNSView(context: Context) -> NSScrollView {
-        let scroll = NSScrollView(frame: .zero)
+        let scroll = NoteScrollView(frame: .zero)
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
@@ -132,6 +157,8 @@ struct NoteEditorView: NSViewRepresentable {
         NotificationCenter.default.addObserver(forName: NoteRenders.ready, object: nil, queue: .main) { [weak coordinator = context.coordinator] _ in
             MainActor.assumeIsolated { coordinator?.restyle() }
         }
+        // ⌘+ / ⌘- / ⌘0: the whole note larger or smaller.
+        PageZoom.follow(scroll)
         DispatchQueue.main.async { view.window?.makeFirstResponder(view); view.layoutColumn() }
         return scroll
     }
@@ -173,7 +200,11 @@ struct NoteEditorView: NSViewRepresentable {
         private var pendingOutline: DispatchWorkItem?
         private var styling = false
         /// The line the caret was on (its marks are shown).
-        private var caretLine: NSRange?
+        var caretLine: NSRange?
+        /// The table cell being written in (in a box over the table, which stays drawn as one).
+        var cellEdit: CellEdit?
+        /// The table as it was when its cells started being written (one undo for all of it).
+        var cellOriginal: (range: NSRange, source: String)?
         /// Line breaks of the file ("\r\n" files are edited with "\n" and written back with "\r\n").
         private var crlf = false
 
@@ -194,6 +225,9 @@ struct NoteEditorView: NSViewRepresentable {
             if crlf { text = text.replacingOccurrences(of: "\r\n", with: "\n") }
             saved = text
             savedStamp = library.modifiedDate(parent.url)
+            view.closeCellField()
+            cellEdit = nil
+            cellOriginal = nil
             styling = true
             view.string = text
             styling = false
@@ -336,7 +370,7 @@ struct NoteEditorView: NSViewRepresentable {
         }
 
         /// The blocks of the note: each line's block (by the line's start) with the whole block's range.
-        private func blocks(_ lines: [NoteMarkdown.Line], _ string: NSString) -> [Int: (block: Block, whole: NSRange)] {
+        func blocks(_ lines: [NoteMarkdown.Line], _ string: NSString) -> [Int: (block: Block, whole: NSRange)] {
             var result: [Int: (Block, NSRange)] = [:]
             func whole(_ from: Int, _ to: Int) -> NSRange {
                 NSRange(location: lines[from].range.location, length: NSMaxRange(lines[to].range) - lines[from].range.location)
@@ -421,6 +455,8 @@ struct NoteEditorView: NSViewRepresentable {
 
         /// The caret is in this block (its source shows, to be written).
         private func editing(_ range: NSRange) -> Bool {
+            // A table whose cell is being written in stays drawn as a table.
+            if cellEdit?.table == range.location { return false }
             guard let caretLine else { return false }
             return NSIntersectionRange(caretLine, NSRange(location: range.location, length: max(range.length, 1))).length > 0
                 || (caretLine.location >= range.location && caretLine.location <= NSMaxRange(range))
@@ -442,11 +478,12 @@ struct NoteEditorView: NSViewRepresentable {
             styling = false
             view?.typingAttributes = base
             view?.needsDisplay = true
+            view?.placeCellField()
         }
 
         /// Draws again the lines a range touches (after an edit, or the caret moving on or off them), and the whole
         /// of any block (table, formula, callout…) they are in.
-        private func restyle(around range: NSRange) {
+        func restyle(around range: NSRange) {
             guard let storage = view?.textStorage, storage.length >= 0 else { return }
             let string = storage.string as NSString
             var covered = string.paragraphRange(for: NSRange(location: min(range.location, string.length), length: min(range.length, max(0, string.length - range.location))))
@@ -499,13 +536,15 @@ struct NoteEditorView: NSViewRepresentable {
                 if first {
                     let indent: CGFloat = callout == nil ? 0 : 16
                     let source = string.substring(with: range)
-                    let image = tableImage(source, width: max(200, (view?.columnWidth ?? 760) - 4 - indent * 1.75))
+                    // The cell being written in is left empty: its words are in the box over it.
+                    let hidden = cellEdit.flatMap { $0.table == range.location ? ($0.row, $0.column) : nil }
+                    let (image, grid) = tableImage(source, width: max(200, (view?.columnWidth ?? 760) - 4 - indent * 1.75), hidden: hidden)
                     let style = paragraph(before: 4, after: image.size.height + 12)
                     style.lineSpacing = 0
-                    storage.addAttributes([.paragraphStyle: style,
-                                           .noteImage: NoteImage(image: image, size: image.size, inline: false, editAt: range.location, indent: indent,
-                                                                 kind: "table", source: range)],
-                                          range: whole)
+                    let picture = NoteImage(image: image, size: image.size, inline: false, editAt: range.location, indent: indent,
+                                            kind: "table", source: range)
+                    picture.grid = grid
+                    storage.addAttributes([.paragraphStyle: style, .noteImage: picture], range: whole)
                 }
                 return
             }
@@ -716,12 +755,13 @@ struct NoteEditorView: NSViewRepresentable {
             }
         }
 
-        private var tablePictures: [String: NSImage] = [:]
+        private var tablePictures: [String: (NSImage, TableGrid)] = [:]
 
         /// A table as a picture: columns sized to their words and shared out when the column is too narrow for all
         /// of them (the words then wrap inside their cells), the header shaded, a hairline grid.
-        private func tableImage(_ source: String, width available: CGFloat) -> NSImage {
-            let key = "\(theme.dark)|\(Int(available))|" + source
+        func tableImage(_ source: String, width available: CGFloat, hidden: (Int, Int)? = nil) -> (NSImage, TableGrid) {
+            let key = "\(theme.dark)|\(Int(available))|\(hidden.map { "\($0.0),\($0.1)" } ?? "")|" + source
+            if tablePictures.count > 200 { tablePictures = [:] }
             if let known = tablePictures[key] { return known }
             let lines = source.components(separatedBy: "\n")
             var rows: [[String]] = []
@@ -747,7 +787,7 @@ struct NoteEditorView: NSViewRepresentable {
             // Each column's natural width (its longest cell on one line), then shared out if they don't all fit.
             var natural = (0..<columns).map { c in
                 cells.map { ceil($0[c].size().width) }.max() ?? 0
-            }.map { max(36, $0 + pad * 2) }
+            }.map { max(36, $0 + pad * 2 + 4) }
             if natural.reduce(0, +) > available {
                 var widths = Array(repeating: CGFloat(0), count: columns)
                 var open = Set(0..<columns)
@@ -780,6 +820,7 @@ struct NoteEditorView: NSViewRepresentable {
                 for (r, row) in cells.enumerated() {
                     var x: CGFloat = 0
                     for (c, text) in row.enumerated() {
+                        if let hidden, hidden == (r, c) { x += widths[c]; continue }
                         text.draw(with: NSRect(x: x + pad, y: y + vpad, width: widths[c] - pad * 2, height: heights[r] - vpad * 2),
                                   options: [.usesLineFragmentOrigin, .usesFontLeading])
                         x += widths[c]
@@ -804,8 +845,9 @@ struct NoteEditorView: NSViewRepresentable {
                 path.stroke()
                 return true
             }
-            tablePictures[key] = image
-            return image
+            let layout = TableGrid(widths: widths, heights: heights, alignments: alignments)
+            tablePictures[key] = (image, layout)
+            return (image, layout)
         }
 
         /// A cell's Markdown as styled text: **bold**, *italic*, `code`, ~~strike~~, ==highlight==, links and
@@ -1179,10 +1221,25 @@ struct LinkSuggestionList: View {
     }
 }
 
+/// The note's scroll view: its page as wide as what shows of it at any zoom; ⌘+ / ⌘- / ⌘0 zoom.
+final class NoteScrollView: NSScrollView {
+    override func tile() {
+        super.tile()
+        PageZoom.fitWidth(self)
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if PageZoom.handle(event) { return true }
+        return super.performKeyEquivalent(with: event)
+    }
+}
+
 /// The note's text view: draws bullets, boxes, quotes, code blocks and pictures; checks boxes off on a click; opens
 /// [[links]]; turns pasted or dropped pictures into files in the picture folder.
 final class NoteTextView: NSTextView {
     weak var coordinator: NoteEditorView.Coordinator?
+    /// The box a table cell is being written in (NoteTableEditing.swift).
+    var cellField: TableCellField?
     /// The writer has clicked or typed in this note (until then no line shows its marks: a note opens as a page).
     var engaged = false
 
@@ -1309,6 +1366,7 @@ final class NoteTextView: NSTextView {
         var file: URL?
         var kind: String
         var source: NSRange?
+        var grid: TableGrid?
     }
 
     /// The small bar over the picture under the pointer (view large, copy, edit the source, more).
@@ -1485,7 +1543,7 @@ final class NoteTextView: NSTextView {
             if let at = picture.editAt { editablePictures[at] = frame }
             drawn[range.location] = DrawnPicture(rect: frame, image: picture.image,
                                                  file: picture.link.flatMap { coordinator?.library.note(named: $0) },
-                                                 kind: picture.kind, source: picture.source)
+                                                 kind: picture.kind, source: picture.source, grid: picture.grid)
             guard frame.intersects(rect) else { return }
             NSGraphicsContext.saveGraphicsState()
             if picture.panel {
@@ -1509,11 +1567,15 @@ final class NoteTextView: NSTextView {
             openLightbox(hit.key)
             return
         }
-        // A double-click on a table: the same (a single click writes in it).
-        if event.clickCount == 2, let hit = picture(at: clicked), hit.picture.kind == "table" {
-            openLightbox(hit.key)
+        // A click on a table's cell: written in where it is, the table staying a table.
+        if let hit = picture(at: clicked), hit.picture.kind == "table", !(hoverBar?.frame.contains(clicked) ?? false),
+           let grid = hit.picture.grid, let start = hit.picture.source?.location,
+           let cell = grid.at(NSPoint(x: clicked.x - hit.picture.rect.minX, y: clicked.y - hit.picture.rect.minY)) {
+            coordinator?.editCell(table: start, row: cell.row, column: cell.column)
             return
         }
+        // Anywhere else: the writing in a table's cell is done.
+        if cellField != nil { coordinator?.finishCell(caret: nil) }
         if let link = linkedPictures.first(where: { $0.value.contains(clicked) })?.key {
             coordinator?.openLink(link)
             return

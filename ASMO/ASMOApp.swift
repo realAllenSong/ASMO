@@ -99,6 +99,16 @@ struct ASMOApp: App {
                 Button("用所选内容查找") { NotificationCenter.default.post(name: .asmoFind, object: PageFind.Command.useSelection) }
                     .keyboardShortcut("e", modifiers: .command)
             }
+            // 显示 › 放大 / 缩小 / 实际大小: the page (days and notes) drawn larger or smaller.
+            CommandGroup(before: .toolbar) {
+                Button("放大") { PageZoom.zoomIn() }
+                    .keyboardShortcut("+", modifiers: .command)
+                Button("缩小") { PageZoom.zoomOut() }
+                    .keyboardShortcut("-", modifiers: .command)
+                Button("实际大小") { PageZoom.reset() }
+                    .keyboardShortcut("0", modifiers: .command)
+                Divider()
+            }
             CommandMenu(String(localized: "待办")) {
                 Button("回到今天") { NotificationCenter.default.post(name: .asmoToday, object: nil) }
                     .keyboardShortcut("t", modifiers: [.command, .shift])

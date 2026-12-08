@@ -1006,6 +1006,65 @@ struct PlannerView: View {
                 view.insertText(String(character), replacementRange: view.selectedRange())
             }
         case "key": view.doCommand(by: Selector(rest))
+        case "zoom":
+            // "zoom:in" / "zoom:out" / "zoom:reset", as ⌘+ / ⌘- / ⌘0.
+            switch rest { case "in": PageZoom.zoomIn(); case "out": PageZoom.zoomOut(); default: PageZoom.reset() }
+        case "click":
+            // "click:X|Y": a mouse click at that point of the page (its own coordinates), through mouseDown.
+            let parts = rest.components(separatedBy: "|").compactMap { Double($0) }
+            guard parts.count == 2, let window = view.window else { return }
+            let point = view.convert(NSPoint(x: parts[0], y: parts[1]), to: nil)
+            if let down = NSEvent.mouseEvent(with: .leftMouseDown, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                             windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) {
+                // Up right after, so the text view's own tracking (a click in the text) ends.
+                if let up = NSEvent.mouseEvent(with: .leftMouseUp, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                               windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 0) {
+                    window.postEvent(up, atStart: false)
+                }
+                view.mouseDown(with: down)
+            }
+        case "cell", "cellkeys", "cellstate", "tablemenu":
+            // "cell:N|R|C" writes in row R, column C of the note's Nth table; "cellkeys:TEXT" types into the box
+            // (⏎ Return, ⇧ next character with shift is a new line, ⇥ Tab, ⇤ ⇧Tab, ⎋ Esc, ↑ ↓ ← → arrows);
+            // "cellstate" writes the cell, the box's words and frame; "tablemenu:N|R|C|NAME" as the table's menu.
+            guard let note = view as? NoteTextView, let coordinator = note.coordinator else { return }
+            let tables = note.drawn.filter { $0.value.kind == "table" }.sorted { $0.key < $1.key }
+            let parts = rest.components(separatedBy: "|")
+            if verb == "cell", parts.count == 3, let n = Int(parts[0]), tables.indices.contains(n), let start = tables[n].value.source?.location {
+                coordinator.editCell(table: start, row: Int(parts[1]) ?? 0, column: Int(parts[2]) ?? 0)
+            } else if verb == "tablemenu", parts.count == 4, let n = Int(parts[0]), tables.indices.contains(n),
+                      let start = tables[n].value.source?.location {
+                let item = NSMenuItem()
+                item.representedObject = TableMenuChoice(start: start, row: Int(parts[1]) ?? 0, column: Int(parts[2]) ?? 0, name: parts[3])
+                note.changeTable(item)
+            } else if verb == "cellkeys", let field = note.cellField {
+                for character in rest {
+                    let selector: Selector?
+                    switch character {
+                    case "⏎": selector = #selector(NSResponder.insertNewline(_:))
+                    case "⇥": selector = #selector(NSResponder.insertTab(_:))
+                    case "⇤": selector = #selector(NSResponder.insertBacktab(_:))
+                    case "⎋": selector = #selector(NSResponder.cancelOperation(_:))
+                    case "↑": selector = #selector(NSResponder.moveUp(_:))
+                    case "↓": selector = #selector(NSResponder.moveDown(_:))
+                    case "←": selector = #selector(NSResponder.moveLeft(_:))
+                    case "→": selector = #selector(NSResponder.moveRight(_:))
+                    case "¶": selector = #selector(NSResponder.insertLineBreak(_:))
+                    default: selector = nil
+                    }
+                    guard let current = note.cellField else { break }
+                    if let selector { current.doCommand(by: selector) } else { current.insertText(String(character), replacementRange: current.selectedRange()) }
+                    _ = field
+                }
+            } else if verb == "cellstate" {
+                let edit = coordinator.cellEdit.map { "cell \($0.row),\($0.column)" } ?? "no cell"
+                let box = note.cellField.map { "box \(Int($0.frame.minX)),\(Int($0.frame.minY)) \(Int($0.frame.width))x\(Int($0.frame.height)) [\($0.string)] first=\(note.window?.firstResponder === $0)" } ?? "no box"
+                let zoom = "zoom \(note.enclosingScrollView?.magnification ?? 0) page \(Int(note.frame.width)) clip \(Int(note.enclosingScrollView?.contentView.bounds.width ?? 0))"
+                let undo = "undo \(note.undoManager?.undoActionName ?? "")"
+                    + (note.cellField.map { f in " | bounds \(f.bounds) container \(f.textContainer?.size ?? .zero) used \(f.layoutManager.map { $0.usedRect(for: f.textContainer!) } ?? .zero) super \(f.superview === note) table \(coordinator.cellEdit.flatMap { note.tableFrame($0.table)?.0 } ?? .zero)" } ?? "")
+                try? [edit, box, zoom, undo, "---", note.string].joined(separator: "\n").write(to: out, atomically: true, encoding: .utf8)
+                return
+            }
         case "scrolltest":
             // "scrolltest:N": scroll N steps of 60 pt, drawing each, and write the slowest and average frame.
             guard let clip = view.enclosingScrollView?.contentView else { return }

@@ -270,6 +270,8 @@ struct DayDocumentView: NSViewRepresentable {
         // Only what's on screen is laid out (years of history otherwise lay out on every jump and resize).
         view.layoutManager?.allowsNonContiguousLayout = true
         scroll.documentView = view
+        // ⌘+ / ⌘- / ⌘0: the days larger or smaller (with the notes).
+        if scrolls { PageZoom.follow(scroll) }
         scroll.contentView.postsBoundsChangedNotifications = true
         // Every change to the text (typing, drawing, organizing) counts, so a measured height is never stale.
         let coordinator = context.coordinator
@@ -399,8 +401,14 @@ final class DocScrollView: NSScrollView {
     override func tile() {
         super.tile()
         guard scrolls, let text = documentView as? NSTextView else { return }
+        PageZoom.fitWidth(self)
         let side = max(40, (contentView.bounds.width - Self.textWidth) / 2)
         if abs(text.textContainerInset.width - side) > 0.5 { text.textContainerInset = NSSize(width: side, height: 22) }
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if scrolls, PageZoom.handle(event) { return true }
+        return super.performKeyEquivalent(with: event)
     }
 
     // A page sitting in another scroll view leaves the wheel to it.
