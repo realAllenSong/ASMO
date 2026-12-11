@@ -19,16 +19,6 @@ public struct NoteTable: Equatable, Sendable {
     /// The table as Markdown.
     public var source: String { lines.joined(separator: "\n") }
 
-    /// Where the caret goes beside a table whose source is `range` in a note `length` long, so the table stays
-    /// drawn: the start of the line below it, or else the end of the line above it (nil: the table is the
-    /// whole note).
-    public static func caret(beside range: NSRange, length: Int) -> Int? {
-        let end = range.location + range.length
-        if end < length { return end + 1 }
-        if range.location > 0 { return range.location - 1 }
-        return nil
-    }
-
     public var rowCount: Int { rowLines.count }
 
     /// The most cells any row (or the "|---|" line) has.

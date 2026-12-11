@@ -109,19 +109,14 @@ struct ASMOApp: App {
                     .keyboardShortcut("0", modifiers: .command)
                 Divider()
             }
-            // 设置… where macOS puts it (⌘,).
-            CommandGroup(replacing: .appSettings) {
-                Button("设置…") { NotificationCenter.default.post(name: .asmoSettings, object: nil) }
-                    .keyboardShortcut(",", modifiers: .command)
-            }
             CommandMenu(String(localized: "待办")) {
                 Button("回到今天") { NotificationCenter.default.post(name: .asmoToday, object: nil) }
                     .keyboardShortcut("t", modifiers: [.command, .shift])
                 Divider()
-                Button("日程") { NotificationCenter.default.post(name: .asmoView, object: 0) }
+                Button("文档") { NotificationCenter.default.post(name: .asmoView, object: 0) }
                     .keyboardShortcut("1", modifiers: .command)
                 Button("日历") { NotificationCenter.default.post(name: .asmoView, object: 1) }
-                Button("笔记") { NotificationCenter.default.post(name: .asmoView, object: 2) }
+                    .keyboardShortcut("2", modifiers: .command)
             }
         }
         #endif
@@ -138,8 +133,4 @@ extension Notification.Name {
     /// An agent is about to change / has changed a day's page (object: the day's key).
     static let asmoPageWillChange = Notification.Name("ASMO.PageWillChange")
     static let asmoPageChanged = Notification.Name("ASMO.PageChanged")
-    /// A date in a note was clicked (object: the note's text view; userInfo: day, rect, jump).
-    static let asmoNoteDate = Notification.Name("ASMO.NoteDate")
-    /// 设置… (⌘,).
-    static let asmoSettings = Notification.Name("ASMO.Settings")
 }

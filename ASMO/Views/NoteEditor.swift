@@ -11,8 +11,6 @@ extension NSAttributedString.Key {
     static let noteLink = NSAttributedString.Key("asmo.note.link")
     /// A picture drawn for the source it hides (a formula, a diagram, a drawing, a note inside the note).
     static let noteImage = NSAttributedString.Key("asmo.note.image")
-    /// A date written in the note ("12月10日"): the planner day it is ("2026-12-10"); a click shows that day.
-    static let noteDate = NSAttributedString.Key("asmo.note.date")
 }
 
 /// A picture standing for source text: under its line (a block), or in the room its hidden source leaves (inline).
@@ -207,9 +205,6 @@ struct NoteEditorView: NSViewRepresentable {
         var cellEdit: CellEdit?
         /// The table as it was when its cells started being written (one undo for all of it).
         var cellOriginal: (range: NSRange, source: String)?
-        /// A table an undo or a redo just changed: the caret goes beside it once the undo is done (the undo would
-        /// select all of it, and a selected table shows as its source).
-        private var undoneTable: NSRange?
         /// Line breaks of the file ("\r\n" files are edited with "\n" and written back with "\r\n").
         private var crlf = false
 
@@ -628,29 +623,6 @@ struct NoteEditorView: NSViewRepresentable {
                 break
             }
             for span in NoteMarkdown.spans(in: string, line: line.range) { decorate(span, showMarks: showMarks, in: storage) }
-            decorateDates(line, in: storage)
-        }
-
-        /// Dates written in the line, underlined in the accent (not in code, a link or hidden marks).
-        private func decorateDates(_ line: NoteMarkdown.Line, in storage: NSTextStorage) {
-            let string = storage.string as NSString
-            guard line.range.length >= 3, NSMaxRange(line.range) <= string.length else { return }
-            let text = string.substring(with: line.range)
-            guard text.contains(where: \.isNumber) else { return }
-            let today = PlanDate.from(.now, calendar: Calendar.current)
-            for found in NoteDates.find(in: text, today: today) {
-                let range = NSRange(location: line.range.location + found.range.location, length: found.range.length)
-                guard NSMaxRange(range) <= storage.length else { continue }
-                let attributes = storage.attributes(at: range.location, effectiveRange: nil)
-                if attributes[.noteLink] != nil || attributes[.link] != nil || attributes[.noteDraw] != nil { continue }
-                if let font = attributes[.font] as? NSFont, font.isFixedPitch { continue }
-                if let color = attributes[.foregroundColor] as? NSColor, color.alphaComponent < 0.1 { continue }
-                storage.addAttributes([
-                    .noteDate: found.day.key, .foregroundColor: accent,
-                    .underlineStyle: NSUnderlineStyle.single.rawValue, .underlineColor: accent.withAlphaComponent(0.7),
-                    .cursor: NSCursor.pointingHand,
-                ], range: range)
-            }
         }
 
         /// A picture's size on the page: no wider than the column, no taller than `maxHeight`.
@@ -1136,18 +1108,8 @@ struct NoteEditorView: NSViewRepresentable {
             // The line the marks were showing on (if it's another one, they hide there again).
             let previous = caretLine
             caretLine = paragraph
-            if let undo = view?.undoManager, undo.isUndoing || undo.isRedoing, cellEdit == nil,
-               let table = blocks(NoteMarkdown.lines(textStorage.string), string).values.first(where: { entry in
-                   if case .table = entry.block { return NSLocationInRange(edited.location, entry.whole) || edited.location == NSMaxRange(entry.whole) }
-                   return false
-               })?.whole {
-                // The table was written in, not the caret's line: it stays drawn.
-                caretLine = nil
-                undoneTable = table
-            }
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
-                defer { self.placeCaretBesideUndoneTable() }
                 if structural { self.restyle(); return }
                 self.restyle(around: NSRange(location: edited.location, length: max(edited.length, 0)))
                 if let previous, previous.location != paragraph.location,
@@ -1167,23 +1129,10 @@ struct NoteEditorView: NSViewRepresentable {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: work)
         }
 
-        /// After an undo or a redo of a table's change: the caret just below the table (or above it).
-        private func placeCaretBesideUndoneTable() {
-            guard let table = undoneTable, let view else { return }
-            undoneTable = nil
-            let length = (view.string as NSString).length
-            guard NSMaxRange(table) <= length else { return }
-            let caret = NoteTable.caret(beside: table, length: length) ?? NSMaxRange(table)
-            view.setSelectedRange(NSRange(location: caret, length: 0))
-            restyle(around: table)
-        }
-
         func textViewDidChangeSelection(_ notification: Notification) {
             guard !styling, let view, let storage = view.textStorage else { return }
             view.updateSuggestions()
             publishStyle()
-            // An undo selecting the table it put back: the caret goes beside it once the undo is done.
-            if undoneTable != nil, let undo = view.undoManager, undo.isUndoing || undo.isRedoing { return }
             guard view.engaged else { return }
             let string = storage.string as NSString
             let at = min(view.selectedRange().location, string.length)
@@ -1655,40 +1604,8 @@ final class NoteTextView: NSTextView {
                 coordinator?.openLink(target)
                 return
             }
-            // A date: that day's items under it (⌘-click: the day in 日程).
-            if storage.attribute(.noteDate, at: index, effectiveRange: nil) != nil {
-                peekDate(at: index, jump: event.modifierFlags.contains(.command))
-                return
-            }
         }
         super.mouseDown(with: event)
-    }
-
-    /// Asks the planner to show the day of the date at `index` under it, or (`jump`) to go to it in 日程.
-    func peekDate(at index: Int, jump: Bool) {
-        guard let storage = textStorage, let layout = layoutManager, let container = textContainer, index < storage.length else { return }
-        var range = NSRange()
-        guard let key = storage.attribute(.noteDate, at: index, longestEffectiveRange: &range,
-                                          in: NSRange(location: 0, length: storage.length)) as? String,
-              let day = JournalDays.date(forKey: key) else { return }
-        let glyphs = layout.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
-        var box = layout.boundingRect(forGlyphRange: glyphs, in: container)
-        box.origin.x += textContainerOrigin.x
-        box.origin.y += textContainerOrigin.y
-        NotificationCenter.default.post(name: .asmoNoteDate, object: self,
-                                        userInfo: ["day": day, "rect": NSValue(rect: box), "jump": jump])
-    }
-
-    /// The first date in the note on `key`'s day (or the first date at all), for testing.
-    func firstDate(_ key: String?) -> Int? {
-        guard let storage = textStorage else { return nil }
-        var found: Int?
-        storage.enumerateAttribute(.noteDate, in: NSRange(location: 0, length: storage.length)) { value, range, stop in
-            guard let value = value as? String, key == nil || key == value else { return }
-            found = range.location
-            stop.pointee = true
-        }
-        return found
     }
 
     private func toggleBox(at index: Int) {
@@ -1814,7 +1731,6 @@ final class NoteTextView: NSTextView {
             default: break
             }
         }
-        if selector == #selector(cancelOperation(_:)), FocusEscape.leave?() == true { return }
         super.doCommand(by: selector)
     }
 

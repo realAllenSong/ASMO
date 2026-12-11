@@ -89,13 +89,4 @@ final class NoteTableTests: XCTestCase {
         table.insertColumn(at: 2)
         XCTAssertEqual(table.lines[1], "> | --- | --- | --- |")
     }
-
-    func testCaretBesideATable() {
-        // "intro\n" + a 13-character table + "\nafter": the caret goes to the start of the line below.
-        XCTAssertEqual(NoteTable.caret(beside: NSRange(location: 6, length: 13), length: 25), 20)
-        // The table ends the note: the end of the line above.
-        XCTAssertEqual(NoteTable.caret(beside: NSRange(location: 6, length: 13), length: 19), 5)
-        // The table is the whole note: nowhere beside it.
-        XCTAssertNil(NoteTable.caret(beside: NSRange(location: 0, length: 13), length: 13))
-    }
 }

@@ -78,11 +78,7 @@ final class DesktopDelegate: NSObject, NSApplicationDelegate {
                 let file = folder.appendingPathComponent(name)
                 if let text = try? String(contentsOf: file, encoding: .utf8) {
                     try? FileManager.default.removeItem(at: file)
-                    DispatchQueue.main.async {
-                        // Each command's arrival goes to asmo-perf.txt, so the stalls that follow it can be timed.
-                        PerfLog.say("\(name) \(text)")
-                        NotificationCenter.default.post(name: notification, object: text)
-                    }
+                    DispatchQueue.main.async { NotificationCenter.default.post(name: notification, object: text) }
                 }
             }
             let image = folder.appendingPathComponent("asmo-image.png")
@@ -98,20 +94,17 @@ final class DesktopDelegate: NSObject, NSApplicationDelegate {
             }
             let request = folder.appendingPathComponent("asmo-snapshot.request")
             guard FileManager.default.fileExists(atPath: request.path) else { return }
-            // "frame" in the request: the whole window frame, with the title bar's own buttons.
-            let whole = (try? String(contentsOf: request, encoding: .utf8))?.contains("frame") == true
             try? FileManager.default.removeItem(at: request)
-            DispatchQueue.main.async { Self.writeSnapshot(to: folder.appendingPathComponent("asmo-snapshot.png"), whole: whole) }
+            DispatchQueue.main.async { Self.writeSnapshot(to: folder.appendingPathComponent("asmo-snapshot.png")) }
         }
     }
 
-    private static func writeSnapshot(to url: URL, whole: Bool = false) {
+    private static func writeSnapshot(to url: URL) {
         // A window in the Dock or on another Space draws all the same (testing copies often open behind).
         var candidates = NSApp.windows.filter { $0.isVisible && $0.frame.width > 400 && !($0 is NSPanel) }
         if candidates.isEmpty { candidates = NSApp.windows.filter { $0.frame.width > 400 && !($0 is NSPanel) && $0.contentView != nil } }
         guard let window = candidates.first(where: { $0.title == AppName.window }) ?? NSApp.mainWindow ?? candidates.first,
-              let content = window.contentView,
-              case let view = whole ? (content.superview ?? content) : content,
+              let view = window.contentView,
               let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
         view.cacheDisplay(in: view.bounds, to: rep)
         try? rep.representation(using: .png, properties: [:])?.write(to: url)
