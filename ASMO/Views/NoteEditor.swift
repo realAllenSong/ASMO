@@ -583,12 +583,11 @@ struct NoteEditorView: NSViewRepresentable {
                     // A summary reads as a quiet first paragraph under the title: no box, no bar, no colour; its
                     // 「摘要」 line folds away unless the caret is in it.
                     let style = paragraph(before: 0, after: 0, indent: 0)
-                    if first && !showMarks { style.maximumLineHeight = 1; style.minimumLineHeight = 1 }
+                    if first { style.maximumLineHeight = 1; style.minimumLineHeight = 1 }
                     attributes[.paragraphStyle] = style
                     attributes[.foregroundColor] = quiet
                 } else if case .callout(let type, let first)? = block?.block {
-                    let style = paragraph(before: first ? 4 : 0, after: 0, indent: 16)
-                    style.tailIndent = -12
+                    let style = paragraph(before: first ? 4 : 0, after: 0, indent: 0)
                     attributes[.paragraphStyle] = style
                     attributes[.noteDraw] = "callout:" + type
                 } else {
@@ -609,8 +608,8 @@ struct NoteEditorView: NSViewRepresentable {
                 return
             }
             if case .callout(_, let first)? = block?.block {
-                decorateCallout(line, first: first, showMarks: showMarks, in: storage)
-                if !first { decorateQuoted(line, showMarks: showMarks, in: storage) }
+                decorateCallout(line, first: first, showMarks: false, in: storage)
+                if !first { decorateQuoted(line, showMarks: false, in: storage) }
             } else if let marker = line.marker {
                 decorateMarker(line, marker: marker, showMarks: showMarks, in: storage)
                 if case .quote = line.kind { decorateQuoted(line, showMarks: showMarks, in: storage) }
@@ -656,7 +655,7 @@ struct NoteEditorView: NSViewRepresentable {
                     if showMarks { storage.addAttribute(.foregroundColor, value: quiet, range: line.range) } else { hide(line.range, in: storage) }
                     return
                 }
-                let colour = NoteTextView.calloutColour(callout.type)
+                let colour = quiet
                 let marker = NSRange(location: line.range.location + callout.marker.location, length: callout.marker.length)
                 let title = NSRange(location: line.range.location + callout.title.location, length: callout.title.length)
                 let bold = NSFont.systemFont(ofSize: 15.5, weight: .semibold)
@@ -1464,14 +1463,8 @@ final class NoteTextView: NSTextView {
                     NSRect(x: left - 4, y: line.minY, width: width + 8, height: line.height).intersection(rect).fill()
                 }
             case let value where value.hasPrefix("callout:"):
-                let colour = Self.calloutColour(String(value.dropFirst(8)))
-                fragments(glyphRange) { line, _ in
-                    guard shaded.insert(line.minY).inserted else { return }
-                    colour.withAlphaComponent(0.1).setFill()
-                    NSRect(x: left, y: line.minY, width: width, height: line.height).intersection(rect).fill()
-                    colour.withAlphaComponent(0.75).setFill()
-                    NSRect(x: left, y: line.minY, width: 3, height: line.height).intersection(rect).fill()
-                }
+                // Callouts are typography only (a quiet bold title over the lines): no box, no colour bar.
+                break
             case "quote":
                 let lastGlyph = layout.glyphRange(forCharacterRange: NSRange(location: NSMaxRange(range) - 1, length: 1), actualCharacterRange: nil)
                 let bottom = layout.lineFragmentUsedRect(forGlyphAt: lastGlyph.location, effectiveRange: nil).maxY + origin.y
