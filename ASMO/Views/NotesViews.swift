@@ -35,7 +35,6 @@ struct NotesSidebar: View {
             HStack(spacing: 4) {
                 Text("笔记").font(.system(size: 12, weight: .semibold)).foregroundStyle(theme.quiet)
                 Spacer()
-                iconButton("magnifyingglass", help: "找笔记 ⌘P", action: find)
                 iconButton("square.and.pencil", help: "新笔记 ⌘N") { make(in: currentFolder) }
             }
             // The same header height as the days' contents beside it, so switching doesn't shift the list.

@@ -1424,19 +1424,15 @@ struct PlannerView: View {
     /// The logo and 文档 | 日历: the same place in both views.
     private var homeLeading: some View {
         HStack(spacing: 10) {
-            Image("BrandMark").resizable().interpolation(.high).scaledToFit().frame(width: 26, height: 24)
-                .accessibilityHidden(true)
-            // Focus: the rail and the sidebar fold away, the page stays (⌘\ too).
+            // The logo is the focus switch: the rail and the sidebar fold away, the page stays (⌘\ too).
             Button { switching { focus.toggle() } } label: {
-                Image(systemName: "sidebar.left").font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(focus ? theme.accent : theme.quiet)
-                    .frame(width: 28, height: 28).contentShape(Rectangle())
+                Image("BrandMark").resizable().interpolation(.high).scaledToFit().frame(width: 26, height: 24)
+                    .frame(width: 32, height: 28).contentShape(Rectangle())
             }
             .buttonStyle(DesktopButtonStyle(theme: theme))
             .keyboardShortcut("\\", modifiers: .command)
             .help(focus ? "显示侧边栏 ⌘\\" : "专注写作：收起侧边栏 ⌘\\")
             .accessibilityLabel(Text(focus ? "显示侧边栏 ⌘\\" : "专注写作：收起侧边栏 ⌘\\"))
-            .opacity(agentsOpen ? 0 : 1)
             .allowsHitTesting(!agentsOpen)
             // Back to this month (to today in it), wherever the document is: ⇧⌘T too. Faded, not taken away,
             // elsewhere: nothing beside it moves.
@@ -1490,6 +1486,15 @@ struct PlannerView: View {
                 HStack(spacing: 8) {
                     homeLeading
                     Spacer()
+                    // Find: notes and days (⌘P), top right with the page's other actions, never in the rail.
+                    Button { findingNote = true } label: {
+                        Image(systemName: "magnifyingglass").font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(theme.quiet)
+                            .frame(width: 28, height: 28).contentShape(Rectangle())
+                    }
+                    .buttonStyle(DesktopButtonStyle(theme: theme))
+                    .help("搜索笔记和日程 ⌘P")
+                    .accessibilityLabel(Text("搜索笔记和日程 ⌘P"))
                     if !agentsOpen {
                     Button {
                         if let note = openNote {
@@ -1782,7 +1787,6 @@ struct PlannerView: View {
         VStack(spacing: 6) {
             railButton("calendar", label: "日程", shortcut: "1", selected: sidebarMode == "days" && !agentsOpen) { showDays() }
             railButton("doc.text", label: "笔记", shortcut: "2", selected: sidebarMode == "notes" && !agentsOpen) { showNotes() }
-            railButton("magnifyingglass", label: "搜索笔记和日程 ⌘P", shortcut: nil, selected: false) { findingNote = true }
             if AgentDesk.shared.available || !QuestionDesk.shared.book.questions.isEmpty {
                 // Everything agents generate for the person (sessions, hand-offs, their questions), never the days.
                 railButton("bubble.left.and.text.bubble.right", label: "Agent 会话", shortcut: "3", selected: agentsOpen) { showAgents() }
