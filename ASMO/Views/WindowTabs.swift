@@ -92,13 +92,13 @@ struct WindowTabStrip: View {
         HStack(spacing: 10) {
             ForEach([false, true], id: \.self) { calendar in
                 Button { showCalendar(calendar) } label: {
-                    Text(calendar ? "日历" : "文档")
+                    Text(calendar ? LocalizedStringKey("日历") : LocalizedStringKey("文档"))
                         .font(.system(size: 12, weight: calendarShown == calendar ? .semibold : .regular))
                         .foregroundStyle(calendarShown == calendar ? theme.ink : theme.quiet)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help(calendar ? "日程以月历显示" : "日程以文档显示")
+                .help(calendar ? LocalizedStringKey("日程以月历显示") : LocalizedStringKey("日程以文档显示"))
             }
         }
     }
@@ -276,6 +276,13 @@ enum PaperContentsLabel {
         let thisYear = Calendar.current.component(.year, from: .now)
         return (day.year == thisYear ? "" : "\(day.year)/") + "\(day.month)/\(day.day ?? 1) " + weekday
     }
+}
+
+/// Esc on the page in focus writing: set while focus is on; answers whether it took the key (the page's own uses
+/// of Esc, a menu by the cursor or the [[link]] list, come first).
+@MainActor
+enum FocusEscape {
+    static var leave: (() -> Bool)?
 }
 
 /// The empty parts of the top bar move the window, as a title bar does (the page itself doesn't: items are dragged

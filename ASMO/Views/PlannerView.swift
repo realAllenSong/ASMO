@@ -959,6 +959,29 @@ struct PlannerView: View {
             openNote = root.appendingPathComponent(String(command.dropFirst(9)))
         } else if command == "focus" {
             switching { focus.toggle() }
+        } else if command.hasPrefix("tab:key:") {
+            // "tab:key:esc", "tab:key:cmd+w", "tab:key:cmd+1": the key sent through the app as if pressed (only to
+            // this copy: the real keyboard is not touched). The page takes the cursor first.
+            let name = String(command.dropFirst(8))
+            guard let view = pageController.textView, let window = view.window else { return }
+            window.makeFirstResponder(view)
+            let parts = name.split(separator: "+").map(String.init)
+            var flags: NSEvent.ModifierFlags = []
+            if parts.contains("cmd") { flags.insert(.command) }
+            if parts.contains("shift") { flags.insert(.shift) }
+            let key = parts.last ?? ""
+            let characters = key == "esc" ? "\u{1b}" : key
+            let code: UInt16 = ["esc": 53, "w": 13, "1": 18, "2": 19, "3": 20, "p": 35, "]": 30, "[": 33, "\\": 42, "f": 3][key] ?? 0
+            guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
+                                               windowNumber: window.windowNumber, context: nil, characters: characters,
+                                               charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code) else { return }
+            // The window isn't key (the test copy stays behind): the key goes the way AppKit sends one, by hand:
+            // the window's key equivalents first, then the menu's, then to the page.
+            if flags.contains(.command) {
+                if window.performKeyEquivalent(with: event) { return }
+                if NSApp.mainMenu?.performKeyEquivalent(with: event) == true { return }
+            }
+            window.sendEvent(event)
         } else if command.hasPrefix("peek:") {
             let key = String(command.dropFirst(5))
             guard let view = pageController.textView as? NoteTextView,
@@ -1480,9 +1503,11 @@ struct PlannerView: View {
                 .frame(width: 32, height: 30).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        // Level with the window's own buttons (centred 14 points down), not with the taller formatting bar.
+        .offset(y: 14 - Self.topBarHeight / 2)
         .keyboardShortcut("\\", modifiers: .command)
-        .help(focus ? "离开专注写作 ⌘\\" : "专注写作 ⌘\\")
-        .accessibilityLabel(Text(focus ? "离开专注写作 ⌘\\" : "专注写作 ⌘\\"))
+        .help(focus ? String(localized: "离开专注写作 ⌘\\") : String(localized: "专注写作 ⌘\\"))
+        .accessibilityLabel(Text(focus ? String(localized: "离开专注写作 ⌘\\") : String(localized: "专注写作 ⌘\\")))
     }
 
     private func jump(to day: PlanDate) {
@@ -1542,7 +1567,7 @@ struct PlannerView: View {
                             .padding(.horizontal, 10).frame(height: 28).contentShape(Rectangle())
                     }
                     .buttonStyle(DesktopButtonStyle(theme: theme))
-                    .help(openNote == nil ? "把整份文档复制成 Markdown，可以直接贴给 AI" : "把这篇笔记复制成 Markdown")
+                    .help(openNote == nil ? String(localized: "把整份文档复制成 Markdown，可以直接贴给 AI") : String(localized: "把这篇笔记复制成 Markdown"))
                     .transition(.opacity)
                 }
             }
@@ -1554,7 +1579,7 @@ struct PlannerView: View {
     }
 
     /// The top bar's height, and the room the window's own buttons take at its left.
-    static let topBarHeight: CGFloat = 44
+    static let topBarHeight: CGFloat = 40
     static let windowButtonsWidth: CGFloat = 76
 
     private func copyMarkdown() {
@@ -1776,25 +1801,15 @@ struct PlannerView: View {
         DatePeek.show(peek, dark: theme.dark, at: rect, in: view)
     }
 
-    /// Focus: Esc on the page leaves it (not while something smaller is taking Esc: a table cell, the find bar, a
-    /// menu by the cursor).
+    /// Focus: Esc on the page leaves it (not while the find bar is open: Esc closes that first).
     private func watchEscape(_ on: Bool) {
-        if let monitor = escapeMonitor { NSEvent.removeMonitor(monitor); escapeMonitor = nil }
-        guard on else { return }
-        escapeMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            guard event.keyCode == 53, event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
-                  let window = event.window, window.attachedSheet == nil,
-                  window.firstResponder is DocTextView || window.firstResponder is NoteTextView,
-                  !(window.childWindows ?? []).contains(where: \.isVisible),
-                  !NSApp.windows.contains(where: { $0 is NSPanel && $0.isVisible }) else { return event }
-            let finding = MainActor.assumeIsolated { finder.shown }
-            if finding { return event }
-            MainActor.assumeIsolated { switching { focus = false } }
-            return nil
-        }
+        FocusEscape.leave = on ? { [finder] in
+            if finder.shown { return false }
+            switching { focus = false }
+            return true
+        } : nil
     }
 
-    @State private var escapeMonitor: Any?
     /// What ⌘P opens with (a test sets it).
     @State private var finderQuery = ""
 
@@ -3492,7 +3507,7 @@ struct PlannerView: View {
                 // calendar or document), "focus" (toggles), "peek:2026-12-12" (the date peek of the first date on
                 // that day in the open note; "peek:" the first date), "popshot:/path.png" (the peek as a picture),
                 // "hit:X,Y" (what a click at that point of the window would reach → asmo-ed.txt), "search:TEXT".
-                if text.hasPrefix("tab:") || text.hasPrefix("peek:") || text.hasPrefix("popshot:") || text.hasPrefix("hit:")
+        if text.hasPrefix("tab:") || text.hasPrefix("peek:") || text.hasPrefix("popshot:") || text.hasPrefix("hit:")
                     || text.hasPrefix("search:") || text.trimmed == "focus" {
                     debugTabs(text.trimmingCharacters(in: .newlines)); return
                 }

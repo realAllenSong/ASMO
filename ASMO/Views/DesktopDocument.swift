@@ -424,6 +424,7 @@ final class DocTextView: NSTextView {
 
     override func doCommand(by selector: Selector) {
         if hashMenuCommand(selector) { return }
+        if selector == #selector(cancelOperation(_:)), FocusEscape.leave?() == true { return }
         super.doCommand(by: selector)
     }
 

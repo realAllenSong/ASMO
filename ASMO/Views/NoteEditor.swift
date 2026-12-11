@@ -1788,6 +1788,7 @@ final class NoteTextView: NSTextView {
             default: break
             }
         }
+        if selector == #selector(cancelOperation(_:)), FocusEscape.leave?() == true { return }
         super.doCommand(by: selector)
     }
 

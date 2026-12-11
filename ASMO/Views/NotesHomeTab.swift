@@ -37,6 +37,14 @@ struct NotesHome: View {
             .frame(maxWidth: .infinity)
         }
         .scrollIndicators(.automatic)
+        #if DEBUG
+        // Test (Debug): "homefolder:技术" looks into a folder, "homefolder:" back to all of them.
+        .onReceive(NotificationCenter.default.publisher(for: .asmoDebugNav)) { note in
+            guard let text = note.object as? String, text.hasPrefix("homefolder:") else { return }
+            let path = String(text.dropFirst(11)).trimmingCharacters(in: .whitespacesAndNewlines)
+            folder = path.isEmpty ? nil : path
+        }
+        #endif
         .alert(String(localized: "重命名"), isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField(String(localized: "名称"), text: $newName)
             Button(String(localized: "取消"), role: .cancel) { renaming = nil }
@@ -105,7 +113,7 @@ struct NotesHome: View {
             }
             if library.notes.count > 10 {
                 Button { withAnimation(.easeOut(duration: 0.18)) { showAllRecent.toggle() } } label: {
-                    Text(showAllRecent ? "显示更少" : "显示更多").font(.system(size: 12.5)).foregroundStyle(theme.quiet)
+                    Text(showAllRecent ? LocalizedStringKey("显示更少") : LocalizedStringKey("显示更多")).font(.system(size: 12.5)).foregroundStyle(theme.quiet)
                 }
                 .buttonStyle(.plain).padding(.leading, 8).padding(.top, 10)
             }
