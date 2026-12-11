@@ -207,6 +207,9 @@ struct NoteEditorView: NSViewRepresentable {
         var cellEdit: CellEdit?
         /// The table as it was when its cells started being written (one undo for all of it).
         var cellOriginal: (range: NSRange, source: String)?
+        /// A table an undo or a redo just changed: the caret goes beside it once the undo is done (the undo would
+        /// select all of it, and a selected table shows as its source).
+        private var undoneTable: NSRange?
         /// Line breaks of the file ("\r\n" files are edited with "\n" and written back with "\r\n").
         private var crlf = false
 
@@ -1133,8 +1136,18 @@ struct NoteEditorView: NSViewRepresentable {
             // The line the marks were showing on (if it's another one, they hide there again).
             let previous = caretLine
             caretLine = paragraph
+            if let undo = view?.undoManager, undo.isUndoing || undo.isRedoing, cellEdit == nil,
+               let table = blocks(NoteMarkdown.lines(textStorage.string), string).values.first(where: { entry in
+                   if case .table = entry.block { return NSLocationInRange(edited.location, entry.whole) || edited.location == NSMaxRange(entry.whole) }
+                   return false
+               })?.whole {
+                // The table was written in, not the caret's line: it stays drawn.
+                caretLine = nil
+                undoneTable = table
+            }
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
+                defer { self.placeCaretBesideUndoneTable() }
                 if structural { self.restyle(); return }
                 self.restyle(around: NSRange(location: edited.location, length: max(edited.length, 0)))
                 if let previous, previous.location != paragraph.location,
@@ -1154,10 +1167,23 @@ struct NoteEditorView: NSViewRepresentable {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: work)
         }
 
+        /// After an undo or a redo of a table's change: the caret just below the table (or above it).
+        private func placeCaretBesideUndoneTable() {
+            guard let table = undoneTable, let view else { return }
+            undoneTable = nil
+            let length = (view.string as NSString).length
+            guard NSMaxRange(table) <= length else { return }
+            let caret = NoteTable.caret(beside: table, length: length) ?? NSMaxRange(table)
+            view.setSelectedRange(NSRange(location: caret, length: 0))
+            restyle(around: table)
+        }
+
         func textViewDidChangeSelection(_ notification: Notification) {
             guard !styling, let view, let storage = view.textStorage else { return }
             view.updateSuggestions()
             publishStyle()
+            // An undo selecting the table it put back: the caret goes beside it once the undo is done.
+            if undoneTable != nil, let undo = view.undoManager, undo.isUndoing || undo.isRedoing { return }
             guard view.engaged else { return }
             let string = storage.string as NSString
             let at = min(view.selectedRange().location, string.length)
