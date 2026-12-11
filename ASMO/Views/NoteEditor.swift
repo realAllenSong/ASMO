@@ -11,6 +11,8 @@ extension NSAttributedString.Key {
     static let noteLink = NSAttributedString.Key("asmo.note.link")
     /// A picture drawn for the source it hides (a formula, a diagram, a drawing, a note inside the note).
     static let noteImage = NSAttributedString.Key("asmo.note.image")
+    /// A date written in the note ("12月10日"): the planner day it is ("2026-12-10"); a click shows that day.
+    static let noteDate = NSAttributedString.Key("asmo.note.date")
 }
 
 /// A picture standing for source text: under its line (a block), or in the room its hidden source leaves (inline).
@@ -623,6 +625,29 @@ struct NoteEditorView: NSViewRepresentable {
                 break
             }
             for span in NoteMarkdown.spans(in: string, line: line.range) { decorate(span, showMarks: showMarks, in: storage) }
+            decorateDates(line, in: storage)
+        }
+
+        /// Dates written in the line, underlined in the accent (not in code, a link or hidden marks).
+        private func decorateDates(_ line: NoteMarkdown.Line, in storage: NSTextStorage) {
+            let string = storage.string as NSString
+            guard line.range.length >= 3, NSMaxRange(line.range) <= string.length else { return }
+            let text = string.substring(with: line.range)
+            guard text.contains(where: \.isNumber) else { return }
+            let today = PlanDate.from(.now, calendar: Calendar.current)
+            for found in NoteDates.find(in: text, today: today) {
+                let range = NSRange(location: line.range.location + found.range.location, length: found.range.length)
+                guard NSMaxRange(range) <= storage.length else { continue }
+                let attributes = storage.attributes(at: range.location, effectiveRange: nil)
+                if attributes[.noteLink] != nil || attributes[.link] != nil || attributes[.noteDraw] != nil { continue }
+                if let font = attributes[.font] as? NSFont, font.isFixedPitch { continue }
+                if let color = attributes[.foregroundColor] as? NSColor, color.alphaComponent < 0.1 { continue }
+                storage.addAttributes([
+                    .noteDate: found.day.key, .foregroundColor: accent,
+                    .underlineStyle: NSUnderlineStyle.single.rawValue, .underlineColor: accent.withAlphaComponent(0.7),
+                    .cursor: NSCursor.pointingHand,
+                ], range: range)
+            }
         }
 
         /// A picture's size on the page: no wider than the column, no taller than `maxHeight`.
@@ -1604,8 +1629,40 @@ final class NoteTextView: NSTextView {
                 coordinator?.openLink(target)
                 return
             }
+            // A date: that day's items under it (⌘-click: the day in 日程).
+            if storage.attribute(.noteDate, at: index, effectiveRange: nil) != nil {
+                peekDate(at: index, jump: event.modifierFlags.contains(.command))
+                return
+            }
         }
         super.mouseDown(with: event)
+    }
+
+    /// Asks the planner to show the day of the date at `index` under it, or (`jump`) to go to it in 日程.
+    func peekDate(at index: Int, jump: Bool) {
+        guard let storage = textStorage, let layout = layoutManager, let container = textContainer, index < storage.length else { return }
+        var range = NSRange()
+        guard let key = storage.attribute(.noteDate, at: index, longestEffectiveRange: &range,
+                                          in: NSRange(location: 0, length: storage.length)) as? String,
+              let day = JournalDays.date(forKey: key) else { return }
+        let glyphs = layout.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+        var box = layout.boundingRect(forGlyphRange: glyphs, in: container)
+        box.origin.x += textContainerOrigin.x
+        box.origin.y += textContainerOrigin.y
+        NotificationCenter.default.post(name: .asmoNoteDate, object: self,
+                                        userInfo: ["day": day, "rect": NSValue(rect: box), "jump": jump])
+    }
+
+    /// The first date in the note on `key`'s day (or the first date at all), for testing.
+    func firstDate(_ key: String?) -> Int? {
+        guard let storage = textStorage else { return nil }
+        var found: Int?
+        storage.enumerateAttribute(.noteDate, in: NSRange(location: 0, length: storage.length)) { value, range, stop in
+            guard let value = value as? String, key == nil || key == value else { return }
+            found = range.location
+            stop.pointee = true
+        }
+        return found
     }
 
     private func toggleBox(at index: Int) {

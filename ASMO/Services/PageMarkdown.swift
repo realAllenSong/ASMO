@@ -474,7 +474,7 @@ enum PageMarkdown {
             var marker: String?
             var numbered = false
             var skip = 0
-            for (glyph, written) in [("• ", "- "), ("◦ ", "- "), ("▪ ", "- "), ("☐ ", "- [ ] "), ("☑ ", "- [x] ")] where text.hasPrefix(glyph) {
+            for (glyph, written) in [("• ", "- "), ("◦ ", "- "), ("▪ ", "- "), ("☐ ", "- [ ] "), ("☑ ", "- [x] "), ("✓ ", "- [x] ")] where text.hasPrefix(glyph) {
                 marker = written
                 skip = (glyph as NSString).length
             }

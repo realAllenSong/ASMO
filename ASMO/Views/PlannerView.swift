@@ -937,6 +937,57 @@ struct PlannerView: View {
         }
     }
 
+    #if DEBUG
+    private func debugTabs(_ command: String) {
+        let out = AppPaths.caches.appendingPathComponent("asmo-ed.txt")
+        if command == "tab:home" { showHomeTab() }
+        else if command == "tab:days" { showDaysTab() }
+        else if command == "tab:cal" { showDaysTab(); macHome = "calendar" }
+        else if command == "tab:paper" { showDaysTab(); macHome = "paper" }
+        else if command == "tab:info" {
+            let window = pageController.textView?.window ?? NSApp.windows.first(where: { $0.title == AppName.window })
+            let buttons = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap { window?.standardWindowButton($0) }
+            let height = window?.contentView?.superview?.bounds.height ?? 0
+            let info = buttons.map { button -> String in
+                let frame = button.convert(button.bounds, to: nil)
+                return "button x=\(frame.minX) w=\(frame.width) top=\(height - frame.maxY) h=\(frame.height)"
+            } + ["window \(window?.frame ?? .zero)", "tab=\(currentTab) calendar=\(calendarShown) focus=\(focus)",
+                 "tabs=\(noteTabs.paths)"]
+            try? info.joined(separator: "\n").write(to: out, atomically: true, encoding: .utf8)
+        }
+        else if command.hasPrefix("tab:note:"), let root = noteLibrary.root {
+            openNote = root.appendingPathComponent(String(command.dropFirst(9)))
+        } else if command == "focus" {
+            switching { focus.toggle() }
+        } else if command.hasPrefix("peek:") {
+            let key = String(command.dropFirst(5))
+            guard let view = pageController.textView as? NoteTextView,
+                  let at = view.firstDate(key.isEmpty ? nil : key) else {
+                try? "no date".write(to: out, atomically: true, encoding: .utf8); return
+            }
+            view.peekDate(at: at, jump: false)
+        } else if command.hasPrefix("popshot:") {
+            DatePeek.snapshot(to: URL(fileURLWithPath: String(command.dropFirst(8))))
+        } else if command.hasPrefix("hit:") {
+            let parts = command.dropFirst(4).split(separator: ",").compactMap { Double($0) }
+            guard parts.count == 2, let window = pageController.textView?.window ?? NSApp.windows.first(where: { $0.title == AppName.window }),
+                  let frame = window.contentView?.superview else { return }
+            // From the top-left of the window, in points.
+            let point = NSPoint(x: parts[0], y: frame.bounds.height - parts[1])
+            var view = frame.hitTest(point)
+            var chain: [String] = []
+            while let current = view, chain.count < 6 { chain.append(String(describing: type(of: current))); view = current.superview }
+            try? chain.joined(separator: " < ").write(to: out, atomically: true, encoding: .utf8)
+        } else if command.hasPrefix("search:") {
+            let query = String(command.dropFirst(7))
+            let list = NoteSearch.results(query, library: noteLibrary, days: searchDays)
+            try? list.map { "\($0.kind)\t\($0.title)\t\($0.detail)" }.joined(separator: "\n").write(to: out, atomically: true, encoding: .utf8)
+            finderQuery = query
+            findingNote = true
+        }
+    }
+    #endif
+
     /// Test driver for the page being written (Debug only): see "ed:" in the nav hooks.
     private func debugEdit(_ command: String) {
         let out = AppPaths.caches.appendingPathComponent("asmo-ed.txt")
@@ -1412,7 +1463,6 @@ struct PlannerView: View {
         return pageDaysBox.days
     }
 
-    @AppStorage("paperContents") private var paperContents = true
     /// The 「Agents」 view is showing in place of the days or the notes (not kept between launches).
     @State private var agentsOpen = false
     /// Writing with nothing around the page: no rail, no sidebar, only the toolbar and the page (a note's contents
@@ -1421,40 +1471,18 @@ struct PlannerView: View {
     /// ⌘F: find (and replace) in the page or note being written.
     @State private var finder = PageFind()
 
-    /// The logo and 文档 | 日历: the same place in both views.
-    private var homeLeading: some View {
-        HStack(spacing: 10) {
+    /// The logo, at the left of the top bar (beside the window's buttons): a click (or ⌘\) is focus writing, where
+    /// only the page stays.
+    private var logoButton: some View {
+        Button { switching { focus.toggle() } } label: {
             Image("BrandMark").resizable().interpolation(.high).scaledToFit().frame(width: 26, height: 24)
-                .accessibilityHidden(true)
-            // Focus: the rail and the sidebar fold away, the page stays (⌘\ too).
-            Button { switching { focus.toggle() } } label: {
-                Image(systemName: "sidebar.left").font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(focus ? theme.accent : theme.quiet)
-                    .frame(width: 28, height: 28).contentShape(Rectangle())
-            }
-            .buttonStyle(DesktopButtonStyle(theme: theme))
-            .keyboardShortcut("\\", modifiers: .command)
-            .help(focus ? "显示侧边栏 ⌘\\" : "专注写作：收起侧边栏 ⌘\\")
-            .accessibilityLabel(Text(focus ? "显示侧边栏 ⌘\\" : "专注写作：收起侧边栏 ⌘\\"))
-            .opacity(agentsOpen ? 0 : 1)
-            .allowsHitTesting(!agentsOpen)
-            // Back to this month (to today in it), wherever the document is: ⇧⌘T too. Faded, not taken away,
-            // elsewhere: nothing beside it moves.
-            let onDays = openNote == nil && !notesHome && !agentsOpen
-            Button { jump(to: clock.today) } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: "arrow.uturn.backward").font(.system(size: 11, weight: .semibold))
-                    Text("本月").font(.system(size: 12, weight: .medium))
-                }
-                .foregroundStyle(theme.quiet)
-                .padding(.horizontal, 10).frame(height: 28).contentShape(Rectangle())
-            }
-            .buttonStyle(DesktopButtonStyle(theme: theme))
-            .help("回到这个月（今天） ⇧⌘T")
-            .opacity(onDays ? 1 : 0)
-            .allowsHitTesting(onDays)
-            .accessibilityHidden(!onDays)
+                .opacity(focus ? 0.4 : 1)
+                .frame(width: 32, height: 30).contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .keyboardShortcut("\\", modifiers: .command)
+        .help(focus ? "离开专注写作 ⌘\\" : "专注写作 ⌘\\")
+        .accessibilityLabel(Text(focus ? "离开专注写作 ⌘\\" : "专注写作 ⌘\\"))
     }
 
     private func jump(to day: PlanDate) {
@@ -1462,6 +1490,7 @@ struct PlannerView: View {
         openNote = nil
         sidebarMode = "days"
         agentsOpen = false
+        macHome = "paper"
         #endif
         let today = clock.today
         paperFocus = day == today ? nil : day.dayOnly
@@ -1477,112 +1506,110 @@ struct PlannerView: View {
     /// Counts jumps: the document scrolls to its anchor on each.
     @State private var paperJump = 0
 
-    /// Home on the Mac: one continuous document, a heading per day, today in front. Write in it like in any doc;
-    /// lines become items by the date and time rules, agents write into the same pages, and it copies out as text
-    /// or Markdown.
-    private var paperHome: some View {
-        VStack(spacing: 0) {
-            ZStack {
-                if !notesHome, !agentsOpen, !(openNote.map { ExcalidrawFile.isDrawing($0.lastPathComponent) } ?? false) {
-                    PageToolbar(controller: pageController, theme: theme, noteMode: openNote != nil).fixedSize()
-                        .transition(.opacity)
-                }
-                HStack(spacing: 8) {
-                    homeLeading
-                    Spacer()
-                    if !agentsOpen {
-                    Button {
-                        if let note = openNote {
-                            // A note is Markdown already: copied as it is.
-                            NSPasteboard.general.clearContents()
-                            NSPasteboard.general.setString(noteLibrary.read(note) ?? "", forType: .string)
-                            announce(String(localized: "这篇笔记已复制为 Markdown"))
-                            return
-                        }
-                        guard let storage = pageController.textView?.textStorage else { return }
-                        // The days' headings are hidden in the journal layout (the date is in the margin): drawn
-                        // at heading size again here, so each day is a heading in the Markdown.
-                        let text = NSMutableAttributedString(attributedString: storage)
-                        text.enumerateAttribute(.asmoDay, in: NSRange(location: 0, length: text.length)) { value, range, _ in
-                            guard value != nil else { return }
-                            text.addAttribute(.font, value: NSFont.systemFont(ofSize: 18, weight: .semibold), range: range)
-                        }
-                        let markdown = PageMarkdown.markdown(text).replacingOccurrences(of: "-  ", with: "- ")
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(markdown, forType: .string)
-                        announce(String(localized: "整份文档已复制为 Markdown"))
-                    } label: {
-                        Text("复制 Markdown").font(.system(size: 12, weight: .medium)).foregroundStyle(theme.quiet)
+    /// The tab in front.
+    private var currentTab: WindowTab {
+        if agentsOpen { return .agents }
+        if let openNote { return .note(openNote) }
+        return sidebarMode == "notes" ? .home : .days
+    }
+
+    /// 日程 shows the month calendar instead of the document.
+    private var calendarShown: Bool { macHome == "calendar" }
+
+    /// The formatting bar: the days' for 日程, the note's for a note; none on the home tab, Agents, a drawing or
+    /// the calendar.
+    private var showsToolbar: Bool {
+        switch currentTab {
+        case .home, .agents: false
+        case .days: !calendarShown
+        case .note(let url): !ExcalidrawFile.isDrawing(url.lastPathComponent)
+        }
+    }
+
+    /// The top bar: the logo beside the window's buttons, the formatting bar in the middle, 复制 Markdown at the right.
+    private var topBar: some View {
+        ZStack {
+            if showsToolbar {
+                PageToolbar(controller: pageController, theme: theme, noteMode: openNote != nil).fixedSize()
+                    .transition(.opacity)
+            }
+            HStack(spacing: 8) {
+                logoButton
+                Spacer()
+                if showsToolbar {
+                    Button(action: copyMarkdown) {
+                        Text("复制 Markdown").font(.system(size: 12.5, weight: .medium)).foregroundStyle(theme.quiet)
                             .padding(.horizontal, 10).frame(height: 28).contentShape(Rectangle())
                     }
                     .buttonStyle(DesktopButtonStyle(theme: theme))
-                    .help("把整份文档复制成 Markdown，可以直接贴给 AI")
+                    .help(openNote == nil ? "把整份文档复制成 Markdown，可以直接贴给 AI" : "把这篇笔记复制成 Markdown")
                     .transition(.opacity)
+                }
+            }
+        }
+        // One height whether the formatting bar shows or not: switching tabs never moves what is below.
+        .frame(height: Self.topBarHeight)
+        .padding(.leading, Self.windowButtonsWidth).padding(.trailing, 16)
+        .background { WindowDragArea() }
+    }
+
+    /// The top bar's height, and the room the window's own buttons take at its left.
+    static let topBarHeight: CGFloat = 44
+    static let windowButtonsWidth: CGFloat = 76
+
+    private func copyMarkdown() {
+        if let note = openNote {
+            // A note is Markdown already: copied as it is.
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(noteLibrary.read(note) ?? "", forType: .string)
+            announce(String(localized: "这篇笔记已复制为 Markdown"))
+            return
+        }
+        guard let storage = pageController.textView?.textStorage else { return }
+        // The days' headings are invisible in the text (their dates are drawn over them): at heading size again
+        // here, so each day is a heading in the Markdown.
+        let text = NSMutableAttributedString(attributedString: storage)
+        text.enumerateAttribute(.asmoDay, in: NSRange(location: 0, length: text.length)) { value, range, _ in
+            guard value != nil else { return }
+            text.addAttribute(.font, value: NSFont.systemFont(ofSize: 18, weight: .semibold), range: range)
+        }
+        let markdown = PageMarkdown.markdown(text).replacingOccurrences(of: "-  ", with: "- ")
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(markdown, forType: .string)
+        announce(String(localized: "整份文档已复制为 Markdown"))
+    }
+
+    /// Home on the Mac: one window, one row of tabs. ⌂ is the notes' home, 日程 the days (one continuous document,
+    /// a heading per day, today in front, or the month calendar), then the open notes. Focus leaves only the page.
+    private var paperHome: some View {
+        VStack(spacing: 0) {
+            if !writingFocused {
+                topBar
+                WindowTabStrip(tabs: noteTabURLs, current: currentTab, theme: theme, calendarShown: calendarShown,
+                               agentsAvailable: AgentDesk.shared.available || !QuestionDesk.shared.book.questions.isEmpty,
+                               agentsUnseen: agentUnseen,
+                               home: showHomeTab, days: showDaysTab,
+                               select: { url in switching { agentsOpen = false; openNote = url } },
+                               close: closeTab, closeOthers: { url in noteTabs.closeOthers(noteLibrary.path(of: url)); saveTabs() },
+                               new: { createNote(nil) }, search: { findingNote = true }, agents: toggleAgents,
+                               showCalendar: { calendar in switching { macHome = calendar ? "calendar" : "paper" } })
+                    .overlay(alignment: .bottom) {
+                        if documentOrganizing { ProgressView().progressViewStyle(.linear).tint(theme.accent).frame(height: 2) }
                     }
-                }
+                    .transition(.opacity)
             }
-            // One height whether the formatting bar shows or not (the days, a note) or not (the notes' home, Agents):
-            // switching never moves what is below.
-            .frame(height: 38)
-            .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 4)
-            ZStack(alignment: .top) {
-                Rectangle().fill(theme.line.opacity(0.6)).frame(height: 1)
-                if documentOrganizing { ProgressView().progressViewStyle(.linear).tint(theme.accent).frame(height: 2) }
-            }
-            .frame(height: 2)
-            let days = documentDays(paperDays)
-            HStack(spacing: 0) {
-                if !writingFocused {
-                    paperRail
-                        .transition(.move(edge: .leading).combined(with: .opacity))
-                    Rectangle().fill(theme.line.opacity(0.6)).frame(width: 1)
-                }
-                // The sidebar stays where it is when Agents opens: the page beside it keeps its width.
-                if paperContents, !writingFocused {
-                    paperSidebar
-                        .transition(.move(edge: .leading).combined(with: .opacity))
-                    Rectangle().fill(theme.line.opacity(0.6)).frame(width: 1)
-                }
-                VStack(spacing: 0) {
-                // The notes open as tabs above the page (Shimo-like): one click between them.
-                if sidebarMode == "notes", !agentsOpen {
-                    NoteTabStrip(tabs: noteTabURLs, current: openNote, theme: theme, library: noteLibrary,
-                                 select: { openNote = $0 }, close: closeTab, closeOthers: { url in
-                                     noteTabs.closeOthers(noteLibrary.path(of: url)); saveTabs()
-                                 }, home: { openNote = nil }, new: { createNote(nil) })
-                }
-                if agentsOpen {
-                    AgentsScreen(theme: theme, announce: { text, undo in announce(text, undo: undo) })
-                        .background(theme.sheet)
-                        .transition(.opacity)
-                } else if let openNote, ExcalidrawFile.isDrawing(openNote.lastPathComponent) {
-                    DrawingScreen(url: openNote, theme: theme, library: noteLibrary, back: noteBefore(openNote).map { previous in { self.openNote = previous } })
-                        .background(theme.sheet)
-                        .transition(.opacity)
-                } else if let openNote {
-                    NoteScreen(url: openNote, theme: theme, library: noteLibrary, outline: noteOutline, controller: pageController,
-                               open: { self.openNote = $0 })
-                        .background(theme.sheet)
-                        .onAppear { pageController.openNote = { self.openNote = $0 } }
-                        .transition(.opacity)
-                } else if notesHome {
-                    NotesHome(library: noteLibrary, theme: theme, days: searchDays, choose: chooseResult, create: createNote)
-                        .background(theme.sheet)
-                        .transition(.opacity)
-                } else {
-                DayDocumentView(days: days, anchor: paperFocus ?? clock.today, jump: paperJump, theme: theme,
-                                actions: documentActions, controller: pageController, organizeRequest: organizeTick,
-                                rebuildRequest: pageRebuild, autofocus: true, minHeight: 600, organizeWhenIdle: true,
-                                scrolls: true, visibleDay: { [paperContentsModel] day in
-                                    let month = PlanDate(year: day.year, month: day.month)
-                                    if paperContentsModel.visible != month { paperContentsModel.visible = month }
-                                }, reachedEnd: { extendPaper() }, endsNear: clock.offset(days: paperAheadDays - 3))
-                    // The light look: the page is white, edge to edge (the sidebar already is the contents; a
-                    // margin either side would only take room from the writing).
-                    .background(theme.sheet)
-                        .transition(.opacity)
-                }
-                }
+            tabContent
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .ignoresSafeArea(.container, edges: .top)
+        .overlay(alignment: .topLeading) {
+            // Focus: only the page, and the logo faintly where it was (a click, ⌘\ or Esc leaves).
+            if writingFocused {
+                logoButton
+                    .padding(.leading, Self.windowButtonsWidth)
+                    .frame(height: Self.topBarHeight)
+                    .ignoresSafeArea(.container, edges: .top)
+                    .transition(.opacity)
             }
         }
         // Someone new: the welcome, once.
@@ -1605,7 +1632,7 @@ struct PlannerView: View {
         .overlay(alignment: .topTrailing) {
             if finder.shown, !agentsOpen {
                 PageFindBar(find: finder, theme: theme)
-                    .padding(.top, 58).padding(.trailing, 22)
+                    .padding(.top, writingFocused ? 16 : 94).padding(.trailing, 22)
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
@@ -1620,10 +1647,20 @@ struct PlannerView: View {
                 }
             }
         }
+        // A date written in a note: its day under it, or (⌘-click) the day in 日程.
+        .onReceive(NotificationCenter.default.publisher(for: .asmoNoteDate)) { note in
+            guard let view = note.object as? NSView, let day = note.userInfo?["day"] as? PlanDate,
+                  let rect = (note.userInfo?["rect"] as? NSValue)?.rectValue else { return }
+            if note.userInfo?["jump"] as? Bool == true { DatePeek.close(); jump(to: day); return }
+            showDatePeek(day, at: rect, in: view)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .asmoSettings)) { _ in sheet = .settings }
         // Another page (a note opened, back to the days): the find bar goes with what it searched.
-        .onChange(of: openNote) { _, _ in if finder.shown { finder.close() } }
+        .onChange(of: openNote) { _, _ in if finder.shown { finder.close() }; DatePeek.close() }
         .onChange(of: agentsOpen) { _, open in if open, finder.shown { finder.close() } }
-        // A note opened from anywhere (⌘P, a link, an agent) brings the notes into the sidebar.
+        .onChange(of: sidebarMode) { _, _ in if finder.shown { finder.close() } }
+        .onChange(of: macHome) { _, _ in if finder.shown { finder.close() } }
+        // A note opened from anywhere (⌘P, a link, an agent) comes to the front in its tab.
         .onChange(of: openNote) { old, note in
             if let note { sidebarMode = "notes"; lastNote = note.path; agentsOpen = false }
             if let note { noteTabOpened(note, from: old) }
@@ -1636,28 +1673,27 @@ struct PlannerView: View {
             noteTabs.keep { known.contains($0) || ExcalidrawFile.isDrawing($0) }
             if noteTabs.paths != before { saveTabs() }
         }
+        .onChange(of: focus, initial: true) { _, on in watchEscape(on) }
         .overlay(alignment: .top) {
             if findingNote {
                 ZStack(alignment: .top) {
                     Color.black.opacity(0.08).ignoresSafeArea().onTapGesture { findingNote = false }
                     NoteFinder(library: noteLibrary, theme: theme, days: searchDays, choose: chooseResult,
-                               create: { findingNote = false; createNote($0) }, close: { findingNote = false })
+                               create: { findingNote = false; createNote($0) }, close: { findingNote = false },
+                               initialQuery: finderQuery)
                         .padding(.top, 90)
+                        .onDisappear { finderQuery = "" }
                 }
             }
         }
         .background {
-            // ⌘P finds a note; ⌘N starts one.
+            // ⌘P finds anything; ⌘N starts a note; ⌘2 the notes' home, ⌘3 Agents (⌘1 日程 is in the menu).
             Button("") { findingNote.toggle() }.keyboardShortcut("p", modifiers: .command).opacity(0)
             Button("") { createNote(nil) }.keyboardShortcut("n", modifiers: .command).opacity(0)
-            // In focus the rail is folded away: its keys still work, and bring the rail back.
-            if writingFocused {
-                Button("") { switching { focus = false }; showDays() }.keyboardShortcut("1", modifiers: .command).opacity(0)
-                Button("") { switching { focus = false }; showNotes() }.keyboardShortcut("2", modifiers: .command).opacity(0)
-                Button("") { switching { focus = false }; showAgents() }.keyboardShortcut("3", modifiers: .command).opacity(0)
-            }
-            // The tabs: ⌘W closes the one in front, ⌘⇧] / ⌘⇧[ and ⌃Tab / ⌃⇧Tab go along them.
-            if sidebarMode == "notes", !agentsOpen {
+            Button("") { showHomeTab() }.keyboardShortcut("2", modifiers: .command).opacity(0)
+            Button("") { toggleAgents() }.keyboardShortcut("3", modifiers: .command).opacity(0)
+            // The tabs: ⌘W closes the note in front, ⌘⇧] / ⌘⇧[ and ⌃Tab / ⌃⇧Tab go along them.
+            if !agentsOpen {
                 if let openNote { Button("") { closeTab(openNote) }.keyboardShortcut("w", modifiers: .command).opacity(0) }
                 Button("") { stepTab(true) }.keyboardShortcut("]", modifiers: [.command, .shift]).opacity(0)
                 Button("") { stepTab(false) }.keyboardShortcut("[", modifiers: [.command, .shift]).opacity(0)
@@ -1674,24 +1710,126 @@ struct PlannerView: View {
         }
     }
 
+    /// What the tab in front shows.
+    @ViewBuilder private var tabContent: some View {
+        if agentsOpen {
+            AgentsScreen(theme: theme, announce: { text, undo in announce(text, undo: undo) })
+                .background(theme.sheet)
+                .transition(.opacity)
+        } else if let openNote, ExcalidrawFile.isDrawing(openNote.lastPathComponent) {
+            DrawingScreen(url: openNote, theme: theme, library: noteLibrary, back: noteBefore(openNote).map { previous in { self.openNote = previous } })
+                .background(theme.sheet)
+                .transition(.opacity)
+        } else if let openNote {
+            NoteScreen(url: openNote, theme: theme, library: noteLibrary, outline: noteOutline, controller: pageController,
+                       open: { self.openNote = $0 }, showsContents: !writingFocused)
+                .background(theme.sheet)
+                .onAppear { pageController.openNote = { self.openNote = $0 } }
+                .transition(.opacity)
+        } else if notesHome {
+            NotesHome(library: noteLibrary, theme: theme, open: { url in openNote = url })
+                .background(theme.sheet)
+                .transition(.opacity)
+        } else if calendarShown {
+            desktopMonth
+                .background(theme.sheet)
+                .transition(.opacity)
+        } else {
+            GeometryReader { geometry in
+                let days = documentDays(paperDays)
+                DayDocumentView(days: days, anchor: paperFocus ?? clock.today, jump: paperJump, theme: theme,
+                                actions: documentActions, controller: pageController, organizeRequest: organizeTick,
+                                rebuildRequest: pageRebuild, autofocus: true, minHeight: 600, organizeWhenIdle: true,
+                                scrolls: true, visibleDay: { [paperContentsModel] day in
+                                    let month = PlanDate(year: day.year, month: day.month)
+                                    if paperContentsModel.visible != month { paperContentsModel.visible = month }
+                                }, reachedEnd: { extendPaper() }, endsNear: clock.offset(days: paperAheadDays - 3))
+                    // The year and its months in the left margin, when the window leaves room for them.
+                    .overlay(alignment: .topLeading) {
+                        let margin = (geometry.size.width - DocScrollView.textWidth) / 2
+                        if !writingFocused, margin >= 150 {
+                            DaysMargin(model: paperContentsModel, theme: theme, today: clock.today, pick: { jump(toMonth: $0) })
+                                .frame(width: min(160, margin - 50), alignment: .leading)
+                                .frame(maxHeight: geometry.size.height - 40, alignment: .top)
+                                .padding(.leading, 32).padding(.top, 34)
+                        }
+                    }
+            }
+            .background(theme.sheet)
+            .transition(.opacity)
+        }
+    }
+
+    /// The days of a date written in a note, under it: ticking an item marks it done in the planner.
+    private func showDatePeek(_ day: PlanDate, at rect: NSRect, in view: NSView) {
+        let items = tasks.filter { $0.schedule?.dayOnly == day.dayOnly }
+            .sorted { ($0.schedule?.minuteOfDay ?? 24 * 60, $0.createdAt) < ($1.schedule?.minuteOfDay ?? 24 * 60, $1.createdAt) }
+        let rows = items.map { task in
+            DatePeekRow(id: task.id, time: task.schedule?.hour.map { String(format: "%02d:%02d", $0, task.schedule?.minute ?? 0) },
+                        title: task.title, done: task.completed)
+        }
+        let peek = DatePeekView(day: day.dayOnly, theme: theme, rows: rows, toggle: { id in
+            guard let task = tasks.first(where: { $0.id == id }) else { return }
+            task.completed.toggle()
+            persist()
+        }, open: { DatePeek.close(); jump(to: day.dayOnly) })
+        DatePeek.show(peek, dark: theme.dark, at: rect, in: view)
+    }
+
+    /// Focus: Esc on the page leaves it (not while something smaller is taking Esc: a table cell, the find bar, a
+    /// menu by the cursor).
+    private func watchEscape(_ on: Bool) {
+        if let monitor = escapeMonitor { NSEvent.removeMonitor(monitor); escapeMonitor = nil }
+        guard on else { return }
+        escapeMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            guard event.keyCode == 53, event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
+                  let window = event.window, window.attachedSheet == nil,
+                  window.firstResponder is DocTextView || window.firstResponder is NoteTextView,
+                  !(window.childWindows ?? []).contains(where: \.isVisible),
+                  !NSApp.windows.contains(where: { $0 is NSPanel && $0.isVisible }) else { return event }
+            let finding = MainActor.assumeIsolated { finder.shown }
+            if finding { return event }
+            MainActor.assumeIsolated { switching { focus = false } }
+            return nil
+        }
+    }
+
+    @State private var escapeMonitor: Any?
+    /// What ⌘P opens with (a test sets it).
+    @State private var finderQuery = ""
+
     /// What the sidebar lists: the days by month, or the notes.
     @AppStorage("sidebarMode") private var sidebarMode = "days"
 
-    /// Focus is on, and there is a page to write on (Agents always keeps its rail).
+    /// Focus is on, and there is a page to write on (Agents always keeps its frame).
     private var writingFocused: Bool { focus && !agentsOpen }
 
     /// The notes' home page is showing (the notes chosen, none open).
     private var notesHome: Bool { sidebarMode == "notes" && openNote == nil }
 
-    /// To-dos and events whose words match, newest day first (for searching everything).
+    /// Items, important dates and a typed date that match, for searching everything: the nearest day first.
     private func searchDays(_ query: String) -> [NoteSearch.DayHit] {
         let wanted = query.trimmingCharacters(in: .whitespaces)
         guard !wanted.isEmpty else { return [] }
-        return tasks.compactMap { task -> NoteSearch.DayHit? in
-            guard let day = task.schedule?.dayOnly, task.title.localizedCaseInsensitiveContains(wanted) else { return nil }
-            return NoteSearch.DayHit(day: day, title: task.title)
+        let today = clock.today
+        var times: [String: String] = [:]
+        let items = tasks.compactMap { task -> PlannerSearch.Item? in
+            guard let day = task.schedule?.dayOnly else { return nil }
+            if let hour = task.schedule?.hour { times[day.key + task.title] = String(format: " %02d:%02d", hour, task.schedule?.minute ?? 0) }
+            return PlannerSearch.Item(day: day, title: task.title)
         }
-        .sorted { $0.day > $1.day }
+        let dated = importantDates.map { PlannerSearch.Dated(title: $0.title, rule: $0.rule) }
+        var hits: [NoteSearch.DayHit] = []
+        if let typed = PlannerSearch.day(wanted, today: today) {
+            hits.append(.init(day: typed.day, title: PaperContentsLabel.day(typed.day), when: String(localized: "去这一天")))
+        }
+        hits += PlannerSearch.dates(wanted, in: dated, today: today, calendar: clock.calendar).map {
+            .init(day: $0.day, title: $0.title, when: String(localized: "重要日期 · ") + PaperContentsLabel.day($0.day))
+        }
+        hits += PlannerSearch.items(wanted, in: items, today: today).map {
+            .init(day: $0.day, title: $0.title, when: PaperContentsLabel.day($0.day) + (times[$0.day.key + $0.title] ?? ""))
+        }
+        return hits
     }
 
     private func chooseResult(_ result: NoteSearch.Result) {
@@ -1769,90 +1907,44 @@ struct PlannerView: View {
         }
     }
 
-    /// ⌃Tab / ⌃⇧Tab, ⌘⇧] / ⌘⇧[: the next or previous tab.
+    /// ⌃Tab / ⌃⇧Tab, ⌘⇧] / ⌘⇧[: the next or previous tab, along ⌂, 日程 and the notes (round at the ends).
     private func stepTab(_ forward: Bool) {
-        guard let root = noteLibrary.root,
-              let next = noteTabs.neighbour(of: openNote.map { noteLibrary.path(of: $0) }, forward: forward) else { return }
-        openNote = root.appendingPathComponent(next)
-    }
-
-    /// The rail at the far left: the days, the notes, finding, settings. A click on the one showing folds its list
-    /// away (and back).
-    private var paperRail: some View {
-        VStack(spacing: 6) {
-            railButton("calendar", label: "日程", shortcut: "1", selected: sidebarMode == "days" && !agentsOpen) { showDays() }
-            railButton("doc.text", label: "笔记", shortcut: "2", selected: sidebarMode == "notes" && !agentsOpen) { showNotes() }
-            railButton("magnifyingglass", label: "搜索笔记和日程 ⌘P", shortcut: nil, selected: false) { findingNote = true }
-            if AgentDesk.shared.available || !QuestionDesk.shared.book.questions.isEmpty {
-                // Everything agents generate for the person (sessions, hand-offs, their questions), never the days.
-                railButton("bubble.left.and.text.bubble.right", label: "Agent 会话", shortcut: "3", selected: agentsOpen) { showAgents() }
-                    .overlay(alignment: .topTrailing) {
-                        // A small dot, no count: only when something new waits that the tab hasn't shown yet.
-                        if agentUnseen, !agentsOpen {
-                            Circle().fill(theme.accent).frame(width: 7, height: 7)
-                                .overlay(Circle().stroke(theme.sidebar, lineWidth: 2))
-                                .offset(x: -5, y: 5).allowsHitTesting(false)
-                                .transition(.opacity)
-                        }
-                    }
-            }
-            Spacer()
-            railButton("gearshape", label: "设置", shortcut: nil, selected: false) { sheet = .settings }
-        }
-        .padding(.vertical, 10)
-        .frame(width: 46)
-        .background(theme.sidebar)
-    }
-
-    private func railButton(_ symbol: String, label: LocalizedStringKey, shortcut: KeyEquivalent?, selected: Bool,
-                            action: @escaping () -> Void) -> some View {
-        let button = Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 15, weight: selected ? .semibold : .regular))
-                .foregroundStyle(selected ? theme.accent : theme.quiet)
-                .frame(width: 34, height: 34)
-                .background(selected ? theme.accent.opacity(0.12) : Color.clear, in: RoundedRectangle(cornerRadius: 8))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help(label)
-        .accessibilityLabel(Text(label))
-        return Group {
-            if let shortcut { button.keyboardShortcut(shortcut, modifiers: .command) } else { button }
+        let order: [WindowTab] = [.home, .days] + noteTabURLs.map { .note($0) }
+        let here = order.firstIndex { tab in
+            if case .note(let url) = tab, case .note(let open) = currentTab { return url.standardizedFileURL == open.standardizedFileURL }
+            return tab == currentTab
+        } ?? 1
+        switch order[(here + (forward ? 1 : order.count - 1)) % order.count] {
+        case .home: showHomeTab()
+        case .days: showDaysTab()
+        case .note(let url): switching { openNote = url }
+        case .agents: break
         }
     }
 
-    /// Switching between the days, the notes and Agents: a short crossfade, the frame around it still.
+    /// Switching between the tabs: a short crossfade, the frame around it still.
     private func switching(_ change: () -> Void) {
         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18), change)
     }
 
-    private func showDays() {
+    /// 日程 (⌘1): the days, where they were left.
+    private func showDaysTab() {
         switching {
-            if agentsOpen { agentsOpen = false; sidebarMode = "days"; return }
-            if sidebarMode == "days", openNote == nil { paperContents.toggle(); return }
-            sidebarMode = "days"
-            paperContents = true
+            agentsOpen = false
             if let openNote { lastNote = openNote.path }
             openNote = nil
+            sidebarMode = "days"
         }
     }
 
-    /// The notes: their home page first (what to go on with, what was written before); clicked again there, the
-    /// list folds away.
-    private func showNotes() {
-        switching { showNotesNow() }
-    }
-
-    private func showNotesNow() {
-        if agentsOpen {
+    /// ⌂ (⌘2): the notes' home.
+    private func showHomeTab() {
+        switching {
             agentsOpen = false
-            if sidebarMode == "notes" { return }
+            if let openNote { lastNote = openNote.path }
+            openNote = nil
+            sidebarMode = "notes"
         }
-        if notesHome { paperContents.toggle(); return }
-        if let openNote { lastNote = openNote.path }
-        sidebarMode = "notes"
-        paperContents = true
-        openNote = nil
     }
 
     private func showAgents() {
@@ -1860,7 +1952,12 @@ struct PlannerView: View {
         switching { agentsOpen = true }
     }
 
-    /// Whether something waits for the person in the Agents tab that the tab hasn't shown them yet (the rail's dot).
+    /// The Agents icon: Agents in place of the tab in front, and back again.
+    private func toggleAgents() {
+        if agentsOpen { switching { agentsOpen = false } } else { showAgents() }
+    }
+
+    /// Whether something waits for the person in the Agents tab that the tab hasn't shown them yet (the icon's dot).
     private var agentUnseen: Bool {
         let desk = AgentDesk.shared
         let questions = QuestionDesk.shared.open
@@ -1868,25 +1965,6 @@ struct PlannerView: View {
         let summary = AgentBoardSummary(board: desk.board ?? AgentBoard(), questions: questions, dismissed: desk.dismissed)
         return !AgentsLayout(summary).waitingKeys.subtracting(desk.seen).isEmpty
     }
-
-    private var paperSidebar: some View {
-        Group {
-            if sidebarMode == "notes" {
-                NotesSidebar(library: noteLibrary, theme: theme, current: openNote, outline: noteOutline,
-                             open: { openNote = $0; lastNote = $0.path }, find: { findingNote = true },
-                             atHome: notesHome, home: { openNote = nil })
-            } else {
-                PaperContentsSidebar(model: paperContentsModel, theme: theme, thisYear: clock.today.year,
-                                     today: PlanDate(year: clock.today.year, month: clock.today.month), reduceMotion: reduceMotion,
-                                     showingDays: openNote == nil, showDays: { openNote = nil },
-                                     pick: { openNote = nil; jump(toMonth: $0) }, close: { paperContents = false })
-            }
-        }
-        .frame(width: 210)
-        .frame(maxHeight: .infinity)
-        .background(theme.sidebar)
-    }
-
     /// A month from the contents: its first written day at the top of the window.
     private func jump(toMonth first: PlanDate) {
         let today = clock.today
@@ -3182,12 +3260,9 @@ struct PlannerView: View {
                                     jumpDate = monthCursor.date(in: calendar) ?? .now
                                     sheet = .jump
                                 }, openDay: { day in
-                                    // Double-click: that day on the paper (the document is where days are written).
-                                    paperFocus = day.dayOnly
-                                    withAnimation(reduceMotion ? nil : .smooth(duration: 0.25)) { macHome = "paper" }
-                                }, add: quickAddToCalendar,
-                                settings: Self.calendarHome ? { sheet = .settings } : nil, logo: Self.calendarHome,
-                                leading: AnyView(homeLeading))
+                                    // Double-click: that day in the document (the document is where days are written).
+                                    withAnimation(reduceMotion ? nil : .smooth(duration: 0.25)) { jump(to: day.dayOnly) }
+                                }, add: quickAddToCalendar)
             .task(id: request) {
                 let result = await system.agendaEvents(on: month.days, calendar: calendar, linkedAnchors: anchors)
                 if !Task.isCancelled { monthEvents = result }
@@ -3215,8 +3290,12 @@ struct PlannerView: View {
         switch note.name {
         case .asmoView:
             #if os(macOS)
-            paperFocus = nil
-            paperJump += 1
+            // 待办 › 日程 (⌘1) / 日历 / 笔记.
+            switch note.object as? Int ?? 0 {
+            case 1: showDaysTab(); switching { macHome = "calendar" }
+            case 2: showHomeTab()
+            default: showDaysTab()
+            }
             #else
             selectWorkspace(note.object as? Int ?? 0)
             #endif
@@ -3409,6 +3488,14 @@ struct PlannerView: View {
                 // "ed:…": drive the page being written like a person would (select, type, keys, toolbar), and "ed:dump".
                 #if DEBUG && os(macOS)
                 if text.hasPrefix("ed:") { debugEdit(String(text.dropFirst(3))); return }
+                // The window's tabs: "tab:home", "tab:days", "tab:note:PATH", "tab:cal" / "tab:paper" (日程 as
+                // calendar or document), "focus" (toggles), "peek:2026-12-12" (the date peek of the first date on
+                // that day in the open note; "peek:" the first date), "popshot:/path.png" (the peek as a picture),
+                // "hit:X,Y" (what a click at that point of the window would reach → asmo-ed.txt), "search:TEXT".
+                if text.hasPrefix("tab:") || text.hasPrefix("peek:") || text.hasPrefix("popshot:") || text.hasPrefix("hit:")
+                    || text.hasPrefix("search:") || text.trimmed == "focus" {
+                    debugTabs(text.trimmingCharacters(in: .newlines)); return
+                }
                 // "note:open:PATH" opens a note; "note:days" goes back; "note:find" opens ⌘P; "note:rewrite" opens
                 // every note and writes it back from the editor (the round trip must leave every file as it was).
                 if text.hasPrefix("note:") { debugNote(String(text.dropFirst(5))); return }
@@ -5835,114 +5922,4 @@ final class PaperContentsModel: ObservableObject {
     @Published var visible: PlanDate?
 }
 
-/// Contents: every month with something written, oldest first like the document; the month on screen is
-/// highlighted and kept in view, and a click goes there.
-struct PaperContentsSidebar: View {
-    @ObservedObject var model: PaperContentsModel
-    let theme: PlannerTheme
-    let thisYear: Int
-    let today: PlanDate
-
-    /// "11月" in Chinese, "November" in English (the year is the heading the month sits under).
-    static func label(_ month: PlanDate) -> String {
-        guard Bundle.main.preferredLocalizations.first?.hasPrefix("en") == true else { return "\(month.month)月" }
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US")
-        return (1...12).contains(month.month) ? formatter.monthSymbols[month.month - 1] : "\(month.month)"
-    }
-    let reduceMotion: Bool
-    /// The days are on the page (not a note).
-    let showingDays: Bool
-    let showDays: () -> Void
-    let pick: (PlanDate) -> Void
-    let close: () -> Void
-
-    /// Years the reader opened or closed by hand (true = open). The others follow the rule in `isOpen`.
-    @State private var chosen: [Int: Bool] = [:]
-
-    /// A year is open when it is this year or the one on screen, unless the reader folded or unfolded it.
-    private func isOpen(_ year: Int) -> Bool {
-        chosen[year] ?? (year == thisYear || year == (model.visible ?? today).year)
-    }
-
-    private var years: [(year: Int, months: [PlanDate])] {
-        Dictionary(grouping: model.months) { $0.year }.keys.sorted().map { year in (year, model.months.filter { $0.year == year }) }
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Button(action: showDays) {
-                    Text("日程目录").font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(showingDays ? theme.accent : theme.quiet)
-                }
-                .buttonStyle(.plain).help("回到日程")
-                Spacer()
-                Button(action: close) {
-                    Image(systemName: "xmark").font(.system(size: 10, weight: .semibold)).foregroundStyle(theme.quiet)
-                        .frame(width: 22, height: 22).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain).help("收起目录")
-            }
-            .padding(.leading, 16).padding(.trailing, 10).frame(height: 40)
-            ScrollViewReader { reader in
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 0) {
-                        ForEach(years, id: \.year) { group in
-                            let open = isOpen(group.year)
-                            let onScreen = (model.visible ?? today).year == group.year
-                            // The year: a click folds or unfolds its months.
-                            Button {
-                                withAnimation(reduceMotion ? nil : .smooth(duration: 0.18)) { chosen[group.year] = !open }
-                            } label: {
-                                HStack(spacing: 6) {
-                                    Image(systemName: "chevron.right").font(.system(size: 8, weight: .bold))
-                                        .rotationEffect(.degrees(open ? 90 : 0))
-                                        .foregroundStyle(theme.quiet.opacity(0.8))
-                                        .frame(width: 10)
-                                    Text(verbatim: String(group.year))
-                                        .font(.system(size: 12, weight: .semibold).monospacedDigit())
-                                        .foregroundStyle(onScreen && !open ? theme.accent : theme.quiet)
-                                    Spacer()
-                                }
-                                .padding(.horizontal, 14).frame(height: 30).contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(Text(verbatim: String(group.year)))
-                            .accessibilityValue(open ? Text("已展开") : Text("已折叠"))
-                            .id(group.year)
-                            if open {
-                                ForEach(group.months, id: \.self) { first in
-                                    let month = PlanDate(year: first.year, month: first.month)
-                                    let current = (model.visible ?? today) == month
-                                    Button { pick(first) } label: {
-                                        Text(Self.label(first))
-                                            .font(.system(size: 13, weight: current ? .semibold : .regular))
-                                            .foregroundStyle(current ? theme.accent : theme.ink.opacity(0.62))
-                                            .frame(maxWidth: .infinity, alignment: .leading)
-                                            .padding(.leading, 30).padding(.trailing, 16).frame(height: 28).contentShape(Rectangle())
-                                    }
-                                    .buttonStyle(.plain)
-                                    .id(month)
-                                }
-                            }
-                        }
-                    }
-                    .padding(.bottom, 20)
-                }
-                .scrollIndicators(.never)
-                .onChange(of: model.visible) { old, month in
-                    guard let month else { return }
-                    // Scrolling into another year opens it again (a fold made by hand lasts while the year is off screen).
-                    if old?.year != month.year, chosen[month.year] == false { chosen[month.year] = nil }
-                    withAnimation(reduceMotion ? nil : .smooth(duration: 0.2)) { reader.scrollTo(month, anchor: .center) }
-                }
-                .onChange(of: model.months) { _, _ in
-                    reader.scrollTo(model.visible ?? today, anchor: .center)
-                }
-                .onAppear { reader.scrollTo(model.visible ?? today, anchor: .center) }
-            }
-        }
-    }
-}
 #endif

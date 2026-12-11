@@ -300,7 +300,7 @@ struct DayDocumentView: NSViewRepresentable {
         context.coordinator.builtDark = theme.dark
         if scrolls {
             view.dayRule = NSColor(theme.dayRule)
-            view.gutter = DocScrollView.gutter
+            view.dayHeadings = true
         }
         context.coordinator.autofocused = autofocus
         if autofocus || controller?.textView == nil { controller?.textView = view }
@@ -394,9 +394,8 @@ struct DayDocumentView: NSViewRepresentable {
 /// The document's scroll view. The text keeps a readable width, centered, however wide the window is.
 final class DocScrollView: NSScrollView {
     var scrolls = true
-    /// The journal's date margin, inside the column.
-    static let gutter: CGFloat = 112
-    static let textWidth: CGFloat = 820 + gutter
+    /// The column of writing (the dates are headings in it, not in a margin beside it).
+    static let textWidth: CGFloat = 820
 
     override func tile() {
         super.tile()
@@ -447,6 +446,11 @@ final class DocTextView: NSTextView {
     var gutter: CGFloat = 0 {
         didSet { textContainer?.lineFragmentPadding = gutter; needsDisplay = true }
     }
+    /// The journal layout: each day's date drawn as a heading line above its items.
+    var dayHeadings = false { didSet { needsDisplay = true } }
+    /// The heading line's height (where its date is drawn) and the room above it (the day rule sits there).
+    static let headingHeight: CGFloat = 34
+    static let headingSpaceAbove: CGFloat = 12
 
     override func drawBackground(in rect: NSRect) {
         super.drawBackground(in: rect)
@@ -465,30 +469,25 @@ final class DocTextView: NSTextView {
             let glyph = layout.glyphIndexForCharacter(at: range.location)
             let line = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
             // The heading's line starts with its space above: the rule sits in that space, nearer the day above.
-            let y = (line.minY + origin.y + 3).rounded(.down) + 0.5
+            let y = (line.minY + origin.y + 2).rounded(.down) + 0.5
             NSRect(x: left, y: y - 0.5, width: width, height: 1).intersection(rect).fill()
         }
     }
-    /// Each day's date, in the margin, level with the day's first line.
+    /// Each day's date, drawn in its heading line, above the day's items.
     private func drawGutter(in rect: NSRect) {
-        guard gutter > 0, let layout = layoutManager, let container = textContainer, let storage = textStorage,
+        guard dayHeadings, let layout = layoutManager, let container = textContainer, let storage = textStorage,
               storage.length > 0 else { return }
         let origin = textContainerOrigin
-        // A label hangs below its heading: look a little above what's being drawn for headings whose label reaches in.
-        let visible = rect.offsetBy(dx: -origin.x, dy: -origin.y).insetBy(dx: 0, dy: -60)
+        let visible = rect.offsetBy(dx: -origin.x, dy: -origin.y).insetBy(dx: 0, dy: -Self.headingHeight)
         let glyphs = layout.glyphRange(forBoundingRectWithoutAdditionalLayout: visible, in: container)
         let characters = layout.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
-        let string = storage.string as NSString
         storage.enumerateAttribute(.asmoGutter, in: characters) { value, range, _ in
             guard let label = value as? NSAttributedString else { return }
-            let heading = string.paragraphRange(for: NSRange(location: range.location, length: 0))
-            guard NSMaxRange(heading) < storage.length || heading.location == range.location else { return }
-            // The day's first line: right after the heading.
-            let next = min(NSMaxRange(heading), storage.length - 1)
-            let line = layout.lineFragmentRect(forGlyphAt: layout.glyphIndexForCharacter(at: next), effectiveRange: nil)
-            let used = layout.lineFragmentUsedRect(forGlyphAt: layout.glyphIndexForCharacter(at: next), effectiveRange: nil)
-            let top = origin.y + (NSMaxRange(heading) >= storage.length ? line.maxY : max(line.minY, used.minY))
-            let box = NSRect(x: origin.x, y: top + 2, width: gutter - 16, height: 60)
+            let line = layout.lineFragmentRect(forGlyphAt: layout.glyphIndexForCharacter(at: range.location), effectiveRange: nil)
+            // The heading's line: its space above first, then the room for the date.
+            let size = label.size()
+            let top = origin.y + line.maxY - Self.headingHeight + (Self.headingHeight - size.height) / 2
+            let box = NSRect(x: origin.x + line.minX, y: top, width: max(0, line.width), height: size.height + 2)
             guard box.intersects(rect) else { return }
             label.draw(with: box, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
         }
@@ -1050,12 +1049,13 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
             return text
         }
         if parent.scrolls {
-            // The journal: the date is drawn in the margin, beside the day's first line (see DocTextView); the
-            // heading stays in the text (what the day is, for copying, jumping and saving) as a hairline-high line.
+            // The journal: the date is drawn as the day's heading line, above its items (see DocTextView). The
+            // heading's text stays invisible (what the day is, for copying, jumping and saving); its line only makes
+            // the room the drawn date sits in, so the caret never lands in it.
             let paragraph = NSMutableParagraphStyle()
-            paragraph.maximumLineHeight = 1
-            paragraph.minimumLineHeight = 1
-            paragraph.paragraphSpacingBefore = 16
+            paragraph.maximumLineHeight = DocTextView.headingHeight
+            paragraph.minimumLineHeight = DocTextView.headingHeight
+            paragraph.paragraphSpacingBefore = DocTextView.headingSpaceAbove
             let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 1), .foregroundColor: NSColor.clear,
                                                              .paragraphStyle: paragraph]
             let text = NSMutableAttributedString(string: day.heading, attributes: attributes.merging([
@@ -1079,36 +1079,35 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
         return text
     }
 
-    /// The date in the margin: "11/22 周日" (another year: "25/3/4 周二"; a month's plans: "2027年3月"), today in the
-    /// accent colour with 今天 under it.
+    /// The day's heading as drawn: 「12/9 周三」 (another year: 「25/3/4 周二」; a month's plans: 「2027年3月  这个月里」).
+    /// Today in the accent with 今天 after it, the days gone by in quiet ink, the days ahead in ink.
     private func gutterLabel(_ day: DocDay) -> NSAttributedString {
         let english = Bundle.main.preferredLocalizations.first?.hasPrefix("en") == true
         let date = day.day
         let thisYear = Calendar.current.component(.year, from: .now)
-        let strong = day.isToday ? accent : ink
+        let today = PlanDate.from(.now, calendar: Calendar.current)
+        let past = date.day != nil ? date < today : (date.year, date.month) < (today.year, today.month)
+        let strong = day.isToday ? accent : past ? quiet : ink
         let result = NSMutableAttributedString()
-        let big = NSFont.monospacedDigitSystemFont(ofSize: day.isToday ? 17 : 15, weight: .semibold)
-        let small = NSFont.systemFont(ofSize: 12, weight: .medium)
+        let big = NSFont.systemFont(ofSize: 21, weight: .semibold)
         guard let dayOfMonth = date.day else {
             let month = english ? "\(DateFormatter().shortMonthSymbols[max(0, min(11, date.month - 1))]) \(date.year)"
                 : (date.year == thisYear ? "\(date.month)月" : "\(date.year)年\(date.month)月")
             result.append(NSAttributedString(string: month, attributes: [.font: big, .foregroundColor: strong]))
-            result.append(NSAttributedString(string: "\n" + String(localized: "这个月里"), attributes: [.font: small, .foregroundColor: quiet]))
+            result.append(NSAttributedString(string: "   " + String(localized: "这个月里"),
+                                             attributes: [.font: NSFont.systemFont(ofSize: 15, weight: .medium), .foregroundColor: quiet]))
             return result
         }
         let numbers = (date.year == thisYear ? "" : String(date.year % 100) + "/") + "\(date.month)/\(dayOfMonth)"
         let weekday = date.date(in: Calendar.current).map { value -> String in
             let formatter = DateFormatter()
             formatter.locale = Locale(identifier: english ? "en_US" : "zh_CN")
-            formatter.dateFormat = english ? "EEE" : "EEE"
+            formatter.dateFormat = "EEE"
             return formatter.string(from: value)
         } ?? ""
-        result.append(NSAttributedString(string: numbers, attributes: [.font: big, .foregroundColor: strong]))
-        result.append(NSAttributedString(string: " " + weekday, attributes: [.font: small, .foregroundColor: day.isToday ? accent : quiet]))
-        let relative = day.heading.components(separatedBy: " · ").dropFirst().last
-        if day.isToday || relative != nil {
-            result.append(NSAttributedString(string: "\n" + (relative ?? String(localized: "今天")),
-                                             attributes: [.font: small, .foregroundColor: day.isToday ? accent : quiet]))
+        result.append(NSAttributedString(string: numbers + " " + weekday, attributes: [.font: big, .foregroundColor: strong]))
+        if day.isToday {
+            result.append(NSAttributedString(string: "   " + String(localized: "今天"), attributes: [.font: big, .foregroundColor: accent]))
         }
         return result
     }
@@ -1143,9 +1142,10 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
         case .task, .routine:
             // While writing, items are plain bullets (sub-bullets by depth), like any list in a doc; they become
             // checkboxes once the day is frozen. The bullet is marked so it's never read as part of the title.
-            let glyph = ["•", "◦", "▪", "‣"][min(line.depth, 3)]
+            // A done item: a quiet ✓ in place of its bullet.
+            let glyph = line.done ? "✓" : ["•", "◦", "▪", "‣"][min(line.depth, 3)]
             result.append(NSAttributedString(string: glyph, attributes: base.merging([
-                .foregroundColor: line.done ? quiet : accent.withAlphaComponent(0.85), .asmoCheck: line.id,
+                .foregroundColor: line.done ? quiet : ink.withAlphaComponent(0.8), .asmoCheck: line.id,
                 .cursor: NSCursor.pointingHand,
             ]) { $1 }))
             result.append(NSAttributedString(string: "  ", attributes: base))
@@ -1204,7 +1204,7 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
         let style = ((bodyAttributes[.paragraphStyle] as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle) ?? NSMutableParagraphStyle()
         let mark: String
         switch line.kind {
-        case .task, .routine: mark = ["•", "◦", "▪", "‣"][min(line.depth, 3)] + "  "
+        case .task, .routine: mark = (line.done ? "✓" : ["•", "◦", "▪", "‣"][min(line.depth, 3)]) + "  "
         case .event: mark = "◆ "
         case .occasion: mark = "✦ "
         case .archive: mark = ""
@@ -2023,7 +2023,7 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
     /// A bullet as typed text (it looks like an item's bullet, so nothing shifts when the line becomes one).
     func bullet(depth: Int) -> NSAttributedString {
         let text = NSMutableAttributedString(string: Self.bulletGlyphs[max(0, min(depth, 3))],
-                                             attributes: bodyAttributes.merging([.foregroundColor: accent.withAlphaComponent(0.85)]) { $1 })
+                                             attributes: bodyAttributes.merging([.foregroundColor: ink.withAlphaComponent(0.8)]) { $1 })
         text.append(NSAttributedString(string: "  ", attributes: bodyAttributes))
         return text
     }
