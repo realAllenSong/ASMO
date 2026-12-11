@@ -2,6 +2,11 @@
 
 Every release of ASMO (逐日), newest first. Downloads are on [GitHub Releases](https://github.com/realAllenSong/ASMO/releases). 中文版：[CHANGELOG.zh.md](CHANGELOG.zh.md)
 
+## 2.14.1 · 2026-12-10
+
+- Tables in notes are edited right in the cell: click a cell and type, and the table stays a table. Tab, ↩ and the arrow keys move between cells, Tab in the last cell adds a row, right-click adds or removes rows and columns, and one undo takes back the whole edit.
+- ⌘+ / ⌘- / ⌘0 zoom the whole page, in the days and in notes, and the size is kept between launches.
+
 ## 2.14 · 2026-12-08
 
 - The planner is backed up into the notes folder's `.asmo`; if your notes sync with Git, it goes to your private repo with them. Backups run on their own after changes, or by hand from Settings or `asmo backup`.
