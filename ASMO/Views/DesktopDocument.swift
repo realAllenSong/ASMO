@@ -449,9 +449,15 @@ final class DocTextView: NSTextView {
     }
     /// The journal layout: each day's date drawn as a heading line above its items.
     var dayHeadings = false { didSet { needsDisplay = true } }
-    /// The heading line's height (where its date is drawn) and the room above it (the day rule sits there).
+    /// The heading line's height (where its date is drawn) and the room above it (the day rule sits there). The
+    /// date sits near the top of its line (headingDateTop), so there is more room under it, before the items, than
+    /// over it, as in the design.
     static let headingHeight: CGFloat = 34
-    static let headingSpaceAbove: CGFloat = 12
+    static let headingSpaceAbove: CGFloat = 16
+    static let headingDateTop: CGFloat = 4
+    /// A day with items ends in a short empty writing line, so the rule follows the last item closely; typing in it
+    /// gives it the ordinary line (DocCoordinator.cleanTypingAttributes).
+    static let writingLineHeight: CGFloat = 10
 
     override func drawBackground(in rect: NSRect) {
         super.drawBackground(in: rect)
@@ -487,7 +493,7 @@ final class DocTextView: NSTextView {
             let line = layout.lineFragmentRect(forGlyphAt: layout.glyphIndexForCharacter(at: range.location), effectiveRange: nil)
             // The heading's line: its space above first, then the room for the date.
             let size = label.size()
-            let top = origin.y + line.maxY - Self.headingHeight + (Self.headingHeight - size.height) / 2
+            let top = origin.y + line.maxY - Self.headingHeight + Self.headingDateTop
             let box = NSRect(x: origin.x + line.minX, y: top, width: max(0, line.width), height: size.height + 2)
             guard box.intersects(rect) else { return }
             label.draw(with: box, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
@@ -898,6 +904,21 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
         return [.font: bodyFont, .foregroundColor: ink, .paragraphStyle: paragraph]
     }
 
+    /// The empty writing line that ends a day with items: the body's type, on a short line with no spacing.
+    private var shortWritingAttributes: [NSAttributedString.Key: Any] {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.minimumLineHeight = DocTextView.writingLineHeight
+        paragraph.maximumLineHeight = DocTextView.writingLineHeight
+        paragraph.defaultTabInterval = 26
+        paragraph.tabStops = []
+        return [.font: bodyFont, .foregroundColor: ink, .paragraphStyle: paragraph]
+    }
+
+    static func isShortWritingLine(_ style: Any?) -> Bool {
+        guard let style = style as? NSParagraphStyle else { return false }
+        return style.maximumLineHeight == DocTextView.writingLineHeight && style.minimumLineHeight == DocTextView.writingLineHeight
+    }
+
     // MARK: Building
 
     /// Draws the days again without moving the reader: the cursor keeps its distance from the end (what changes,
@@ -1006,8 +1027,9 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
                 }
                 text.append(note)
             }
-            // One empty line under each day to start writing.
-            text.append(NSAttributedString(string: "\n", attributes: bodyAttributes))
+            // One empty line under each day to start writing (short under a day's items, see writingAttributes).
+            let empty = day.lines.isEmpty && day.notes == nil
+            text.append(NSAttributedString(string: "\n", attributes: empty || !parent.scrolls ? bodyAttributes : shortWritingAttributes))
         }
         storage.setAttributedString(text)
         linkNotes()
@@ -1090,7 +1112,7 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
         let past = date.day != nil ? date < today : (date.year, date.month) < (today.year, today.month)
         let strong = day.isToday ? accent : past ? quiet : ink
         let result = NSMutableAttributedString()
-        let big = NSFont.systemFont(ofSize: 21, weight: .semibold)
+        let big = NSFont.systemFont(ofSize: 17.5, weight: .semibold)
         guard let dayOfMonth = date.day else {
             let month = english ? "\(DateFormatter().shortMonthSymbols[max(0, min(11, date.month - 1))]) \(date.year)"
                 : (date.year == thisYear ? "\(date.month)月" : "\(date.year)年\(date.month)月")
@@ -2267,6 +2289,8 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
         // (English after Chinese came out in PingFang).
         if let font = attributes[.font] as? NSFont { attributes[.font] = Self.bodySized(SharedFonts.base(of: font)) }
         if attributes[.strikethroughStyle] != nil { attributes[.strikethroughStyle] = nil; attributes[.foregroundColor] = ink }
+        // On a day's short writing line, what is typed gets the ordinary line (the line grows as it is written in).
+        if Self.isShortWritingLine(attributes[.paragraphStyle]) { attributes[.paragraphStyle] = bodyAttributes[.paragraphStyle] }
         textView.typingAttributes = attributes
     }
 
