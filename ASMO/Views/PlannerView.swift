@@ -3292,6 +3292,43 @@ struct PlannerView: View {
                     finder.open(on: pageController.textView, useSelection: false)
                     finder.query = String(text.dropFirst(5)); return
                 }
+                // "caret:<text>": the caret at the start of the page line containing <text>. "tabkey" / "backtabkey":
+                // a real Tab / ⇧Tab key press sent to the page's text view (keyDown → interpretKeyEvents).
+                if text.hasPrefix("caret:"), let view = pageController.textView {
+                    var needle = String(text.dropFirst(6)).trimmed
+                    // "caret:@text": at the text itself (after the line's marker); "caret:$text": at the end of its line.
+                    let atText = needle.hasPrefix("@"), atEnd = needle.hasPrefix("$")
+                    if atText || atEnd { needle = String(needle.dropFirst()) }
+                    let range = (view.string as NSString).range(of: needle)
+                    if range.location != NSNotFound {
+                        let line = (view.string as NSString).lineRange(for: NSRange(location: range.location, length: 0))
+                        view.window?.makeFirstResponder(view)
+                        view.setSelectedRange(NSRange(location: atText ? range.location : atEnd ? max(line.location, NSMaxRange(line) - (view.string.hasSuffix("\n") || NSMaxRange(line) < (view.string as NSString).length ? 1 : 0)) : line.location, length: 0))
+                    }
+                    return
+                }
+                // "text:<s>": <s> typed at the caret without a Return. "returnkey": a real Return key press.
+                if text.hasPrefix("text:"), let view = pageController.textView {
+                    view.insertText(String(text.dropFirst(5)).trimmingCharacters(in: .newlines), replacementRange: view.selectedRange()); return
+                }
+                if text.trimmed == "returnkey", let view = pageController.textView {
+                    if let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                                                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: view.window?.windowNumber ?? 0,
+                                                    context: nil, characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36) {
+                        view.keyDown(with: event)
+                    }
+                    return
+                }
+                if text.trimmed == "tabkey" || text.trimmed == "backtabkey", let view = pageController.textView {
+                    let back = text.trimmed == "backtabkey"
+                    if let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: back ? [.shift] : [],
+                                                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: view.window?.windowNumber ?? 0,
+                                                    context: nil, characters: back ? "\u{19}" : "\t", charactersIgnoringModifiers: back ? "\u{19}" : "\t",
+                                                    isARepeat: false, keyCode: 48) {
+                        view.keyDown(with: event)
+                    }
+                    return
+                }
                 if text.trimmed == "findnext" { finder.step(true); return }
                 if text.hasPrefix("findreplace:") { finder.replacing = true; finder.replacement = String(text.dropFirst(12)); return }
                 if text.trimmed == "findclose" { finder.close(); return }

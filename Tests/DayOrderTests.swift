@@ -75,3 +75,18 @@ struct DayOrderTests {
         #expect(stamp > base.addingTimeInterval(10) && stamp < base.addingTimeInterval(20))
     }
 }
+
+struct PendingParentsTests {
+    typealias L = PageLineShape
+    @Test func plainLineWithIndentedItemsBelowIsMadeAnItemFirst() {
+        // 写周报草稿 (item), Rosetta (plain), carryA and carryB (items, tabbed in under it).
+        let lines = [L(isPlain: false, isItem: true, depth: 0), L(isPlain: true, isItem: false, depth: 0),
+                     L(isPlain: false, isItem: true, depth: 1), L(isPlain: false, isItem: true, depth: 1)]
+        #expect(PendingParents.indices(lines) == [1])
+    }
+    @Test func plainLinesNobodyIsIndentedUnderAreLeftAlone() {
+        let lines = [L(isPlain: true, isItem: false, depth: 0), L(isPlain: false, isItem: true, depth: 0),
+                     L(isPlain: true, isItem: false, depth: 1), L(isPlain: false, isItem: true, depth: 1)]
+        #expect(PendingParents.indices(lines).isEmpty)
+    }
+}

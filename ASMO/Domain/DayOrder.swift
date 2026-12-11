@@ -41,3 +41,20 @@ public enum DayOrder {
         return result
     }
 }
+
+/// One line of the page, as far as finding a parent goes.
+public struct PageLineShape: Equatable {
+    public var isPlain: Bool      // typed text that is not an item yet
+    public var isItem: Bool       // a task line
+    public var depth: Int
+    public init(isPlain: Bool, isItem: Bool, depth: Int) { self.isPlain = isPlain; self.isItem = isItem; self.depth = depth }
+}
+
+public enum PendingParents {
+    /// The plain lines that must become items before the lines under them are saved: a plain line with an item
+    /// indented deeper right below it is that item's parent. (Left plain, the item would hang from the last item
+    /// further up the page, and the plain line would later be made below it.)
+    public static func indices(_ lines: [PageLineShape]) -> [Int] {
+        lines.indices.dropLast().filter { lines[$0].isPlain && lines[$0 + 1].isItem && lines[$0 + 1].depth > lines[$0].depth }
+    }
+}

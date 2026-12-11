@@ -1440,6 +1440,22 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
     }
 
     /// Pushes edited item lines to the store, deletes items whose lines are gone, and saves notes.
+    /// A plain line (typed, not yet made an item) with an item indented right below it is that item's parent: it
+    /// becomes an item now, so the lines under it hang from it and not from the last item further up the page.
+    private func commitParentsOfIndented() {
+        guard let view, let storage = view.textStorage else { return }
+        let cursor = view.selectedRange().location
+        var list = paragraphs()
+        let shapes = list.map { PageLineShape(isPlain: $0.id == nil && !$0.isHeading && !$0.isNote && !$0.text.isEmpty && $0.day != nil,
+                                              isItem: !$0.isHeading && $0.kind == .task && $0.id != nil, depth: $0.depth) }
+        for index in PendingParents.indices(shapes).reversed() {
+            let paragraph = list[index]
+            guard let day = paragraph.day, !NSLocationInRange(cursor, paragraph.range) || cursor == paragraph.range.location else { continue }
+            commitLine(paragraph, day: day, parent: parentID(for: index, in: list), storage: storage)
+            list = paragraphs()
+        }
+    }
+
     func syncEdits() {
         guard let view, !applying else { return }
         // This save is running: it is no longer pending (a redraw it causes must not wait on it).
@@ -1448,6 +1464,7 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
         let started = Date.now
         defer { PerfLog.note("syncEdits", since: started) }
         #endif
+        commitParentsOfIndented()
         let list = paragraphs()
         let version = edits
         syncing = true
