@@ -325,11 +325,8 @@ struct DatePeekView: View {
             if rows.isEmpty {
                 Text("这天还没有安排").font(.system(size: 12.5)).foregroundStyle(theme.quiet).padding(.vertical, 4)
             }
-            ForEach($rows) { $row in
-                Button {
-                    row.done.toggle()
-                    toggle(row.id)
-                } label: {
+            ForEach(rows) { row in
+                Button { tap(row.id) } label: {
                     HStack(spacing: 8) {
                         Image(systemName: row.done ? "checkmark.square" : "square")
                             .font(.system(size: 13)).foregroundStyle(theme.quiet)
@@ -364,6 +361,17 @@ struct DatePeekView: View {
         .frame(width: 250, alignment: .leading)
         // The page's own colour, not the popover's material (a card of paper under the date).
         .background(theme.sheet)
+        #if DEBUG
+        // The Debug nav's "peektick:N" ticks row N through the same action as a click on its checkbox.
+        .onAppear { DatePeek.tapRow = { index in if rows.indices.contains(index) { tap(rows[index].id) } } }
+        #endif
+    }
+
+    /// A click on an item's checkbox: ticked here at once, and marked done (or not) in the planner.
+    private func tap(_ id: UUID) {
+        guard let index = rows.firstIndex(where: { $0.id == id }) else { return }
+        rows[index].done.toggle()
+        toggle(id)
     }
 }
 
@@ -388,9 +396,15 @@ enum DatePeek {
     static func close() {
         popover?.close()
         popover = nil
+        #if DEBUG
+        tapRow = nil
+        #endif
     }
 
     #if DEBUG
+    /// Ticks the open peek's row N as its checkbox would (set by the peek when it shows).
+    static var tapRow: ((Int) -> Void)?
+
     /// The peek as a picture (it is a window of its own, which the window snapshot leaves out).
     static func snapshot(to url: URL) {
         guard let view = popover?.contentViewController?.view,

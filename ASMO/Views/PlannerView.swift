@@ -951,7 +951,9 @@ struct PlannerView: View {
             let info = buttons.map { button -> String in
                 let frame = button.convert(button.bounds, to: nil)
                 return "button x=\(frame.minX) w=\(frame.width) top=\(height - frame.maxY) h=\(frame.height)"
-            } + ["window \(window?.frame ?? .zero)", "tab=\(currentTab) calendar=\(calendarShown) focus=\(focus)",
+            } + ["logo button x=\(Self.logoFrame.minX) w=\(Self.logoFrame.width) top=\(Self.logoFrame.minY + 14 - Self.topBarHeight / 2) h=\(Self.logoFrame.height), image top=\(Self.logoFrame.minY + 14 - Self.topBarHeight / 2 + 3) h=24 (window points from the top left, after its offset)",
+                 "content \(window?.contentView?.frame ?? .zero) frame-view height \(height) layout \(window?.contentLayoutRect ?? .zero)",
+                 "window \(window?.frame ?? .zero)", "tab=\(currentTab) calendar=\(calendarShown) focus=\(focus)",
                  "tabs=\(noteTabs.paths)"]
             try? info.joined(separator: "\n").write(to: out, atomically: true, encoding: .utf8)
         }
@@ -964,14 +966,23 @@ struct PlannerView: View {
             // this copy: the real keyboard is not touched). The page takes the cursor first.
             let name = String(command.dropFirst(8))
             guard let view = pageController.textView, let window = view.window else { return }
-            window.makeFirstResponder(view)
+            // The table cell's box keeps the keys while it is open.
+            if !((window.firstResponder as? NSView)?.isDescendant(of: view) == true && window.firstResponder !== view) {
+                window.makeFirstResponder(view)
+            }
             let parts = name.split(separator: "+").map(String.init)
             var flags: NSEvent.ModifierFlags = []
             if parts.contains("cmd") { flags.insert(.command) }
             if parts.contains("shift") { flags.insert(.shift) }
             let key = parts.last ?? ""
-            let characters = key == "esc" ? "\u{1b}" : key
-            let code: UInt16 = ["esc": 53, "w": 13, "1": 18, "2": 19, "3": 20, "p": 35, "]": 30, "[": 33, "\\": 42, "f": 3][key] ?? 0
+            // Arrows and Return as the keyboard sends them (the page's caret rules look at the key that moved it).
+            let special: [String: (String, UInt16)] = [
+                "esc": ("\u{1b}", 53), "return": ("\r", 36), "up": ("\u{F700}", 126), "down": ("\u{F701}", 125),
+                "left": ("\u{F702}", 123), "right": ("\u{F703}", 124), "=": ("=", 24), "-": ("-", 27), "0": ("0", 29),
+            ]
+            let characters = special[key]?.0 ?? key
+            let code: UInt16 = special[key]?.1 ?? ["w": 13, "1": 18, "2": 19, "3": 20, "p": 35, "]": 30, "[": 33, "\\": 42, "f": 3][key] ?? 0
+            if ["up", "down", "left", "right"].contains(key) { flags.insert([.numericPad, .function]) }
             guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
                                                windowNumber: window.windowNumber, context: nil, characters: characters,
                                                charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code) else { return }
@@ -981,6 +992,13 @@ struct PlannerView: View {
                 if window.performKeyEquivalent(with: event) { return }
                 if NSApp.mainMenu?.performKeyEquivalent(with: event) == true { return }
             }
+            // Arrows go through the app's event queue, so the page sees them as the current event (its caret rules
+            // ask which key moved the caret). The window becomes key in the app, without coming to the front.
+            if ["up", "down", "left", "right"].contains(key) {
+                window.makeKey()
+                NSApp.postEvent(event, atStart: false)
+                return
+            }
             window.sendEvent(event)
         } else if command.hasPrefix("peek:") {
             let key = String(command.dropFirst(5))
@@ -989,6 +1007,18 @@ struct PlannerView: View {
                 try? "no date".write(to: out, atomically: true, encoding: .utf8); return
             }
             view.peekDate(at: at, jump: false)
+        } else if command.hasPrefix("tab:size:") {
+            // "tab:size:1100,800": the window resized to that (as dragging its corner would).
+            let parts = command.dropFirst(9).split(separator: ",").compactMap { Double($0) }
+            guard parts.count == 2, let window = pageController.textView?.window ?? NSApp.windows.first(where: { $0.title == AppName.window }) else { return }
+            var frame = window.frame
+            frame.origin.y += frame.height - parts[1]
+            frame.size = NSSize(width: parts[0], height: parts[1])
+            window.setFrame(frame, display: true)
+        } else if command.hasPrefix("peektick:") {
+            // "peektick:0": tick the open peek's first item, as a click on its checkbox does (DatePeekView.tap).
+            guard let tap = DatePeek.tapRow else { try? "no peek".write(to: out, atomically: true, encoding: .utf8); return }
+            tap(Int(command.dropFirst(9)) ?? 0)
         } else if command.hasPrefix("popshot:") {
             DatePeek.snapshot(to: URL(fileURLWithPath: String(command.dropFirst(8))))
         } else if command.hasPrefix("hit:") {
@@ -1307,6 +1337,40 @@ struct PlannerView: View {
             case "repeat": pageController.makeRepeating()
             default: break
             }
+        case "zoominfo":
+            // "zoominfo": the zoom, the page's width, the visible width and the column's width → asmo-ed.txt.
+            let scroll = view.enclosingScrollView
+            let info = String(format: "zoom %.2f page %.0f clip %.0f column %.0f inset %.0f window %.0f", scroll?.magnification ?? 0, view.frame.width,
+                              scroll?.contentView.bounds.width ?? 0, view.textContainer?.size.width ?? 0, view.textContainerInset.width,
+                              view.window?.frame.width ?? 0)
+            try? info.write(to: out, atomically: true, encoding: .utf8)
+            return
+        case "where":
+            // "where": the caret's place and its paragraph's text → asmo-ed.txt.
+            let caret = view.selectedRange()
+            let paragraph = string.paragraphRange(for: NSRange(location: min(caret.location, max(0, string.length - 1)), length: 0))
+            try? "caret \(caret.location),\(caret.length) at \(caret.location - paragraph.location) in [\(string.substring(with: paragraph).replacingOccurrences(of: "\n", with: "⏎"))]"
+                .write(to: out, atomically: true, encoding: .utf8)
+            return
+        case "lines":
+            // "lines": every paragraph with its line fragment (top and height, page points), spacing and kind, to
+            // see where the room between items and days comes from.
+            guard let layout = view.layoutManager else { return }
+            var lines: [String] = []
+            var location = 0
+            while location < string.length {
+                let range = string.paragraphRange(for: NSRange(location: location, length: 0))
+                location = NSMaxRange(range)
+                let rect = layout.lineFragmentRect(forGlyphAt: layout.glyphIndexForCharacter(at: range.location), effectiveRange: nil)
+                let style = storage.attribute(.paragraphStyle, at: range.location, effectiveRange: nil) as? NSParagraphStyle
+                let kind = storage.attribute(.asmoDay, at: range.location, effectiveRange: nil) != nil ? "D"
+                    : storage.attribute(NSAttributedString.Key("asmo.line"), at: range.location, effectiveRange: nil) != nil ? "I" : "T"
+                let text = string.substring(with: range).replacingOccurrences(of: "\n", with: "⏎").prefix(24)
+                lines.append(String(format: "%@ y=%.0f h=%.0f before=%.0f after=%.0f max=%.0f ", kind, rect.minY, rect.height,
+                                    style?.paragraphSpacingBefore ?? -1, style?.paragraphSpacing ?? -1, style?.maximumLineHeight ?? -1) + text)
+            }
+            try? lines.joined(separator: "\n").write(to: out, atomically: true, encoding: .utf8)
+            return
         case "dump":
             var lines: [String] = []
             var location = 0
@@ -1505,6 +1569,13 @@ struct PlannerView: View {
         .buttonStyle(.plain)
         // Level with the window's own buttons (centred 14 points down), not with the taller formatting bar.
         .offset(y: 14 - Self.topBarHeight / 2)
+        #if DEBUG
+        // Where the logo is in the window, for "tab:info" (the window snapshot leaves out the window's buttons).
+        .background { GeometryReader { proxy in
+            Color.clear.onAppear { Self.logoFrame = proxy.frame(in: .global) }
+                .onChange(of: proxy.frame(in: .global)) { _, frame in Self.logoFrame = frame }
+        } }
+        #endif
         .keyboardShortcut("\\", modifiers: .command)
         .help(focus ? String(localized: "离开专注写作 ⌘\\") : String(localized: "专注写作 ⌘\\"))
         .accessibilityLabel(Text(focus ? String(localized: "离开专注写作 ⌘\\") : String(localized: "专注写作 ⌘\\")))
@@ -1577,6 +1648,10 @@ struct PlannerView: View {
         .padding(.leading, Self.windowButtonsWidth).padding(.trailing, 16)
         .background { WindowDragArea() }
     }
+
+    #if DEBUG
+    nonisolated(unsafe) static var logoFrame: CGRect = .zero
+    #endif
 
     /// The top bar's height, and the room the window's own buttons take at its left.
     static let topBarHeight: CGFloat = 40
@@ -3506,9 +3581,9 @@ struct PlannerView: View {
                 // The window's tabs: "tab:home", "tab:days", "tab:note:PATH", "tab:cal" / "tab:paper" (日程 as
                 // calendar or document), "focus" (toggles), "peek:2026-12-12" (the date peek of the first date on
                 // that day in the open note; "peek:" the first date), "popshot:/path.png" (the peek as a picture),
-                // "hit:X,Y" (what a click at that point of the window would reach → asmo-ed.txt), "search:TEXT".
-        if text.hasPrefix("tab:") || text.hasPrefix("peek:") || text.hasPrefix("popshot:") || text.hasPrefix("hit:")
-                    || text.hasPrefix("search:") || text.trimmed == "focus" {
+                // "peektick:N" (ticks the peek's item N as its checkbox does), "hit:X,Y" (what a click at that point of the window would reach → asmo-ed.txt), "search:TEXT".
+                if text.hasPrefix("tab:") || text.hasPrefix("peek:") || text.hasPrefix("peektick:") || text.hasPrefix("popshot:")
+                    || text.hasPrefix("hit:") || text.hasPrefix("search:") || text.trimmed == "focus" {
                     debugTabs(text.trimmingCharacters(in: .newlines)); return
                 }
                 // "note:open:PATH" opens a note; "note:days" goes back; "note:find" opens ⌘P; "note:rewrite" opens
