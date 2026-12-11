@@ -579,6 +579,13 @@ struct NoteEditorView: NSViewRepresentable {
                     style.tailIndent = -12
                     attributes[.paragraphStyle] = style
                     attributes[.noteDraw] = "callout:" + type
+                } else if case .callout(let type, let first)? = block?.block, NoteTextView.isLede(type) {
+                    // A summary reads as a quiet first paragraph under the title: no box, no bar, no colour; its
+                    // 「摘要」 line folds away unless the caret is in it.
+                    let style = paragraph(before: 0, after: 0, indent: 0)
+                    if first && !showMarks { style.maximumLineHeight = 1; style.minimumLineHeight = 1 }
+                    attributes[.paragraphStyle] = style
+                    attributes[.foregroundColor] = quiet
                 } else if case .callout(let type, let first)? = block?.block {
                     let style = paragraph(before: first ? 4 : 0, after: 0, indent: 16)
                     style.tailIndent = -12
@@ -645,6 +652,10 @@ struct NoteEditorView: NSViewRepresentable {
             let string = storage.string as NSString
             let text = string.substring(with: line.range)
             if first, let callout = NoteMarkdown.callout(text) {
+                if NoteTextView.isLede(callout.type) {
+                    if showMarks { storage.addAttribute(.foregroundColor, value: quiet, range: line.range) } else { hide(line.range, in: storage) }
+                    return
+                }
                 let colour = NoteTextView.calloutColour(callout.type)
                 let marker = NSRange(location: line.range.location + callout.marker.location, length: callout.marker.length)
                 let title = NSRange(location: line.range.location + callout.title.location, length: callout.title.length)
@@ -1401,6 +1412,9 @@ final class NoteTextView: NSTextView {
     func picture(at point: NSPoint) -> (key: Int, picture: DrawnPicture)? {
         drawn.first { $0.value.rect.contains(point) }.map { ($0.key, $0.value) }
     }
+
+    /// Summaries (摘要) are drawn as a quiet lede, not a coloured box.
+    static func isLede(_ type: String) -> Bool { ["abstract", "summary", "tldr"].contains(type.lowercased()) }
 
     /// A callout's colour, by its kind (as Obsidian colours them).
     static func calloutColour(_ type: String) -> NSColor {
