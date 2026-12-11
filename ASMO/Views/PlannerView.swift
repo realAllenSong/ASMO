@@ -3760,6 +3760,7 @@ struct PlannerView: View {
         DocActions(
             commit: { text, day, page, parent, done in commitDocumentLine(text, day: day, page: page, parent: parent, done: done) },
             update: { line, text, day, parent in updateDocumentLine(line, text: text, day: day, parent: parent) },
+            arrange: { day, order, changed in arrangeDocumentLines(order, changed: changed) },
             toggle: { line, day in
                 if line.kind == .task, let task = tasks.first(where: { $0.id.uuidString == line.id }) {
                     withAnimation(reduceMotion ? nil : .smooth(duration: 0.2)) { task.completed.toggle(); persist() }
@@ -4206,6 +4207,21 @@ struct PlannerView: View {
         guard trimmed.hasPrefix(label + " ") else { return nil }
         let words = String(trimmed.dropFirst(label.count)).trimmed
         return words.isEmpty ? nil : words
+    }
+
+    /// The page's order of a day's items becomes the stored order (see `DayOrder`).
+    private func arrangeDocumentLines(_ order: [(id: UUID, parent: UUID?)], changed: Set<UUID>) {
+        // Read from the store itself: an item made a moment ago may not be in the query yet.
+        let ids = order.map(\.id)
+        let found = (try? context.fetch(FetchDescriptor<TaskRecord>(predicate: #Predicate { ids.contains($0.id) }))) ?? []
+        let byID = Dictionary(found.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let items = order.compactMap { entry in byID[entry.id].map {
+            DayOrderItem(id: $0.id, parent: entry.parent, timed: $0.schedule?.hour != nil, createdAt: $0.createdAt)
+        } }
+        let stamps = DayOrder.restamp(items, changed: changed)
+        guard !stamps.isEmpty else { return }
+        for (id, stamp) in stamps { byID[id]?.createdAt = stamp }
+        persist()
     }
 
     /// An item line was edited in the document: its text (with any time typed in it) becomes the item.

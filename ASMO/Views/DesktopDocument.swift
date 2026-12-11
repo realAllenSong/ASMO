@@ -50,6 +50,9 @@ struct DocActions {
     /// `page` is the day the line was written under: "明天" counts from it, even when the line goes to another day.
     var commit: (_ text: String, _ day: PlanDate, _ page: PlanDate, _ parent: UUID?, _ done: Bool) -> [DocLine]?
     var update: (_ line: DocLine, _ text: String, _ day: PlanDate, _ parent: UUID?) -> Void
+    /// The day's items in the order the page has them (with the parent each hangs under): the store keeps that
+    /// order, so organizing and redrawing put nothing anywhere else. `changed` are the lines just written or moved.
+    var arrange: (_ day: PlanDate, _ order: [(id: UUID, parent: UUID?)], _ changed: Set<UUID>) -> Void = { _, _, _ in }
     var toggle: (_ line: DocLine, _ day: PlanDate) -> Void
     /// An item deleted from the page came back (⌘Z): put it back in the store. False if it can't be.
     var restore: (_ id: String) -> Bool = { _ in false }
@@ -826,6 +829,8 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
     private var removedHere: [String: Date] = [:]
     /// What each item line last pushed to the store (unchanged lines are skipped).
     private var synced: [String: String] = [:]
+    /// The id of the item line above each item line as last saved.
+    private var syncedAfter: [String: String] = [:]
     /// The page's free writing as last saved, per day (unchanged writing isn't re-encoded on every pause).
     private var savedNotes: [PlanDate: (text: NSAttributedString?, pending: [String])] = [:]
 
@@ -1449,8 +1454,15 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
         defer { syncing = false }
         var present = Set<String>()
         let cursor = view.selectedRange().location
+        // Where each item line stands (under which item, after which line): a move changes it. The page's order is
+        // what the store keeps, so moved and new lines are stamped into their place after this pass.
+        var placed: [PlanDate: [(id: UUID, parent: UUID?)]] = [:]
+        var placedChanged: [PlanDate: Set<UUID>] = [:]
+        var previousLine = ""
         for (index, paragraph) in list.enumerated() where !paragraph.isHeading {
             guard let id = paragraph.id, let kind = paragraph.kind, let day = paragraph.day else { continue }
+            let after = previousLine
+            previousLine = id
             present.insert(id)
             // A line deleted here is back (undo): its item comes back with it.
             if removedHere[id] != nil {
@@ -1469,6 +1481,11 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
             let format = titleFormat(in: paragraph.range)
             let parentLine = parentID(for: index, in: list)
             let signature = "\(paragraph.text)|\(paragraph.depth)|\(parentLine?.uuidString ?? "")|\(format.style ?? "")|\(format.struck)|\(day.key)"
+            if kind == .task, let uuid = UUID(uuidString: id) {
+                placed[day, default: []].append((uuid, parentLine))
+                if synced[id] != signature || syncedAfter[id] != after { placedChanged[day, default: []].insert(uuid) }
+            }
+            syncedAfter[id] = after
             if synced[id] == signature { continue }
             synced[id] = signature
             let line = DocLine(kind: kind, id: id, depth: paragraph.depth, title: paragraph.text)
@@ -1477,6 +1494,7 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
             // Striking the whole of an item through is how a doc says "done" (there are no checkboxes while writing).
             parent.actions.strike(line, day, format.struck)
         }
+        for (day, order) in placed { if let changed = placedChanged[day] { parent.actions.arrange(day, order, changed) } }
         // The store's answers above can redraw the page (an item just made appears on its day): what counts as
         // "its line is gone" is the page as it is now, never the list read before. (Reading the old list here
         // once deleted an item the moment it was drawn.)
@@ -1608,8 +1626,11 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
     /// The lines as drawn match the store: remember them, so the next save only pushes what's edited after.
     private func markSynced() {
         let list = paragraphs()
+        var previousLine = ""
         for (index, paragraph) in list.enumerated() where !paragraph.isHeading {
             guard let id = paragraph.id, let day = paragraph.day else { continue }
+            syncedAfter[id] = previousLine
+            previousLine = id
             let format = titleFormat(in: paragraph.range)
             synced[id] = "\(paragraph.text)|\(paragraph.depth)|\(parentID(for: index, in: list)?.uuidString ?? "")|\(format.style ?? "")|\(format.struck)|\(day.key)"
         }
