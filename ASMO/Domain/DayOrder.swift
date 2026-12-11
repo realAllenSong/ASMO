@@ -42,19 +42,37 @@ public enum DayOrder {
     }
 }
 
-/// One line of the page, as far as finding a parent goes.
+/// One line of a day's page, as far as where it hangs goes.
 public struct PageLineShape: Equatable {
-    public var isPlain: Bool      // typed text that is not an item yet
-    public var isItem: Bool       // a task line
     public var depth: Int
-    public init(isPlain: Bool, isItem: Bool, depth: Int) { self.isPlain = isPlain; self.isItem = isItem; self.depth = depth }
+    /// A line that is (or is about to be) an item. Headings, notes, quotes, routines and calendar lines hold none.
+    public var isItem: Bool
+    /// Nothing written on it.
+    public var isBlank: Bool
+    public init(depth: Int, isItem: Bool, isBlank: Bool = false) { self.depth = depth; self.isItem = isItem; self.isBlank = isBlank }
 }
 
-public enum PendingParents {
-    /// The plain lines that must become items before the lines under them are saved: a plain line with an item
-    /// indented deeper right below it is that item's parent. (Left plain, the item would hang from the last item
-    /// further up the page, and the plain line would later be made below it.)
-    public static func indices(_ lines: [PageLineShape]) -> [Int] {
-        lines.indices.dropLast().filter { lines[$0].isPlain && lines[$0 + 1].isItem && lines[$0 + 1].depth > lines[$0].depth }
+/// The page is the outline: a line hangs from the nearest written line above it, in the same day, with a smaller
+/// depth, whether or not that line has been saved as an item yet.
+public enum PageParents {
+    /// The index of the line that `index` hangs from, in `lines` (one day's lines, top to bottom). Nil at the top
+    /// level, and when that nearest shallower line holds no items.
+    public static func parent(of index: Int, in lines: [PageLineShape]) -> Int? {
+        parent(depth: lines[index].depth, above: lines[..<index].reversed()).map { index - 1 - $0 }
+    }
+
+    /// The same, from the lines above a line of `depth`, nearest first (up to the day's start): the position in
+    /// `above` of the line it hangs from.
+    public static func parent(depth: Int, above: some Sequence<PageLineShape>) -> Int? {
+        guard depth > 0 else { return nil }
+        for (offset, line) in above.enumerated() where !line.isBlank && line.depth < depth {
+            return line.isItem ? offset : nil
+        }
+        return nil
+    }
+
+    /// Every item line of the day, in page order, with the line it hangs from.
+    public static func items(_ lines: [PageLineShape]) -> [(line: Int, parent: Int?)] {
+        lines.indices.filter { lines[$0].isItem && !lines[$0].isBlank }.map { ($0, parent(of: $0, in: lines)) }
     }
 }

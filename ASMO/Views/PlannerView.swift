@@ -190,9 +190,8 @@ struct PlannerView: View {
     @State private var organizeTick = 0
     /// Bumped to redraw the open page from storage (after undoing an organize pass).
     @State private var pageRebuild = 0
-    /// The page's microphone: transcribing what was said, then organizing it (shown in the status pill).
+    /// The page's microphone: transcribing what was said (shown in the status pill).
     @State private var pageTranscribing = false
-    @State private var voiceOrganizing = false
     /// The Apple Intelligence assistant (iPhone) is working on what was typed or said.
     /// Mac home: "paper" (one continuous document, like a doc you just write in) or "calendar".
     @AppStorage("macHome") private var macHome = "paper"
@@ -213,9 +212,6 @@ struct PlannerView: View {
     /// Something said or typed in the bar is being organized by the model.
     /// Debug builds: "pill:listening|transcribing|organizing|off" shows the voice pill without a microphone.
     @State private var debugVoicePhase: VoicePhase?
-    @State private var documentOrganizing = false
-    /// Pages organizing right now (each day's box organizes on its own).
-    @State private var organizingPages = 0
     /// The writing view's first day (the day it was opened on); it lists the days around it, each in its own box.
     @State private var writingFrom: PlanDate?
     /// The writing view has scrolled to its day (it stays hidden until then, so it never shows a jump).
@@ -292,12 +288,12 @@ struct PlannerView: View {
         #endif
     }
 
-    /// The voice status pill: the page's microphone listening / transcribing, or spoken writing being organized.
+    /// The voice status pill: the page's microphone listening / transcribing, or the assistant working.
     private var voicePhase: VoicePhase? {
         if let debugVoicePhase { return debugVoicePhase }
         if pageController.recording { return .listening }
         if pageTranscribing { return .transcribing }
-        if (voiceOrganizing && documentOrganizing) || assistantWorking { return .organizing }
+        if assistantWorking { return .organizing }
         return nil
     }
 
@@ -559,7 +555,6 @@ struct PlannerView: View {
             if notice != nil || voicePhase != nil { bottomControls }
         }
         #endif
-        .onChange(of: documentOrganizing) { _, busy in if !busy { voiceOrganizing = false } }
         .sheet(item: $editingRoutine) { routine in
             RoutineEditor(routine: routine, theme: theme,
                           save: { title, days in updateRoutine(routine, title: title, weekdays: days); editingRoutine = nil },
@@ -713,11 +708,6 @@ struct PlannerView: View {
         #endif
         Task {
             try? await Task.sleep(for: .milliseconds(120))
-            var waited = 0
-            while documentOrganizing && waited < 200 {
-                try? await Task.sleep(for: .milliseconds(100))
-                waited += 1
-            }
             // Back on the overview at the day that was being written.
             let last = editingDay ?? day
             instantly { selected = last; agendaDayExpanded = true; journalScroll.scrollTo(id: last, anchor: .top) }
@@ -844,7 +834,7 @@ struct PlannerView: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("pageMic")
-            if documentOrganizing || finishingEdit {
+            if finishingEdit {
                 ProgressView().controlSize(.small).tint(theme.accent)
             }
             Spacer(minLength: 0)
@@ -1023,6 +1013,18 @@ struct PlannerView: View {
                 }
                 view.mouseDown(with: down)
             }
+        case "checkclick":
+            // "checkclick:<words>": "click" on the bullet of the line holding <words>.
+            guard let range = find(rest), let layout = view.layoutManager, let container = view.textContainer else { return }
+            let line = string.paragraphRange(for: range)
+            var bullet: NSRange?
+            storage.enumerateAttribute(.asmoCheck, in: line) { value, found, stop in
+                if value != nil { bullet = found; stop.pointee = true }
+            }
+            guard let bullet else { return }
+            let rect = layout.boundingRect(forGlyphRange: layout.glyphRange(forCharacterRange: bullet, actualCharacterRange: nil), in: container)
+            let origin = view.textContainerOrigin
+            debugEdit("click:\(rect.midX + origin.x)|\(rect.midY + origin.y)")
         case "cell", "cellkeys", "cellstate", "tablemenu":
             // "cell:N|R|C" writes in row R, column C of the note's Nth table; "cellkeys:TEXT" types into the box
             // (⏎ Return, ⇧ next character with shift is a new line, ⇥ Tab, ⇤ ⇧Tab, ⎋ Esc, ↑ ↓ ← → arrows);
@@ -1530,11 +1532,8 @@ struct PlannerView: View {
             // switching never moves what is below.
             .frame(height: 38)
             .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 4)
-            ZStack(alignment: .top) {
-                Rectangle().fill(theme.line.opacity(0.6)).frame(height: 1)
-                if documentOrganizing { ProgressView().progressViewStyle(.linear).tint(theme.accent).frame(height: 2) }
-            }
-            .frame(height: 2)
+            Rectangle().fill(theme.line.opacity(0.6)).frame(height: 1)
+                .frame(height: 2, alignment: .top)
             let days = documentDays(paperDays)
             HStack(spacing: 0) {
                 if !writingFocused {
@@ -1577,7 +1576,7 @@ struct PlannerView: View {
                 } else {
                 DayDocumentView(days: days, anchor: paperFocus ?? clock.today, jump: paperJump, theme: theme,
                                 actions: documentActions, controller: pageController, organizeRequest: organizeTick,
-                                rebuildRequest: pageRebuild, autofocus: true, minHeight: 600, organizeWhenIdle: true,
+                                rebuildRequest: pageRebuild, autofocus: true, minHeight: 600,
                                 scrolls: true, visibleDay: { [paperContentsModel] day in
                                     let month = PlanDate(year: day.year, month: day.month)
                                     if paperContentsModel.visible != month { paperContentsModel.visible = month }
@@ -1907,7 +1906,7 @@ struct PlannerView: View {
         docDay.showsHeading = false
         let relative = [0: String(localized: " · 今天"), 1: String(localized: " · 明天"), -1: String(localized: " · 昨天")][dayDelta(clock.today, day) ?? 99] ?? ""
         _ = relative
-        return DayEditorSheet(organizing: documentOrganizing, theme: theme, close: { closeDocument() }) {
+        return DayEditorSheet(theme: theme, close: { closeDocument() }) {
             PageToolbar(controller: pageController, theme: theme)
         } content: {
             DayDocumentView(days: [docDay], anchor: day, theme: theme, actions: documentActions,
@@ -3307,9 +3306,17 @@ struct PlannerView: View {
                     }
                     return
                 }
+                // The keys below reach the view without going through the app's event loop, so the undo group a real
+                // key press closes when its event ends is closed here (otherwise one ⌘Z takes back every command).
+                func endEvent(_ view: NSTextView) {
+                    let end = NSSelectorFromString("_processEndOfEventNotification:")
+                    if let undo = view.undoManager, undo.responds(to: end) { undo.perform(end, with: nil) }
+                }
                 // "text:<s>": <s> typed at the caret without a Return. "returnkey": a real Return key press.
                 if text.hasPrefix("text:"), let view = pageController.textView {
-                    view.insertText(String(text.dropFirst(5)).trimmingCharacters(in: .newlines), replacementRange: view.selectedRange()); return
+                    view.insertText(String(text.dropFirst(5)).trimmingCharacters(in: .newlines), replacementRange: view.selectedRange())
+                    endEvent(view)
+                    return
                 }
                 if text.trimmed == "returnkey", let view = pageController.textView {
                     if let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
@@ -3317,6 +3324,7 @@ struct PlannerView: View {
                                                     context: nil, characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36) {
                         view.keyDown(with: event)
                     }
+                    endEvent(view)
                     return
                 }
                 if text.trimmed == "tabkey" || text.trimmed == "backtabkey", let view = pageController.textView {
@@ -3327,6 +3335,7 @@ struct PlannerView: View {
                                                     isARepeat: false, keyCode: 48) {
                         view.keyDown(with: event)
                     }
+                    endEvent(view)
                     return
                 }
                 if text.trimmed == "findnext" { finder.step(true); return }
@@ -3414,6 +3423,7 @@ struct PlannerView: View {
                     let responder = testWindow?.firstResponder
                     let info = "key=\(NSApp.keyWindow != nil) main=\(NSApp.mainWindow != nil) responder=\(String(describing: responder.map { type(of: $0) })) "
                         + "canUndo=\(responder?.undoManager?.canUndo ?? false) action=\(responder?.undoManager?.undoActionName ?? "-") "
+                        + "level=\(responder?.undoManager?.groupingLevel ?? -1) "
                         + "batch=\(OrganizeBatch.last != nil)"
                     let url = AppPaths.caches.appendingPathComponent("asmo-tasks.txt")
                     try? info.write(to: url, atomically: true, encoding: .utf8)
@@ -3473,10 +3483,11 @@ struct PlannerView: View {
     // MARK: The document
 
     /// Organizes a page's leftover writing after you've left it: judged lines become items (removed from the
-    /// page), thoughts stay. Works from storage, so leaving is instant.
+    /// page), thoughts stay. Works from storage, so leaving is instant. iPhone only: on the Mac the page itself
+    /// makes every typed line an item, word for word, and nothing is judged.
     private func organizeStoredPage(_ day: PlanDate) async {
-        // An organize started inside the page is still running: it files its own results when it returns.
-        guard !documentOrganizing, openPageDay != day,
+        #if os(iOS)
+        guard openPageDay != day,
               let page = dayPage(day.key), let raw = page.pendingRaw,
               documentDay != day else { return }
         // Quotes, headings-in-text and bare links stay as written, the same as on the open page.
@@ -3486,6 +3497,7 @@ struct PlannerView: View {
         guard !lines.isEmpty else { return }
         let judgements = await PageOrganizer.shared.judge(lines, context: organizeContext(for: day, text: lines.joined(separator: "\n")), clock: pageClock(day))
         fileJudgements(lines: lines, judgements: judgements, day: day)
+        #endif
     }
 
     /// Files organized lines of a page that is no longer open: items go to their days, the lines leave the page.
@@ -3573,8 +3585,7 @@ struct PlannerView: View {
                     let heard = try await voice.finish(locale: Locale(identifier: voiceLocale))
                     guard !heard.trimmed.isEmpty else { announce(String(localized: "没有听清，请再说一次")); return }
                     pageController.insert(heard + "\n")
-                    // Organize what was said right away (with the rest of the page as context), visibly.
-                    voiceOrganizing = true
+                    // Saved right away, like typing.
                     organizeTick += 1
                 } catch {
                     announce(error.localizedDescription)
@@ -3856,29 +3867,6 @@ struct PlannerView: View {
                     persist()
                 }
             },
-            dayOf: { text, page, fallback in
-                // "piece|clause": the piece's own date wins, then the clause's, then the fallback.
-                for candidate in text.replacingOccurrences(of: Dictation.wholeMarker, with: "").components(separatedBy: "|") {
-                    for item in Dictation.items(candidate, clock: pageClock(page), defaultDay: fallback) {
-                        if case .task(let draft) = item, let date = draft.schedule, date.day != nil, date.dayOnly != fallback {
-                            return date.dayOnly
-                        }
-                    }
-                }
-                return fallback
-            },
-            moved: { count, day in announce(count == 1 ? String(localized: "已记到 \(friendlyDay(day))") : String(localized: "\(count) 件记到了 \(friendlyDay(day))")) },
-            classify: { lines, day in
-                await PageOrganizer.shared.judge(lines, context: organizeContext(for: day, text: lines.joined(separator: "\n")), clock: pageClock(day))
-            },
-            revise: { ref, piece, done, page in reviseItem(ref, piece: piece, done: done, page: page) },
-            batch: { day, begin in if begin { beginOrganizeBatch(day) } else { endOrganizeBatch(quiet: false) } },
-            undoOrganize: { if let batch = OrganizeBatch.last { undoOrganize(batch) } },
-            organizing: { busy in
-                organizingPages = max(0, organizingPages + (busy ? 1 : -1))
-                documentOrganizing = organizingPages > 0
-            },
-            fileLater: { lines, judgements, day in fileJudgements(lines: lines, judgements: judgements, day: day) },
             navigate: { step in stepDocument(step) },
             focused: { day in
                 // The cursor moved to another day's box: that day is the one being written.
@@ -3925,7 +3913,7 @@ struct PlannerView: View {
     private func commitDocumentLine(_ text: String, day: PlanDate, page: PlanDate? = nil, parent: UUID?, done: Bool = false) -> [DocLine]? {
         // A copy of a drawn line ("✦ 奶奶生日", "◆ 会议") is never made an item: it stays as words on the page.
         // (A birthday shown on two years' days once came back as dozens of to-dos dated a year ahead.)
-        if DrawnLine.copied(text) != nil { return nil }
+        if DrawnLine.copied(text.replacingOccurrences(of: Dictation.verbatimMarker, with: "")) != nil { return nil }
         let relative = pageClock(organizingBase ?? page ?? editingDay ?? documentDay ?? day)
         if text.hasPrefix(Dictation.verbatimMarker) {
             return commitWrittenLine(String(text.dropFirst(Dictation.verbatimMarker.count)), day: day, clock: relative, parent: parent, done: done)

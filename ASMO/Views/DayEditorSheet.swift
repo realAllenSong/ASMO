@@ -1,9 +1,8 @@
 import SwiftUI
 
 /// Writing a day: a centered page over the calendar, like opening a doc. Esc, ✕ or a click outside closes it,
-/// and what was written is organized onto the calendar.
+/// and what was written is saved onto the calendar.
 struct DayEditorSheet<Toolbar: View, Content: View>: View {
-    let organizing: Bool
     let theme: PlannerTheme
     let close: () -> Void
     @ViewBuilder let toolbar: () -> Toolbar
@@ -24,13 +23,8 @@ struct DayEditorSheet<Toolbar: View, Content: View>: View {
                         HStack { Spacer(); closeButton }
                     }
                     .padding(.horizontal, 14).padding(.top, 14).padding(.bottom, 10)
-                    ZStack(alignment: .top) {
-                        Rectangle().fill(theme.line.opacity(0.6)).frame(height: 1)
-                        if organizing {
-                            ProgressView().progressViewStyle(.linear).tint(theme.accent).frame(height: 2)
-                        }
-                    }
-                    .frame(height: 2)
+                    Rectangle().fill(theme.line.opacity(0.6)).frame(height: 1)
+                        .frame(height: 2, alignment: .top)
                     ScrollView {
                         content()
                             .padding(.horizontal, 30).padding(.top, 14).padding(.bottom, 60)
@@ -46,7 +40,6 @@ struct DayEditorSheet<Toolbar: View, Content: View>: View {
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(theme.line) }
-                .animation(.smooth(duration: 0.2), value: organizing)
             }
         }
     }

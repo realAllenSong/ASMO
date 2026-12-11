@@ -76,17 +76,79 @@ struct DayOrderTests {
     }
 }
 
-struct PendingParentsTests {
+struct PageParentsTests {
     typealias L = PageLineShape
-    @Test func plainLineWithIndentedItemsBelowIsMadeAnItemFirst() {
-        // 写周报草稿 (item), Rosetta (plain), carryA and carryB (items, tabbed in under it).
-        let lines = [L(isPlain: false, isItem: true, depth: 0), L(isPlain: true, isItem: false, depth: 0),
-                     L(isPlain: false, isItem: true, depth: 1), L(isPlain: false, isItem: true, depth: 1)]
-        #expect(PendingParents.indices(lines) == [1])
+    private func parents(_ lines: [L]) -> [Int?] { lines.indices.map { PageParents.parent(of: $0, in: lines) } }
+
+    @Test func linesTabbedUnderANewLineHangFromItNotFromTheItemAboveIt() {
+        // Social Media (saved), Research (just typed, not saved yet), four lines tabbed under Research.
+        let lines = [L(depth: 0, isItem: true), L(depth: 0, isItem: true),
+                     L(depth: 1, isItem: true), L(depth: 1, isItem: true), L(depth: 1, isItem: true), L(depth: 1, isItem: true)]
+        #expect(parents(lines) == [nil, nil, 1, 1, 1, 1])
+        #expect(PageParents.items(lines).map(\.line) == [0, 1, 2, 3, 4, 5])
     }
-    @Test func plainLinesNobodyIsIndentedUnderAreLeftAlone() {
-        let lines = [L(isPlain: true, isItem: false, depth: 0), L(isPlain: false, isItem: true, depth: 0),
-                     L(isPlain: true, isItem: false, depth: 1), L(isPlain: false, isItem: true, depth: 1)]
-        #expect(PendingParents.indices(lines).isEmpty)
+
+    @Test func threeLevelsAndOutdentingBackToTheTop() {
+        let lines = [L(depth: 0, isItem: true), L(depth: 1, isItem: true), L(depth: 2, isItem: true),
+                     L(depth: 2, isItem: true), L(depth: 1, isItem: true), L(depth: 0, isItem: true), L(depth: 1, isItem: true)]
+        #expect(parents(lines) == [nil, 0, 1, 1, 0, nil, 5])
+    }
+
+    @Test func blankLinesAreSkippedAndANoteHoldsNothing() {
+        let lines = [L(depth: 0, isItem: true), L(depth: 0, isItem: false, isBlank: true), L(depth: 1, isItem: true),
+                     L(depth: 0, isItem: false), L(depth: 1, isItem: true)]
+        #expect(parents(lines) == [nil, nil, 0, nil, nil])
+        // The blank line and the note are not items; every written item line is, once.
+        #expect(PageParents.items(lines).map(\.line) == [0, 2, 4])
+    }
+
+    /// The day as the app draws it from the store: timed top-level items by time first, then the untimed in stamp
+    /// order, each followed by its children in stamp order.
+    private func drawn(_ items: [DayOrderItem], minutes: [UUID: Int], _ names: [UUID: String]) -> [String] {
+        func family(_ item: DayOrderItem) -> [String] {
+            [names[item.id]!] + items.filter { $0.parent == item.id }.sorted { $0.createdAt < $1.createdAt }.flatMap(family)
+        }
+        let top = items.filter { $0.parent == nil }
+            .sorted { (minutes[$0.id] ?? 10_000, $0.createdAt) < (minutes[$1.id] ?? 10_000, $1.createdAt) }
+        return top.flatMap(family)
+    }
+
+    @Test func thePageIsWhatIsStoredAndOnlyTimedTopLevelItemsGoFirst() {
+        // Typed: an item carried over from yesterday, Research with a timed subtask (with a step under it) and a
+        // plain one, then "14:30 开会" last.
+        let titles = ["carried", "Research", "a", "15:00 call", "step", "b", "14:30 开会"]
+        let shapes = [L(depth: 0, isItem: true), L(depth: 0, isItem: true), L(depth: 1, isItem: true), L(depth: 1, isItem: true),
+                      L(depth: 2, isItem: true), L(depth: 1, isItem: true), L(depth: 0, isItem: true)]
+        let ids = titles.map { _ in UUID() }
+        let names = Dictionary(uniqueKeysWithValues: zip(ids, titles))
+        let minutes = [ids[3]: 900, ids[6]: 870]
+        let base = Date(timeIntervalSince1970: 1_800_000_000)
+        // The carried item is a day old; the new lines are made top-down, a moment apart.
+        let stamps = [base.addingTimeInterval(-86_400)] + (1...6).map { base.addingTimeInterval(Double($0)) }
+        let items = PageParents.items(shapes).map { entry in
+            DayOrderItem(id: ids[entry.line], parent: entry.parent.map { ids[$0] }, timed: minutes[ids[entry.line]] != nil,
+                         createdAt: stamps[entry.line])
+        }
+        #expect(items.count == titles.count)
+        #expect(items.map { $0.parent.flatMap { names[$0] } } == [nil, nil, "Research", "Research", "15:00 call", "Research", nil])
+        let restamped = DayOrder.restamp(items, changed: Set(ids))
+        let stored = items.map { var item = $0; item.createdAt = restamped[$0.id] ?? $0.createdAt; return item }
+        #expect(drawn(stored, minutes: minutes, names) == ["14:30 开会", "carried", "Research", "a", "15:00 call", "step", "b"])
+    }
+
+    @Test func carriedItemsTabbedUnderANewLineKeepTheirPlaceUnderIt() {
+        // Rosetta is new; old1 and old2 (older stamps, carried over) were tabbed under it, then "next" below.
+        let titles = ["Rosetta", "old1", "old2", "next"]
+        let shapes = [L(depth: 0, isItem: true), L(depth: 1, isItem: true), L(depth: 1, isItem: true), L(depth: 0, isItem: true)]
+        let ids = titles.map { _ in UUID() }
+        let names = Dictionary(uniqueKeysWithValues: zip(ids, titles))
+        let base = Date(timeIntervalSince1970: 1_800_000_000)
+        let stamps = [base.addingTimeInterval(100), base.addingTimeInterval(2), base.addingTimeInterval(1), base.addingTimeInterval(3)]
+        let items = PageParents.items(shapes).map {
+            DayOrderItem(id: ids[$0.line], parent: $0.parent.map { ids[$0] }, timed: false, createdAt: stamps[$0.line])
+        }
+        let restamped = DayOrder.restamp(items, changed: Set(ids))
+        let stored = items.map { var item = $0; item.createdAt = restamped[$0.id] ?? $0.createdAt; return item }
+        #expect(drawn(stored, minutes: [:], names) == ["Rosetta", "old1", "old2", "next"])
     }
 }

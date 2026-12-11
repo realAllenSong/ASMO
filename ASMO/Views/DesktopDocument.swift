@@ -51,7 +51,7 @@ struct DocActions {
     var commit: (_ text: String, _ day: PlanDate, _ page: PlanDate, _ parent: UUID?, _ done: Bool) -> [DocLine]?
     var update: (_ line: DocLine, _ text: String, _ day: PlanDate, _ parent: UUID?) -> Void
     /// The day's items in the order the page has them (with the parent each hangs under): the store keeps that
-    /// order, so organizing and redrawing put nothing anywhere else. `changed` are the lines just written or moved.
+    /// order, so redrawing puts nothing anywhere else. `changed` are the lines just written or moved.
     var arrange: (_ day: PlanDate, _ order: [(id: UUID, parent: UUID?)], _ changed: Set<UUID>) -> Void = { _, _, _ in }
     var toggle: (_ line: DocLine, _ day: PlanDate) -> Void
     /// An item deleted from the page came back (⌘Z): put it back in the store. False if it can't be.
@@ -64,24 +64,6 @@ struct DocActions {
     var editTag: (_ id: String) -> Void = { _ in }
     var delete: (_ line: DocLine, _ day: PlanDate) -> Void
     var saveNotes: (_ day: PlanDate, _ data: Data?, _ pending: [String]) -> Void
-    /// The day a line of writing talks about ("明天交材料" → tomorrow), by the date rules; the page's day otherwise.
-    /// `page`: the page's day (what 明天 is relative to); `fallback`: the day when the text names none.
-    var dayOf: (_ text: String, _ page: PlanDate, _ fallback: PlanDate) -> PlanDate = { $2 }
-    /// Items from this page landed on another day.
-    var moved: (_ count: Int, _ day: PlanDate) -> Void = { _, _ in }
-    /// Judges finished lines of the page of `day` (the on-device model, or rules when it isn't ready).
-    var classify: (_ lines: [String], _ day: PlanDate) async -> [LineJudgement]
-    /// An existing item the writing talks about again ("头发也剪了", "会改到四点"): `ref` from the organize context.
-    /// Returns false when the match was too weak to change that item: the piece is then filed as a new item.
-    var revise: (_ ref: String, _ piece: String, _ done: Bool, _ page: PlanDate) -> Bool = { _, _, _, _ in false }
-    /// One organize pass starts (true) / ends (false) on the page of `day`; everything between is undone together.
-    var batch: (_ day: PlanDate, _ begin: Bool) -> Void = { _, _ in }
-    /// Undoes the last organize pass (⌘Z on the page right after organizing).
-    var undoOrganize: () -> Void = {}
-    /// Organizing started/finished (for the toolbar spinner).
-    var organizing: (Bool) -> Void = { _ in }
-    /// Results that came back after the page closed: file them without the page.
-    var fileLater: (_ lines: [String], _ judgements: [LineJudgement], _ day: PlanDate) -> Void = { _, _, _ in }
     /// ⌘[ / ⌘] from inside the page: previous / next day.
     var navigate: (Int) -> Void = { _ in }
     /// The cursor went into this day's page (the toolbar and the microphone follow it).
@@ -217,19 +199,14 @@ struct DayDocumentView: NSViewRepresentable {
     let actions: DocActions
     /// Formatting toolbar hookup.
     var controller: PageController?
-    /// Organizes everything now (⌘↵, the toolbar button, leaving the page); calls back when done.
+    /// Saves everything now (⌘↵, leaving the page).
     var organizeRequest: Int = 0
-    /// Bumped when stored data was put back wholesale (undoing an organize pass): the page is drawn again.
+    /// Bumped when stored data was put back wholesale: the page is drawn again.
     var rebuildRequest: Int = 0
     /// Takes the cursor when it first appears (one page of the writing view, not all of them).
     var autofocus = true
     /// The page's least height (an empty day in the writing view is just a line).
     var minHeight: CGFloat = 80
-    /// Organize finished lines after a pause in typing. Off: only when the cursor leaves the day, the page loses
-    /// focus or ⌘↵ (nothing changes under the writer while they are still thinking).
-    var organizeWhenIdle = true
-    /// Typed lines become items word for word (no model, no rewording).
-    var verbatim = true
     /// Scrolls itself (the home document: a native scroll view, so years of text scroll smoothly). Off: the page
     /// is as tall as its text and sits in the caller's scroll view.
     var scrolls = false
@@ -242,10 +219,10 @@ struct DayDocumentView: NSViewRepresentable {
 
     func makeCoordinator() -> DocCoordinator { DocCoordinator(self) }
 
-    /// Leaving the page by any route (another view, ⌘1/⌘2, closing): what was written is organized, the same as
-    /// when it loses the cursor. Results land in their days even though the page is gone.
+    /// Leaving the page by any route (another view, ⌘1/⌘2, closing): what was written is saved, the same as
+    /// when it loses the cursor.
     static func dismantleNSView(_ scroll: DocScrollView, coordinator: DocCoordinator) {
-        coordinator.organize(includingCurrent: true)
+        coordinator.save()
         if let observer = coordinator.scrollObserver { NotificationCenter.default.removeObserver(observer) }
     }
 
@@ -351,7 +328,7 @@ struct DayDocumentView: NSViewRepresentable {
         context.coordinator.autofocused = autofocus
         if context.coordinator.organizeRequest != organizeRequest {
             context.coordinator.organizeRequest = organizeRequest
-            DispatchQueue.main.async { context.coordinator.organize(includingCurrent: true) }
+            DispatchQueue.main.async { context.coordinator.save() }
         }
         // The look changed (light ↔ dark): the text was drawn in the old ink, so draw it again.
         if context.coordinator.builtDark != theme.dark {
@@ -571,7 +548,7 @@ final class DocTextView: NSTextView {
     override func resignFirstResponder() -> Bool {
         let ok = super.resignFirstResponder()
         hideHashMenu()
-        if ok { coordinator?.organize(includingCurrent: true) }
+        if ok { coordinator?.save() }
         return ok
     }
 
@@ -819,11 +796,7 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
     var builtDark: Bool?
     /// The day drawn as 今天 (midnight passing redraws the labels).
     var builtToday: PlanDate?
-    /// The day the cursor is in (to notice it leaving one).
-    private var cursorDay: PlanDate?
     var keyMonitor: Any?
-    private var idleOrganize: DispatchWorkItem?
-    private var organizingNow = false
     private var pendingSync: DispatchWorkItem?
     /// Items whose lines were deleted on this page (kept out of redraws until the store drops them).
     private var removedHere: [String: Date] = [:]
@@ -846,22 +819,19 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
             self.pendingSync?.cancel()
             self.syncEdits()
         }
-        // Switching to another app (Reminders, Calendar, the phone's mirror): what was written becomes items now,
-        // the line being written included, so it reaches Calendar and Reminders without waiting.
+        // Switching to another app (Reminders, Calendar, the phone's mirror): what was written is saved now, the
+        // line being written included, so it reaches Calendar and Reminders without waiting.
         leaving.append(NotificationCenter.default.addObserver(forName: NSApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                if self.view?.hasMarkedText() == true { self.saveNow() } else { self.organize(includingCurrent: true) }
-            }
+            MainActor.assumeIsolated { self?.save() }
         })
-        // Quitting: saved as is; the lines not organized yet are kept as such and organized on the next launch.
+        // Quitting: saved as is (a line still in an input method's composition is made an item on the next launch).
         leaving.append(NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.saveNow() }
         })
     }
 
     private var leaving: [NSObjectProtocol] = []
-    /// The page just drawn had lines still waiting to be organized.
+    /// The page just drawn had typed lines not saved as items yet.
     private var restoredPending = false
 
     deinit {
@@ -869,20 +839,10 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
         for observer in leaving { NotificationCenter.default.removeObserver(observer) }
     }
 
-    /// True right after an organize pass: ⌘Z on the page undoes it (until the page is rebuilt).
-    var organizeUndoArmed = false
-
-    /// The app changed the text (organizing, redrawing items): the typed history no longer matches the text, so
-    /// it is dropped; the last organize pass stays undoable as one step.
+    /// The app changed the characters without the text view's undo (drawing the page, an item changed elsewhere,
+    /// timed items sorted): the typed history no longer matches the text, so it is dropped.
     func resetUndo() {
-        guard let undo = view?.undoManager else { return }
-        undo.removeAllActions()
-        guard organizeUndoArmed else { return }
-        undo.registerUndo(withTarget: self) { coordinator in
-            coordinator.organizeUndoArmed = false
-            coordinator.parent.actions.undoOrganize()
-        }
-        undo.setActionName(String(localized: "整理"))
+        view?.undoManager?.removeAllActions()
     }
 
     private var theme: PlannerTheme { parent.theme }
@@ -992,8 +952,8 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
                 }
                 if !note.string.hasSuffix("\n") { note.append(NSAttributedString(string: "\n", attributes: bodyAttributes)) }
                 note.addAttribute(.asmoNote, value: true, range: NSRange(location: 0, length: note.length))
-                // Lines saved before they were organized (the app was left or redrawn first) are still to be
-                // organized, not notes: otherwise they never become items (or reach Calendar and Reminders).
+                // Typed lines saved before they were items (the app quit mid-composition) are still to be made
+                // items, not notes: otherwise they never become items (or reach Calendar and Reminders).
                 if !day.pending.isEmpty {
                     var waiting = day.pending.map { $0.trimmed }
                     let string = note.string as NSString
@@ -1017,12 +977,11 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
         storage.setAttributedString(text)
         linkNotes()
         view.typingAttributes = bodyAttributes
-        organizeUndoArmed = false
         resetUndo()
         markSynced()
         if restoredPending {
             restoredPending = false
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.organize(includingCurrent: false) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.save() }
         }
         let focus = parent.autofocus
         #if DEBUG
@@ -1319,16 +1278,28 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
         return result
     }
 
-    private func parentID(for index: Int, in list: [Paragraph]) -> UUID? {
-        let depth = list[index].depth
-        guard depth > 0 else { return nil }
-        var cursor = index - 1
-        while cursor >= 0, !list[cursor].isHeading {
-            let candidate = list[cursor]
-            if candidate.kind == .task, candidate.depth < depth, let id = candidate.id { return UUID(uuidString: id) }
-            cursor -= 1
+    /// A line typed under a day that will be saved as an item (not a note, a heading's line or a drawn line).
+    private func isTyped(_ paragraph: Paragraph) -> Bool {
+        !paragraph.isHeading && paragraph.id == nil && !paragraph.isNote && paragraph.day != nil
+            && !Self.stripMarker(paragraph.text).trimmed.isEmpty
+    }
+
+    /// The line `index` hangs from (an index into `list`), by the page's outline (`PageParents`): a typed line
+    /// counts as the item it is about to be.
+    private func parentLine(for index: Int, in list: [Paragraph]) -> Int? {
+        let above = stride(from: index - 1, through: 0, by: -1).lazy.prefix { !list[$0].isHeading }
+        let shapes = above.map { [self] in
+            PageLineShape(depth: list[$0].depth, isItem: list[$0].kind == .task || isTyped(list[$0]),
+                          isBlank: Self.stripMarker(list[$0].text).trimmed.isEmpty)
         }
-        return nil
+        return PageParents.parent(depth: list[index].depth, above: shapes).map { index - 1 - $0 }
+    }
+
+    /// The item a line hangs from: `.some(nil)` at the top level; nil while that line is typed but not saved yet.
+    private func parentID(for index: Int, in list: [Paragraph]) -> UUID?? {
+        guard let line = parentLine(for: index, in: list) else { return .some(nil) }
+        guard let id = list[line].id else { return nil }
+        return .some(UUID(uuidString: id))
     }
 
     // MARK: Editing → store
@@ -1345,17 +1316,10 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
         }
         (view as? DocTextView)?.updateHashMenu()
         scheduleSync()
-        // A pause in writing is when the finished lines get organized (never the line being written).
-        idleOrganize?.cancel()
-        guard parent.organizeWhenIdle else { return }
-        let idle = DispatchWorkItem { [weak self] in self?.organize(includingCurrent: false) }
-        idleOrganize = idle
-        DispatchQueue.main.asyncAfter(deadline: .now() + 8, execute: idle)
     }
 
-    /// Nothing is saved or organized while the writer is writing: the page is saved once the keys have been
-    /// quiet for a while (and never in the middle of an input-method composition). Leaving the day, the page or
-    /// the app saves at once.
+    /// The page is saved once the keys have been quiet for a moment (never in the middle of an input-method
+    /// composition). Leaving the page or the app saves at once.
     private func scheduleSync() {
         pendingSync?.cancel()
         let work = DispatchWorkItem { [weak self] in
@@ -1425,12 +1389,7 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
             view.setSelectedRange(NSRange(location: start, length: 0))
             return
         }
-        pendingSync?.cancel()
-        if paragraph.id != nil {
-            syncEdits()
-        } else {
-            organize(includingCurrent: true)
-        }
+        save()
     }
 
     func saveNow() {
@@ -1439,20 +1398,44 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
         syncEdits()
     }
 
-    /// Pushes edited item lines to the store, deletes items whose lines are gone, and saves notes.
-    /// A plain line (typed, not yet made an item) with an item indented right below it is that item's parent: it
-    /// becomes an item now, so the lines under it hang from it and not from the last item further up the page.
-    private func commitParentsOfIndented() {
+    /// Saves the page at once (leaving it, ⌘↵, the app going to the background).
+    func save() {
+        guard !applying else { return }
+        pendingSync?.cancel()
+        syncEdits()
+        // An item line redrawn later (it changed while the cursor was on it): drawn now.
+        if waitingLine != nil {
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.reconciled = []
+                self.reconcile(self.parent.days)
+            }
+        }
+    }
+
+    /// Every typed line under a day becomes an item, top down, so the line a line hangs from is an item before
+    /// it is. A line in an input method's composition waits (and so do the lines hanging from it).
+    private func commitTyped() {
         guard let view, let storage = view.textStorage else { return }
-        let cursor = view.selectedRange().location
-        var list = paragraphs()
-        let shapes = list.map { PageLineShape(isPlain: $0.id == nil && !$0.isHeading && !$0.isNote && !$0.text.isEmpty && $0.day != nil,
-                                              isItem: !$0.isHeading && $0.kind == .task && $0.id != nil, depth: $0.depth) }
-        for index in PendingParents.indices(shapes).reversed() {
+        let composing = view.hasMarkedText() ? view.markedRange() : nil
+        // Saving an item refreshes the view: that refresh waits until every line is in place.
+        let was = applying
+        applying = true
+        defer { applying = was }
+        // Lines are taken top down, so a line passed over (or just made) keeps its place while the rest are made.
+        var skipped = Set<Int>()
+        while true {
+            let list = paragraphs()
+            guard let index = list.indices.first(where: { !skipped.contains(list[$0].range.location) && isTyped(list[$0]) }),
+                  let day = list[index].day else { return }
             let paragraph = list[index]
-            guard let day = paragraph.day, !NSLocationInRange(cursor, paragraph.range) || cursor == paragraph.range.location else { continue }
-            commitLine(paragraph, day: day, parent: parentID(for: index, in: list), storage: storage)
-            list = paragraphs()
+            guard composing.map({ NSIntersectionRange($0, paragraph.range).length == 0 && $0.location != paragraph.range.location }) ?? true,
+                  let parentTask = parentID(for: index, in: list) else {
+                skipped.insert(paragraph.range.location)
+                continue
+            }
+            skipped.insert(paragraph.range.location)
+            commitLine(paragraph, day: day, parent: parentTask, storage: storage)
         }
     }
 
@@ -1464,7 +1447,7 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
         let started = Date.now
         defer { PerfLog.note("syncEdits", since: started) }
         #endif
-        commitParentsOfIndented()
+        commitTyped()
         let list = paragraphs()
         let version = edits
         syncing = true
@@ -1495,8 +1478,9 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
                 continue
             }
             // Only lines that changed since the last save are pushed (re-reading every line on each pause was slow).
+            // Hanging from a line still being composed: saved once that line is an item.
+            guard let parentLine = parentID(for: index, in: list) else { continue }
             let format = titleFormat(in: paragraph.range)
-            let parentLine = parentID(for: index, in: list)
             let signature = "\(paragraph.text)|\(paragraph.depth)|\(parentLine?.uuidString ?? "")|\(format.style ?? "")|\(format.struck)|\(day.key)"
             if kind == .task, let uuid = UUID(uuidString: id) {
                 placed[day, default: []].append((uuid, parentLine))
@@ -1649,7 +1633,7 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
             syncedAfter[id] = previousLine
             previousLine = id
             let format = titleFormat(in: paragraph.range)
-            synced[id] = "\(paragraph.text)|\(paragraph.depth)|\(parentID(for: index, in: list)?.uuidString ?? "")|\(format.style ?? "")|\(format.struck)|\(day.key)"
+            synced[id] = "\(paragraph.text)|\(paragraph.depth)|\(parentID(for: index, in: list)??.uuidString ?? "")|\(format.style ?? "")|\(format.struck)|\(day.key)"
         }
         // Days just drawn are as stored: the next save writes only days edited after (a jump that brings a month of
         // history onto the page otherwise wrote every one of its days back).
@@ -1707,253 +1691,65 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
         return found
     }
 
-    /// Organizes the finished lines of free writing: the model (or rules) decides which are things to do and which
-    /// are notes; things to do become item lines in place (or move to their day), notes stay as written.
-    func organize(includingCurrent: Bool) {
-        guard let view, !applying, !organizingNow else { return }
-        pendingSync?.cancel()
-        idleOrganize?.cancel()
-        syncEdits()
-        if waitingLine != nil {
-            DispatchQueue.main.async { [weak self] in
-                guard let self else { return }
-                self.reconciled = []
-                self.reconcile(self.parent.days)
-            }
-        }
-        let cursor = view.selectedRange().location
-        let candidates = paragraphs().filter { paragraph in
-            // A bullet with nothing after it (Return pressed once too often) is not a thing to do.
-            guard !paragraph.isHeading, paragraph.id == nil, !paragraph.isNote, paragraph.day != nil,
-                  !Self.stripMarker(paragraph.text).trimmed.isEmpty else { return false }
-            if !includingCurrent, self.isCurrent(paragraph, cursor: cursor) { return false }
-            return true
-        }
-        guard !candidates.isEmpty else { return }
-        // Headings, quotes, images: notes without asking.
-        var asking: [Paragraph] = []
-        for paragraph in candidates {
-            if DocCoordinator.looksLikeNote(paragraph.text, heading: isHeadingStyled(paragraph.range)) || containsAttachment(paragraph.range) {
-                mark(paragraph.range, note: true)
-            } else {
-                asking.append(paragraph)
-            }
-        }
-        guard !asking.isEmpty else { syncEdits(); return }
-        if parent.verbatim {
-            // What was typed stays as typed: each finished line is one item in the writer's words. No model, no
-            // rewording, no splitting, nothing moved under something else.
-            guard let storage = view.textStorage else { return }
-            let batchDay = asking.first?.day ?? parent.anchor
-            parent.actions.batch(batchDay, true)
-            // Saving an item refreshes the view; that refresh waits until every line is in place, or it would
-            // draw an item whose line is still being replaced a second time.
-            applying = true
-            for original in asking.reversed() {
-                let current = paragraphs()
-                guard let position = current.firstIndex(where: {
-                    $0.id == nil && !$0.isHeading && $0.range.location == original.range.location && $0.text == original.text
-                }), let day = current[position].day else { continue }
-                var paragraph = current[position]
-                paragraph.text = Dictation.verbatimMarker + Self.stripMarker(paragraph.text)
-                commitLine(paragraph, day: day, parent: parentID(for: position, in: current), storage: storage)
-            }
-            applying = false
-            parent.actions.batch(batchDay, false)
-            syncEdits()
-            DispatchQueue.main.async { [weak self] in
-                guard let self else { return }
-                self.reconciled = []
-                self.reconcile(self.parent.days)
-            }
-            return
-        }
-        organizingNow = true
-        parent.actions.organizing(true)
-        // Indentation goes along (a tab per level): an indented line is a sub-point of the one above.
-        let texts = asking.map { String(repeating: "\t", count: $0.depth) + RoutineParser.tagFirst(Self.stripMarker($0.text)) }
-        Task { @MainActor in
-            let judgements = await self.parent.actions.classify(texts, asking.first?.day ?? self.parent.anchor)
-            // The page is gone (closed while the model was working): the lines are filed straight to their days.
-            // A box the writing list scrolled away is still alive off-window and is organized in place, or
-            // it would keep its old text and bring it back when scrolled to.
-            if self.view == nil {
-                let day = asking.first?.day ?? self.parent.anchor
-                self.organizingNow = false
-                self.parent.actions.organizing(false)
-                self.parent.actions.fileLater(texts, judgements, day)
-                return
-            }
-            self.apply(judgements, to: asking)
-            self.organizingNow = false
-            self.parent.actions.organizing(false)
-            self.syncEdits()
-        }
-    }
-
-    /// The line the cursor is on (a line's range includes its break, so the start of the next line isn't it).
-    private func isCurrent(_ paragraph: Paragraph, cursor: Int) -> Bool {
-        guard let storage = view?.textStorage else { return false }
-        let end = NSMaxRange(paragraph.range)
-        let endsWithBreak = end > 0 && end <= storage.length && (storage.string as NSString).character(at: end - 1) == 10
-        return cursor >= paragraph.range.location && (cursor < end || (cursor == end && !endsWithBreak))
-    }
-
     static func stripMarker(_ text: String) -> String { NoteRule.stripMarker(text) }
 
-    /// Applies judgements bottom-up, re-finding each line by its text in case writing moved it.
-    private func apply(_ judgements: [LineJudgement], to lines: [Paragraph]) {
-        guard let storage = view?.textStorage else { return }
-        // Saving items refreshes the view; hold that refresh off until every line is replaced, or it would
-        // insert the new items itself and shift the ranges being edited.
-        applying = true
-        let batchDay = lines.first?.day ?? parent.anchor
-        parent.actions.batch(batchDay, true)
-        defer {
-            applying = false
-            parent.actions.batch(batchDay, false)
-            organizeUndoArmed = true
-            resetUndo()
-            DispatchQueue.main.async { self.reconcile(self.parent.days) }
-        }
-        for (index, original) in lines.enumerated().reversed() {
-            guard index < judgements.count else { continue }
-            let judgement = judgements[index]
-            let current = paragraphs()
-            guard let position = current.firstIndex(where: {
-                $0.id == nil && !$0.isHeading && $0.text == original.text && $0.day == original.day
-            }), let day = current[position].day else { continue }
-            let paragraph = current[position]
-            if judgement.drop {
-                storage.deleteCharacters(in: paragraph.range)
-                continue
-            }
-            if judgement.isNote {
-                mark(paragraph.range, note: true)
-                continue
-            }
-            var parentTask = parentID(for: position, in: current)
-            if judgement.sub, parentTask == nil {
-                // "记得带上…" right under an item belongs to it.
-                parentTask = current[..<position].last(where: { $0.kind == .task && !$0.isHeading }).flatMap { $0.id.flatMap(UUID.init) }
-            }
-            // Each piece's day: its own date words, else the day of the piece before it (a passage keeps talking
-            // about "明天" until it names another day), starting from the page's day.
-            var running = day
-            var lines: [DocLine] = []
-            var lastTop: UUID?
-            for (pieceIndex, piece) in (judgement.pieces.isEmpty ? [Self.stripMarker(paragraph.text)] : judgement.pieces).enumerated() {
-                // The piece's own date words, else its clause's ("明天记得买咖啡豆" → "买咖啡豆" is still tomorrow).
-                let source = judgement.sources.indices.contains(pieceIndex) ? judgement.sources[pieceIndex] : piece
-                // An organizer item names its own date; without one it is the page's day (not the item before's).
-                let whole = piece.hasPrefix(Dictation.wholeMarker)
-                let pieceDay = whole ? parent.actions.dayOf(piece, day, day) : parent.actions.dayOf(piece + "|" + source, day, running)
-                running = pieceDay
-                // "记得带上…", "顺便…", or a step the model saw as part of the item before.
-                let marked = judgement.pieceSub.indices.contains(pieceIndex) && judgement.pieceSub[pieceIndex]
-                let follows = pieceIndex > 0 && (marked || piece.range(of: #"^(记得|带上|带好|顺便|别忘了?|别忘记|看完|没定|定了)"#, options: .regularExpression) != nil)
-                let done = judgement.done.indices.contains(pieceIndex) ? judgement.done[pieceIndex] : false
-                if judgement.targets.indices.contains(pieceIndex), let target = judgement.targets[pieceIndex],
-                   parent.actions.revise(target, piece, done, day) {
-                    // Already an item (said again, done now, or moved): updated, nothing new to draw.
-                    continue
-                }
-                var made = parent.actions.commit(piece, pieceDay, day, follows ? lastTop : parentTask, done) ?? []
-                if !follows, let first = made.first(where: { $0.kind == .task }) { lastTop = UUID(uuidString: first.id) }
-                if pieceDay != day {
-                    if !made.isEmpty { parent.actions.moved(made.count, pieceDay) }
-                    made = []
-                }
-                if follows { made = made.map { var line = $0; line.depth = 1; return line } }
-                lines += made
-            }
-            let depth = paragraph.depth + (judgement.sub && paragraph.depth == 0 && parentTask != nil ? 1 : 0)
-            let replacement = NSMutableAttributedString()
-            for var line in lines {
-                line.depth = depth + line.depth
-                replacement.append(render(line, day: day))
-            }
-            if let note = judgement.noteText, !note.isEmpty {
-                // The thoughts in a long line stay on the page, under its items.
-                let text = NSMutableAttributedString(string: note + "\n", attributes: bodyAttributes)
-                text.addAttribute(.asmoNote, value: true, range: NSRange(location: 0, length: text.length))
-                replacement.append(text)
-            }
-            let hadBreak = (storage.string as NSString).substring(with: paragraph.range).hasSuffix("\n")
-            if lines.isEmpty && replacement.length == 0 {
-                // Everything went to other days.
-                let blank = NSRange(location: paragraph.range.location, length: paragraph.range.length)
-                storage.replaceCharacters(in: blank, with: NSAttributedString(string: "", attributes: bodyAttributes))
-            } else {
-                if !hadBreak, replacement.string.hasSuffix("\n") {
-                    replacement.deleteCharacters(in: NSRange(location: replacement.length - 1, length: 1))
-                }
-                storage.replaceCharacters(in: paragraph.range, with: replacement)
-            }
-        }
-    }
-
-    /// Turns finished plain lines into items (or marks them as notes).
-    func commitPending(except editing: NSRange? = nil) {
-        guard let view, let storage = view.textStorage, !applying else { return }
-        pendingSync?.cancel()
-        syncEdits()
-        var list = paragraphs()
-        // Walk backwards so earlier ranges stay valid while lines are replaced.
-        for index in list.indices.reversed() {
-            let paragraph = list[index]
-            guard !paragraph.isHeading, paragraph.id == nil, !paragraph.isNote, let day = paragraph.day,
-                  !paragraph.text.isEmpty else { continue }
-            if let editing, NSIntersectionRange(editing, paragraph.range).length > 0 || editing.location == paragraph.range.location { continue }
-            commitLine(paragraph, day: day, parent: parentID(for: index, in: list), storage: storage)
-            list = paragraphs()
-        }
-    }
-
-    enum Committed { case note, replaced(NSRange), cleared(Int) }
-
-    @discardableResult
-    private func commitLine(_ paragraph: Paragraph, day: PlanDate, parent parentTask: UUID?, storage: NSTextStorage) -> Committed {
-        let plain = paragraph.text.replacingOccurrences(of: Dictation.verbatimMarker, with: "")
-        if DocCoordinator.looksLikeNote(plain, heading: isHeadingStyled(paragraph.range)) || containsAttachment(paragraph.range) {
+    /// Saves a typed line as what it says: one item in the writer's words (a time or date at its start is when and
+    /// where it goes, "每天…" repeats), or a note when it reads as one (a heading, a quote, a picture). The line
+    /// keeps its place, its depth and its formatting.
+    private func commitLine(_ paragraph: Paragraph, day: PlanDate, parent parentTask: UUID?, storage: NSTextStorage) {
+        let words = Self.stripMarker(paragraph.text)
+        if DocCoordinator.looksLikeNote(words, heading: isHeadingStyled(paragraph.range)) || containsAttachment(paragraph.range) {
             mark(paragraph.range, note: true)
-            return .note
+            return
         }
         // A line struck through as it was written is a thing already done.
         let format = titleFormat(in: paragraph.range)
-        let struck = format.struck
-        guard var lines = parent.actions.commit(paragraph.text, day, day, parentTask, struck) else {
+        guard var lines = parent.actions.commit(Dictation.verbatimMarker + words, day, day, parentTask, format.struck) else {
             mark(paragraph.range, note: true)
-            return .note
+            return
         }
         let was = applying
         applying = true
         defer { applying = was }
-        if lines.isEmpty {
-            // Everything went to other days (or it was a command): leave an empty line where the writing was.
-            let hasBreak = (storage.string as NSString).substring(with: paragraph.range).hasSuffix("\n")
-            let blank = NSRange(location: paragraph.range.location, length: paragraph.range.length - (hasBreak ? 1 : 0))
-            storage.replaceCharacters(in: blank, with: NSAttributedString(string: "", attributes: bodyAttributes))
-            return .cleared(paragraph.range.location)
-        }
+        let string = storage.string as NSString
+        let hadBreak = string.substring(with: paragraph.range).hasSuffix("\n")
+        let replacement = NSMutableAttributedString()
         // The line keeps the formatting it was written with (bold words, links): the item is drawn with it now and
         // the next save stores it.
         if lines.count == 1, lines[0].kind == .task { lines[0].style = format.style }
-        let replacement = NSMutableAttributedString()
-        for line in lines {
-            var line = line
+        for var line in lines {
             line.depth = paragraph.depth
             replacement.append(render(line, day: day))
             if line.style != nil { synced[line.id] = nil; drawn[line.id] = nil }
         }
-        let hadBreak = (storage.string as NSString).substring(with: paragraph.range).hasSuffix("\n")
+        if lines.contains(where: { $0.style != nil }) { scheduleSync() }
+        // Nothing left here (it went to another day, or ran as a command): the line stays, empty.
+        let target = lines.isEmpty ? NSRange(location: paragraph.range.location, length: paragraph.range.length - (hadBreak ? 1 : 0)) : paragraph.range
         if !hadBreak, replacement.string.hasSuffix("\n") {
             replacement.deleteCharacters(in: NSRange(location: replacement.length - 1, length: 1))
         }
-        storage.replaceCharacters(in: paragraph.range, with: replacement)
-        if lines.contains(where: { $0.style != nil }) { scheduleSync() }
-        resetUndo()
-        return .replaced(NSRange(location: paragraph.range.location, length: replacement.length))
+        if replacement.string == string.substring(with: target) {
+            // Typed the way it is drawn (its bullet, then the words): the line only takes the item's marks, and the
+            // typing history is left as it is.
+            replacement.enumerateAttributes(in: NSRange(location: 0, length: replacement.length)) { attributes, range, _ in
+                storage.setAttributes(attributes, range: NSRange(location: target.location + range.location, length: range.length))
+            }
+            return
+        }
+        // A bullet put before the words, a time drawn as a time: changed through the text view, so ⌘Z still goes
+        // back through what was typed. The cursor keeps its place in the words.
+        guard let view else { return }
+        let contentEnd = NSMaxRange(paragraph.range) - (hadBreak ? 1 : 0)
+        let cursor = view.selectedRange().location
+        let fromEnd = cursor >= paragraph.range.location && cursor <= contentEnd ? contentEnd - cursor : nil
+        view.breakUndoCoalescing()
+        guard view.shouldChangeText(in: target, replacementString: replacement.string) else { return }
+        storage.replaceCharacters(in: target, with: replacement)
+        view.didChangeText()
+        if let fromEnd {
+            let end = target.location + replacement.length - (hadBreak && !lines.isEmpty ? 1 : 0)
+            view.setSelectedRange(NSRange(location: max(target.location, end - fromEnd), length: 0))
+        }
     }
 
     private func isHeadingStyled(_ range: NSRange) -> Bool {
@@ -1982,7 +1778,7 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
         switch selector {
         case #selector(NSResponder.insertNewline(_:)):
             if NSApp.currentEvent?.modifierFlags.contains(.command) == true {
-                organize(includingCurrent: true)
+                save()
                 return true
             }
             // Lists continue, like in any doc: Return after a bullet (an item or one just typed) starts the next
@@ -2016,10 +1812,17 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
                     return true
                 }
                 marker = glyph == "☐" || glyph == "☑" ? NSAttributedString(string: "☐ ", attributes: bodyAttributes) : bullet(depth: indent.count)
+            } else if selection.length == 0, becomesItem(body, in: paragraph, storage: storage) {
+                // Words typed under a day are an item: the line takes its bullet now (one ⌘Z with the Return),
+                // and the next line starts as one.
+                let mark = bullet(depth: indent.count)
+                insertStyled(mark, in: textView, replacing: NSRange(location: paragraph.location + indent.utf16.count, length: 0))
+                textView.setSelectedRange(NSRange(location: selection.location + mark.length, length: 0))
+                marker = bullet(depth: indent.count)
             }
             let line = NSMutableAttributedString(string: "\n" + indent, attributes: bodyAttributes)
             if let marker { line.append(marker) }
-            insertStyled(line, in: textView, replacing: selection)
+            insertStyled(line, in: textView, replacing: textView.selectedRange())
             return true
         case #selector(NSResponder.insertTab(_:)):
             shiftLevel(textView, by: 1)
@@ -2030,6 +1833,15 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
         default:
             return false
         }
+    }
+
+    /// A line of plain words under a day, which saving makes an item (not a heading, a note, a quote or a picture).
+    private func becomesItem(_ body: String, in paragraph: NSRange, storage: NSTextStorage) -> Bool {
+        let words = Self.stripMarker(body.trimmed)
+        guard !words.isEmpty, paragraph.location < storage.length, day(at: paragraph.location) != nil,
+              storage.attribute(.asmoNote, at: paragraph.location, effectiveRange: nil) == nil,
+              storage.attribute(.asmoDay, at: paragraph.location, effectiveRange: nil) == nil else { return false }
+        return !Self.looksLikeNote(words, heading: isHeadingStyled(paragraph)) && !containsAttachment(paragraph)
     }
 
     /// Inserts text that keeps exactly its own look. The text view otherwise gives what it inserts the size of the
@@ -2083,6 +1895,9 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
             if paragraph.length == 0 { break }
         } while location < NSMaxRange(covered)
         guard !starts.isEmpty else { return }
+        // Its own step for ⌘Z, never part of the typing around it.
+        textView.breakUndoCoalescing()
+        defer { textView.breakUndoCoalescing() }
         let undo = textView.undoManager
         undo?.beginUndoGrouping()
         var caret = selection.location
@@ -2387,15 +2202,6 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
         // The format bar follows a selection made with the keyboard too (a mouse selection shows it on mouse up).
         if NSEvent.pressedMouseButtons & 1 == 0 { (textView as? DocTextView)?.refreshSelectionBar(after: 0.25) }
         cleanTypingAttributes(textView)
-        // The cursor moved to another day: what was written in the day it left is organized now.
-        if !parent.organizeWhenIdle {
-            let day = self.day(at: textView.selectedRange().location)
-            if let day, day != cursorDay {
-                let left = cursorDay
-                cursorDay = day
-                if left != nil { DispatchQueue.main.async { [weak self] in self?.organize(includingCurrent: false) } }
-            }
-        }
     }
 
     // MARK: Checkboxes
@@ -2452,6 +2258,12 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
                     storage.deleteCharacters(in: paragraph.range)
                     changed = true
                     drawn[id] = nil
+                } else if drawn[id] != line.signature && pageShows(line, in: paragraph) {
+                    // Already as stored (the store took it from this page): only the indent of wrapped lines follows.
+                    var shown = line
+                    shown.depth = paragraph.depth
+                    drawn[id] = line.signature
+                    storage.addAttribute(.paragraphStyle, value: hangingStyle(for: shown), range: paragraph.range)
                 } else if drawn[id] != line.signature && underCursor {
                     // Left alone while being written in: drawn again once the cursor leaves the line (a time
                     // written over as "5点到7点半" then shows as 17:00–19:30).
@@ -2499,6 +2311,22 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
         if orderItems(days) { changed = true }
     }
 
+    /// The line on the page already reads as the stored item: the same time (drawn as a time), words, repeat tag
+    /// and done state. Its depth is the page's own and isn't compared.
+    private func pageShows(_ line: DocLine, in paragraph: Paragraph) -> Bool {
+        guard let storage = view?.textStorage, NSMaxRange(paragraph.range) <= storage.length else { return false }
+        let string = storage.string as NSString
+        var time = "", words = "", tag = ""
+        storage.enumerateAttributes(in: paragraph.range) { attributes, range, _ in
+            guard attributes[.asmoCheck] == nil, attributes[.attachment] == nil else { return }
+            let piece = string.substring(with: range)
+            if attributes[.asmoTag] != nil { tag += piece } else if attributes[.asmoTime] != nil { time += piece } else { words += piece }
+        }
+        let shownTag = tag.trimmed.hasPrefix("#") ? String(tag.trimmed.dropFirst()).trimmed : tag.trimmed
+        return time.trimmed == (line.time ?? "") && words.trimmed == line.title && shownTag == (line.tag ?? "")
+            && titleFormat(in: paragraph.range).struck == line.done
+    }
+
     /// Each day's items stand together under its heading in the day's order: timed ones by time first, then the
     /// rest (the order `days` gives). A line written at the bottom that became an item, or an item given a time,
     /// moves up into its place. The cursor goes with the line it's on. Not while a line between two items is being
@@ -2516,9 +2344,8 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
             let wantedIDs = day.lines.map(\.id)
             let wantedSet = Set(wantedIDs)
             let items = section.filter { $0.id.map(wantedSet.contains) ?? false }
-            // Already right: the items are the first lines under the heading, in the wanted order.
-            let leading = section.prefix { $0.id != nil }
-            if items.count == wantedIDs.count, leading.count == items.count, items.map({ $0.id! }) == wantedIDs { continue }
+            // Already right: the items are in the wanted order (writing between them stays where it was written).
+            if items.count == wantedIDs.count, items.map({ $0.id! }) == wantedIDs { continue }
             // Every wanted line must be on the page (a line still to be added comes on the next pass).
             guard items.count == wantedIDs.count, let first = items.first, let last = items.last else { continue }
             let cursor = view.selectedRange()
