@@ -2,6 +2,12 @@
 
 Every release of ASMO (逐日), newest first. Downloads are on [GitHub Releases](https://github.com/realAllenSong/ASMO/releases). 中文版：[CHANGELOG.zh.md](CHANGELOG.zh.md)
 
+## 2.14.2 · 2026-12-11
+
+- The logo is the focus switch: click it (or press ⌘\) to fold the sidebar away. Find moves to the top right, beside Copy Markdown.
+- Callouts in notes are typography only: a quiet bold title over the lines, with no coloured box, and they stay drawn while you write in them.
+- After undoing a table edit, the table stays a table and a click on a cell edits it again.
+
 ## 2.14.1 · 2026-12-10
 
 - Tables in notes are edited right in the cell: click a cell and type, and the table stays a table. Tab, ↩ and the arrow keys move between cells, Tab in the last cell adds a row, right-click adds or removes rows and columns, and one undo takes back the whole edit.
