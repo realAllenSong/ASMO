@@ -362,6 +362,8 @@ struct DatePeekView: View {
         }
         .padding(.horizontal, 16).padding(.vertical, 12)
         .frame(width: 250, alignment: .leading)
+        // The page's own colour, not the popover's material (a card of paper under the date).
+        .background(theme.sheet)
     }
 }
 
@@ -374,7 +376,7 @@ enum DatePeek {
         close()
         let popover = NSPopover()
         popover.behavior = .transient
-        popover.animates = true
+        popover.animates = false
         popover.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         let host = NSHostingController(rootView: content.environment(\.colorScheme, dark ? .dark : .light))
         host.sizingOptions = .preferredContentSize
@@ -391,8 +393,7 @@ enum DatePeek {
     #if DEBUG
     /// The peek as a picture (it is a window of its own, which the window snapshot leaves out).
     static func snapshot(to url: URL) {
-        let content = popover?.contentViewController?.view
-        guard let view = content?.window?.contentView?.superview ?? content,
+        guard let view = popover?.contentViewController?.view,
               let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
         view.cacheDisplay(in: view.bounds, to: rep)
         try? rep.representation(using: .png, properties: [:])?.write(to: url)
