@@ -231,7 +231,7 @@ struct DayDocumentView: NSViewRepresentable {
     /// Leaving the page by any route (another view, ⌘1/⌘2, closing): what was written is saved, the same as
     /// when it loses the cursor.
     static func dismantleNSView(_ scroll: DocScrollView, coordinator: DocCoordinator) {
-        coordinator.save()
+        coordinator.save(leaving: true)
         if let observer = coordinator.scrollObserver { NotificationCenter.default.removeObserver(observer) }
     }
 
@@ -823,6 +823,8 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
     private var keepIdentity: (id: String, kind: String, line: Int)?
     /// Putting a day's items in order waits while a line between them is being written (where that line starts).
     private var waitingOrderAt: Int?
+    /// An item line emptied with the cursor still on it: saved (the item deleted) when the cursor leaves it.
+    private var emptiedUnderCursor: String?
 
     private var agentWrites: NSObjectProtocol?
 
@@ -843,7 +845,7 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
         })
         // Quitting: saved as is (a line still in an input method's composition is made an item on the next launch).
         leaving.append(NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.saveNow() }
+            MainActor.assumeIsolated { self?.save(leaving: true) }
         })
     }
 
@@ -1472,17 +1474,12 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
         save()
     }
 
-    func saveNow() {
-        guard let pending = pendingSync, !pending.isCancelled else { return }
-        pending.cancel()
-        syncEdits()
-    }
-
-    /// Saves the page at once (leaving it, ⌘↵, the app going to the background).
-    func save() {
+    /// Saves the page at once (leaving it, ⌘↵, the app going to the background). `leaving`: the page is closing,
+    /// so an emptied item line goes even with the cursor still on it.
+    func save(leaving: Bool = false) {
         guard !applying else { return }
         pendingSync?.cancel()
-        syncEdits()
+        syncEdits(leaving: leaving)
         // An item line redrawn later (it changed while the cursor was on it): drawn now.
         if waitingLine != nil {
             DispatchQueue.main.async { [weak self] in
@@ -1545,7 +1542,7 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
                              struck: format.struck, day: day.key)
     }
 
-    func syncEdits() {
+    func syncEdits(leaving: Bool = false) {
         guard let view, !applying else { return }
         // This save is running: it is no longer pending (a redraw it causes must not wait on it).
         pendingSync = nil
@@ -1569,9 +1566,13 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
         for (index, paragraph) in list.enumerated() where !paragraph.isHeading {
             guard let id = paragraph.id, let kind = paragraph.kind, let day = paragraph.day else { continue }
             // An emptied item line that the cursor has left: the item is gone (its line stays, as an empty line).
-            if !kind.readOnly, paragraph.text.isEmpty, !cursorIsOn(paragraph.range, cursor) {
-                emptied.insert(id)
-                continue
+            // While the cursor is on it, it may be getting new words: saved once the cursor leaves.
+            if !kind.readOnly, paragraph.text.isEmpty {
+                if leaving || !cursorIsOn(paragraph.range, cursor) {
+                    emptied.insert(id)
+                    continue
+                }
+                emptiedUnderCursor = id
             }
             let after = previousLine
             previousLine = id
@@ -1807,6 +1808,8 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
                 piece.deleteCharacters(in: NSRange(location: cut.location - paragraph.range.location, length: cut.length))
                 text = piece.string.trimmingCharacters(in: .whitespacesAndNewlines)
             }
+            // A bullet with nothing after it is an empty line.
+            if Self.stripMarker(text).trimmed.isEmpty { text = "" }
             // (A paste still being drawn is kept as writing, not as lines to make items of.)
             if !paragraph.isNote && !paragraph.pasting && !text.isEmpty { pendingByDay[day, default: []].append(Self.stripMarker(text)) }
             guard !text.isEmpty || containsAttachment(paragraph.range) else { continue }
@@ -2500,6 +2503,14 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
                 }
             }
         }
+        if let emptied = emptiedUnderCursor {
+            let cursor = textView.selectedRange().location
+            let line = paragraphs().first { $0.id == emptied }
+            if line.map({ !cursorIsOn($0.range, cursor) }) ?? true {
+                emptiedUnderCursor = nil
+                scheduleSync()
+            }
+        }
         // The cursor left a line whose item changed while it was being written: drawn as the item is now.
         if let waiting = waitingLine, let storage = textView.textStorage, storage.length > 0 {
             let at = min(textView.selectedRange().location, storage.length - 1)
@@ -2661,12 +2672,16 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
         guard let storage = view?.textStorage, NSMaxRange(paragraph.range) <= storage.length else { return false }
         let string = storage.string as NSString
         var time = "", words = "", tag = ""
+        var bullet = false
         storage.enumerateAttributes(in: paragraph.range) { attributes, range, _ in
+            if attributes[.asmoCheck] != nil { bullet = true }
             guard attributes[.asmoCheck] == nil, attributes[.attachment] == nil else { return }
             let piece = string.substring(with: range)
             if attributes[.asmoTag] != nil { tag += piece } else if attributes[.asmoTime] != nil { time += piece } else { words += piece }
         }
         let shownTag = tag.trimmed.hasPrefix("#") ? String(tag.trimmed.dropFirst()).trimmed : tag.trimmed
+        // An item's line without its bullet (pasted over with the bullet selected) is drawn again.
+        if line.kind == .task || line.kind == .routine, !bullet { return false }
         return time.trimmed == (line.time ?? "") && words.trimmed == line.title && shownTag == (line.tag ?? "")
             && titleFormat(in: paragraph.range).struck == line.done
     }
