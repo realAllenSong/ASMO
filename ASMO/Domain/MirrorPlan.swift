@@ -217,4 +217,16 @@ public enum MirrorPlan {
         }
         return actions
     }
+
+    /// The plan is made from a snapshot of 逐日's items, and reading Apple's side takes a while. An item changed
+    /// here in the meantime (`live` differs from what was `planned`, or it is gone) is neither deleted for a copy
+    /// deleted there nor written over by a change made there: those wait for the next pass.
+    public static func dropStale(_ actions: [MirrorAction], planned: [UUID: MirrorItem], live: [UUID: MirrorItem]) -> [MirrorAction] {
+        actions.filter { action in
+            switch action {
+            case .deleteHere(let id, _), .pull(let id, _): return live[id] != nil && live[id] == planned[id]
+            case .create, .update, .remove, .release: return true
+            }
+        }
+    }
 }
