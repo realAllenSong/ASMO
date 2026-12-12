@@ -1931,23 +1931,26 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
         if !hadBreak, replacement.string.hasSuffix("\n") {
             replacement.deleteCharacters(in: NSRange(location: replacement.length - 1, length: 1))
         }
-        if replacement.string == string.substring(with: target) {
-            // Typed the way it is drawn (its bullet, then the words): the line only takes the item's marks, and the
-            // typing history is left as it is.
-            replacement.enumerateAttributes(in: NSRange(location: 0, length: replacement.length)) { attributes, range, _ in
-                storage.setAttributes(attributes, range: NSRange(location: target.location + range.location, length: range.length))
-            }
-            return
+        // What is already written as it is drawn (the words, usually) only takes the item's marks: ⌘Z never brings
+        // those words back unmarked, as a line to be made a second item.
+        let kept = PageIdentity.sharedEnd(string.substring(with: target), replacement.string)
+        let keptAt = replacement.length - kept
+        replacement.enumerateAttributes(in: NSRange(location: keptAt, length: kept)) { attributes, range, _ in
+            storage.setAttributes(attributes, range: NSRange(location: NSMaxRange(target) - kept + range.location - keptAt, length: range.length))
         }
+        // Typed the way it is drawn (its bullet, then the words): the typing history is left as it is.
+        if kept == target.length, kept == replacement.length { return }
         // A bullet put before the words, a time drawn as a time: changed through the text view, so ⌘Z still goes
         // back through what was typed. The cursor keeps its place in the words.
         guard let view else { return }
         let contentEnd = NSMaxRange(paragraph.range) - (hadBreak ? 1 : 0)
         let cursor = view.selectedRange().location
         let fromEnd = cursor >= paragraph.range.location && cursor <= contentEnd ? contentEnd - cursor : nil
+        let changed = NSRange(location: target.location, length: target.length - kept)
+        let added = replacement.attributedSubstring(from: NSRange(location: 0, length: keptAt))
         view.breakUndoCoalescing()
-        guard view.shouldChangeText(in: target, replacementString: replacement.string) else { return }
-        storage.replaceCharacters(in: target, with: replacement)
+        guard view.shouldChangeText(in: changed, replacementString: added.string) else { return }
+        storage.replaceCharacters(in: changed, with: added)
         view.didChangeText()
         if let fromEnd {
             let end = target.location + replacement.length - (hadBreak && !lines.isEmpty ? 1 : 0)

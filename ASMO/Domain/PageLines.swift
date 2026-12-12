@@ -74,6 +74,17 @@ enum PageIdentity {
     /// The first of them with words on it, else the first.
     static func claimant(_ texts: [String]) -> Int { texts.firstIndex { !$0.trimmed.isEmpty } ?? 0 }
 
+    /// How much of the end of a typed line is already as it is drawn (in UTF-16, whole characters only): that part
+    /// stays and takes the item's marks, the rest is replaced.
+    static func sharedEnd(_ typed: String, _ drawn: String) -> Int {
+        var length = 0
+        for (a, b) in zip(typed.reversed(), drawn.reversed()) {
+            guard Array(a.utf16) == Array(b.utf16) else { break }
+            length += a.utf16.count
+        }
+        return length
+    }
+
     /// An edit that replaces all of an item line (from its start to just before its line break, where its marks
     /// are) with other words: the line is still that item, retitled, not a new one.
     static func replacesWholeLine(lineStart: Int, contentEnd: Int, editLocation: Int, editLength: Int, replacement: String) -> Bool {
