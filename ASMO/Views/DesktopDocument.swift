@@ -830,6 +830,8 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
     private var waitingOrderAt: Int?
     /// An item line emptied with the cursor still on it: saved (the item deleted) when the cursor leaves it.
     private var emptiedUnderCursor: String?
+    /// A save the store refused is tried again soon.
+    private var retryingFailedSave = false
 
     private var agentWrites: NSObjectProtocol?
 
@@ -1516,6 +1518,15 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
         }
     }
 
+    private func retryFailedSave() {
+        guard !retryingFailedSave else { return }
+        retryingFailedSave = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+            self?.retryingFailedSave = false
+            self?.scheduleSync()
+        }
+    }
+
     func saveTypedLines() {
         guard !applying else { return }
         commitTyped()
@@ -1906,8 +1917,9 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
             mark(paragraph.range, note: true)
             return
         case .failed:
-            // Not saved: the line stays as written and is tried again.
-            scheduleSync()
+            // Not saved: the line stays as written and is tried again a little later (not as a pending save: the
+            // failed save redraws the app, and a redraw runs a pending save at once, so it would fail on and on).
+            retryFailedSave()
             return
         case .saved(let made, let moved, let to):
             if made.isEmpty, let to, let head = moved.first {
