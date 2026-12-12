@@ -1533,10 +1533,12 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
     }
 
     /// Every typed line under a day becomes an item, top down, so the line a line hangs from is an item before
-    /// it is. A line in an input method's composition waits (and so do the lines hanging from it).
+    /// it is. While an input method is composing, they all wait.
     private func commitTyped() {
         guard let view, let storage = view.textStorage else { return }
-        let composing = view.hasMarkedText() ? view.markedRange() : nil
+        // Making an item draws its line again, and any change to the text ends an input method's composition (its
+        // unconfirmed letters would be kept as typed): lines wait until the composition is confirmed.
+        guard !view.hasMarkedText() else { return }
         // Saving an item refreshes the view: that refresh waits until every line is in place.
         let was = applying
         applying = true
@@ -1548,8 +1550,7 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
             guard let index = list.indices.first(where: { !skipped.contains(list[$0].range.location) && isTyped(list[$0]) }),
                   let day = list[index].day else { return }
             let paragraph = list[index]
-            guard composing.map({ NSIntersectionRange($0, paragraph.range).length == 0 && $0.location != paragraph.range.location }) ?? true,
-                  let parentTask = parentID(for: index, in: list) else {
+            guard let parentTask = parentID(for: index, in: list) else {
                 skipped.insert(paragraph.range.location)
                 continue
             }
@@ -2591,8 +2592,22 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
     /// An item line the store changed while the cursor was on it (drawn again when the cursor leaves).
     private var waitingLine: String?
 
+    /// A redraw waiting for an input method's composition to be confirmed.
+    private var reconcileAfterComposing = false
+
     func reconcile(_ days: [DocDay]) {
         guard let view, let storage = view.textStorage, !applying else { return }
+        // Drawing changes the text, which would end a composition (keeping its unconfirmed letters): drawn after.
+        if view.hasMarkedText() {
+            guard !reconcileAfterComposing else { return }
+            reconcileAfterComposing = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+                guard let self else { return }
+                self.reconcileAfterComposing = false
+                self.reconcile(self.parent.days)
+            }
+            return
+        }
         #if DEBUG
         let started = Date.now
         defer { PerfLog.note("reconcile", since: started) }
