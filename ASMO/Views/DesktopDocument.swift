@@ -811,7 +811,6 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
     var builtDark: Bool?
     /// The day drawn as 今天 (midnight passing redraws the labels).
     var builtToday: PlanDate?
-    var keyMonitor: Any?
     private var pendingSync: DispatchWorkItem?
     /// Items whose lines were deleted on this page (kept out of redraws until the store drops them).
     private var removedHere: [String: Date] = [:]
