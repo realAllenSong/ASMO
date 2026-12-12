@@ -868,6 +868,9 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
     /// The app changed the characters without the text view's undo (drawing the page, an item changed or removed
     /// elsewhere): the typed history no longer matches the text, so it is dropped.
     func resetUndo() {
+        // The text view would otherwise add the next keystrokes to its record of the typing before, and ⌘Z of
+        // those would put back that typing's text in place of what is drawn now.
+        view?.breakUndoCoalescing()
         view?.undoManager?.removeAllActions()
     }
 
@@ -877,11 +880,31 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
     private func replaceUndoably(_ range: NSRange, with text: NSAttributedString) -> Bool {
         guard let view, let storage = view.textStorage, NSMaxRange(range) <= storage.length else { return false }
         view.breakUndoCoalescing()
-        guard view.shouldChangeText(in: range, replacementString: text.string) else { return false }
-        storage.replaceCharacters(in: range, with: text)
-        view.didChangeText()
+        var done = false
+        asOwnStep {
+            guard view.shouldChangeText(in: range, replacementString: text.string) else { return }
+            storage.replaceCharacters(in: range, with: text)
+            view.didChangeText()
+            done = true
+        }
         view.breakUndoCoalescing()
-        return true
+        return done
+    }
+
+    /// A change the app makes outside a keystroke (from a timer): a closed step of its own. Left to the undo
+    /// manager's grouping by event, it would share a step with the next keystroke, and ⌘Z of a line deleted right
+    /// after would take back the line's drawing too.
+    private func asOwnStep(_ change: () -> Void) {
+        guard let undo = view?.undoManager else { change(); return }
+        // Outside an event, grouping by event would open a second, outer group here that stays open until the next
+        // event. (Inside one, this is a group within the event's.)
+        let byEvent = undo.groupsByEvent
+        if undo.groupingLevel == 0 { undo.groupsByEvent = false }
+        undo.beginUndoGrouping()
+        change()
+        view?.breakUndoCoalescing()
+        undo.endUndoGrouping()
+        undo.groupsByEvent = byEvent
     }
 
     private var theme: PlannerTheme { parent.theme }
@@ -1491,6 +1514,7 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
         guard view.shouldChangeText(in: range, replacementString: addition) else { return }
         storage.replaceCharacters(in: range, with: NSAttributedString(string: addition, attributes: attributes))
         view.didChangeText()
+        view.breakUndoCoalescing()
         let words = paragraph.text
             .replacingOccurrences(of: #"^[\s•◦▪‣☐☑*-]*"#, with: "", options: .regularExpression)
             .replacingOccurrences(of: #"\s*[#＃].*$"#, with: "", options: .regularExpression).trimmed
@@ -1967,9 +1991,15 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
         let changed = NSRange(location: target.location, length: target.length - kept)
         let added = replacement.attributedSubstring(from: NSRange(location: 0, length: keptAt))
         view.breakUndoCoalescing()
-        guard view.shouldChangeText(in: changed, replacementString: added.string) else { return }
-        storage.replaceCharacters(in: changed, with: added)
-        view.didChangeText()
+        var drewIt = false
+        asOwnStep {
+            guard view.shouldChangeText(in: changed, replacementString: added.string) else { return }
+            storage.replaceCharacters(in: changed, with: added)
+            view.didChangeText()
+            drewIt = true
+        }
+        guard drewIt else { return }
+        view.breakUndoCoalescing()
         if let fromEnd {
             let end = target.location + replacement.length - (hadBreak && !lines.isEmpty ? 1 : 0)
             view.setSelectedRange(NSRange(location: max(target.location, end - fromEnd), length: 0))
@@ -2031,14 +2061,13 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
         applying = true
         defer { applying = was }
         view.breakUndoCoalescing()
-        let undo = view.undoManager
-        undo?.beginUndoGrouping()
-        registerStoreUndo(remove: created, putBack: before, redo: after, lines: carried.map(\.uuidString), words: ranges)
-        if view.shouldChangeText(inRanges: ranges.map { NSValue(range: $0) }, replacementStrings: ranges.map { _ in "" }) {
-            for range in ranges.reversed() where NSMaxRange(range) <= storage.length { storage.replaceCharacters(in: range, with: "") }
-            view.didChangeText()
+        asOwnStep {
+            registerStoreUndo(remove: created, putBack: before, redo: after, lines: carried.map(\.uuidString), words: ranges)
+            if view.shouldChangeText(inRanges: ranges.map { NSValue(range: $0) }, replacementStrings: ranges.map { _ in "" }) {
+                for range in ranges.reversed() where NSMaxRange(range) <= storage.length { storage.replaceCharacters(in: range, with: "") }
+                view.didChangeText()
+            }
         }
-        undo?.endUndoGrouping()
         view.breakUndoCoalescing()
         view.setSelectedRange(NSRange(location: max(0, min(caret, storage.length)), length: 0))
     }
