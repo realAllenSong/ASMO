@@ -348,8 +348,14 @@ struct DayDocumentView: NSViewRepresentable {
             return
         }
         if context.coordinator.rebuildRequest != rebuildRequest {
+            // An agent wrote on the page: lines typed since it asked are made items first (it saved the rest), then
+            // the page is drawn as stored. (Out of this update: making items changes the store.)
             context.coordinator.rebuildRequest = rebuildRequest
-            context.coordinator.build(days, anchor: anchor)
+            let coordinator = context.coordinator
+            DispatchQueue.main.async {
+                coordinator.saveTypedLines()
+                coordinator.build(coordinator.parent.days, anchor: anchor)
+            }
             return
         }
         // Midnight passed: 今天 / 明天 move on, and the writer stays where they are.
@@ -959,7 +965,22 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
         applying = true
         defer { applying = false }
         let text = NSMutableAttributedString()
+        // What was known about the lines drawn before is about text that is gone (other days, maybe): a line missing
+        // from the new page is not one deleted from it.
         drawn = [:]
+        kinds = [:]
+        lineDays = [:]
+        confirmed = []
+        synced = [:]
+        syncedAfter = [:]
+        removedHere = [:]
+        storeAdded = []
+        undoneInserts = []
+        savedNotes = [:]
+        emptiedUnderCursor = nil
+        waitingLine = nil
+        waitingOrderAt = nil
+        keepIdentity = nil
         builtDays = days.map(\.day)
         daysWithNotes = Set(days.filter { $0.notes != nil }.map(\.day))
         reconciled = days
@@ -1488,6 +1509,11 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
                 self.reconcile(self.parent.days)
             }
         }
+    }
+
+    func saveTypedLines() {
+        guard !applying else { return }
+        commitTyped()
     }
 
     /// Every typed line under a day becomes an item, top down, so the line a line hangs from is an item before
