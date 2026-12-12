@@ -3328,6 +3328,19 @@ struct PlannerView: View {
                     endEvent(view)
                     return
                 }
+                // "pagetext": the page's characters, selection and item marks, written to asmo-tasks.txt.
+                if text.trimmed == "pagetext", let view = pageController.textView {
+                    let selection = view.selectedRange()
+                    var marks = ""
+                    if let storage = view.textStorage {
+                        storage.enumerateAttribute(.asmoLine, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
+                            if let id = value as? String { marks += "\(range.location),\(range.length)=\(id) " }
+                        }
+                    }
+                    try? "selection=\(selection.location),\(selection.length) lines=\(marks)\n\(view.string)"
+                        .write(to: AppPaths.caches.appendingPathComponent("asmo-tasks.txt"), atomically: true, encoding: .utf8)
+                    return
+                }
                 // "quit": what ⌘Q does.
                 if text.trimmed == "quit" { NSApp.terminate(nil); return }
                 // "failsave:1": every save fails from now on, as if the store refused it; "failsave:0": saves work again.
