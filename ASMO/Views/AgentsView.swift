@@ -19,6 +19,7 @@ struct AgentsScreen: View {
     private var questions: QuestionDesk { QuestionDesk.shared }
     @State private var showOld = false
     @State private var showIdle = false
+    @State private var showMore = false
     /// Hand-offs whose note is open.
     @State private var notes: Set<String> = []
     /// Hand-offs just sent to their session ("正在打开…" for a moment).
@@ -71,15 +72,27 @@ struct AgentsScreen: View {
                 if showOld {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(layout.loose) { item in looseLine(item) }
-                        Text("没人接着做的，三天后自己收起。").font(.system(size: 12)).foregroundStyle(theme.quiet)
+                        Text(layout.ranked ? "做完、过期和重复的会自己收起。" : "没人接着做的，三天后自己收起。")
+                            .font(.system(size: 12)).foregroundStyle(theme.quiet)
                             .padding(.top, 10)
                     }
                     .padding(.leading, 20)
                     .transition(.opacity)
                 }
             }
+            if !layout.more.isEmpty {
+                fold(String(localized: "其余 \(layout.more.count) 条"), open: $showMore).padding(.top, layout.loose.isEmpty ? 22 : 4)
+                if showMore {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(layout.more) { item in looseLine(item) }
+                    }
+                    .padding(.leading, 20)
+                    .transition(.opacity)
+                }
+            }
             if !layout.idle.isEmpty {
-                fold(String(localized: "空闲的会话"), open: $showIdle).padding(.top, layout.loose.isEmpty ? 22 : 4)
+                fold(String(localized: "空闲的会话"), open: $showIdle)
+                    .padding(.top, layout.loose.isEmpty && layout.more.isEmpty ? 22 : 4)
                 if showIdle {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(layout.idle) { entry in idleLine(entry) }

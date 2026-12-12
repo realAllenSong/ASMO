@@ -14136,6 +14136,38 @@
           }
         }
       }
+    },
+    "做完、过期和重复的会自己收起。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Done, expired and repeated ones go by themselves."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "做完、过期和重复的会自己收起。"
+          }
+        }
+      }
+    },
+    "其余 %lld 条" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld more"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "其余 %lld 条"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

@@ -191,6 +191,33 @@ struct AgentBoardTests {
         #expect(!layout.waitingKeys.contains("h:h3"))
     }
 
+    @Test func aRankedSourceShowsItsTopItemsAndFoldsTheRestUnderOneLine() throws {
+        let json = sample.replacingOccurrences(of: "\"handoff_done\"", with: """
+        "handoffs_ranked": true,
+         "handoffs_more": [
+          {"id": "m1", "text": "Folded one", "project": "Spill", "session": "", "done": false, "type": "review", "rank": 8},
+          {"id": "m2", "text": "Folded, done", "project": "Spill", "done": true},
+          {"text": "no id, skipped"}
+         ],
+         "handoff_done"
+        """)
+        var board = try AgentBoard.decode(Data(json.utf8))
+        #expect(board.ranked && board.moreHandoffs.map(\.id) == ["m1", "m2"])
+        let now = try #require(AgentBoard.date("2026-11-29T12:00:00"))
+        board.handoffs.append(AgentHandoff(id: "h4", text: "Old but still ranked", project: "Spill",
+                                           created: now.addingTimeInterval(-9 * 86_400)))
+        let summary = AgentBoardSummary(board: board)
+        let layout = AgentsLayout(summary, now: now)
+        // The source closes stale items itself: an old one it still ranks is not hidden by age here.
+        #expect(Set(layout.loose.map(\.id)) == ["h2", "h4"])
+        // Past the cap: one fold, never under a session, no unseen dot for it; done ones not at all.
+        #expect(layout.more.map(\.id) == ["m1"] && layout.ranked)
+        #expect(!layout.waitingKeys.contains("h:m1"))
+        #expect(summary.waitingCount == AgentBoardSummary(board: try self.board).waitingCount + 2)
+        // A source that doesn't rank keeps the old three-day rule.
+        #expect(!(try self.board).ranked)
+    }
+
     @Test func resumeCommandsAreOnlyMadeFromPlainIdsAndQuoteTheFolder() throws {
         let board = try board
         #expect(board.sessions[0].resumeCommand == "cd '/Users/me/Desktop/Rosetta' && claude --resume d3ff75cb-b97b-43ed-81c7-72ee782db7d3")

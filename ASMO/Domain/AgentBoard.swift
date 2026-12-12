@@ -14,6 +14,10 @@ struct AgentBoard: Decodable, Equatable, Sendable {
     var sessions: [AgentSession] = []
     /// What agents left for the person: under a session when `session` names one on the board, else under `project`.
     var handoffs: [AgentHandoff] = []
+    /// Hand-offs the source ranked past what the tab shows (Rosetta: past its top 7): folded under one 「其余 N 条」.
+    var moreHandoffs: [AgentHandoff] = []
+    /// The source ranks hand-offs and closes stale ones itself, so the tab doesn't hide old ones after three days.
+    var ranked = false
     /// Clients the source couldn't read this time ("cursor": "…"), shown as one quiet line.
     var errors: [String: String] = [:]
     /// How to change hand-offs: argv templates with {id}, {text}, {project}, {session}, {cwd}. Without them the
@@ -24,11 +28,13 @@ struct AgentBoard: Decodable, Equatable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case generated, days, sessions, handoffs, errors
+        case moreHandoffs = "handoffs_more", ranked = "handoffs_ranked"
         case handoffDone = "handoff_done", handoffUndo = "handoff_undo", handoffAdd = "handoff_add"
     }
 
     init(generated: Date? = nil, days: Double? = nil, sessions: [AgentSession] = [], handoffs: [AgentHandoff] = [],
-         errors: [String: String] = [:], handoffDone: [String]? = nil, handoffUndo: [String]? = nil, handoffAdd: [String]? = nil) {
+         errors: [String: String] = [:], handoffDone: [String]? = nil, handoffUndo: [String]? = nil, handoffAdd: [String]? = nil,
+         moreHandoffs: [AgentHandoff] = [], ranked: Bool = false) {
         self.generated = generated
         self.days = days
         self.sessions = sessions
@@ -37,6 +43,8 @@ struct AgentBoard: Decodable, Equatable, Sendable {
         self.handoffDone = handoffDone
         self.handoffUndo = handoffUndo
         self.handoffAdd = handoffAdd
+        self.moreHandoffs = moreHandoffs
+        self.ranked = ranked
     }
 
     init(from decoder: Decoder) throws {
@@ -46,6 +54,8 @@ struct AgentBoard: Decodable, Equatable, Sendable {
         // One malformed session or hand-off is skipped, not the whole board.
         sessions = ((try? c.decodeIfPresent([Lenient<AgentSession>].self, forKey: .sessions)) ?? nil)?.compactMap(\.value) ?? []
         handoffs = ((try? c.decodeIfPresent([Lenient<AgentHandoff>].self, forKey: .handoffs)) ?? nil)?.compactMap(\.value) ?? []
+        moreHandoffs = ((try? c.decodeIfPresent([Lenient<AgentHandoff>].self, forKey: .moreHandoffs)) ?? nil)?.compactMap(\.value) ?? []
+        ranked = ((try? c.decodeIfPresent(Bool.self, forKey: .ranked)) ?? nil) ?? false
         errors = (try? c.decodeIfPresent([String: String].self, forKey: .errors)) ?? nil ?? [:]
         func argv(_ key: CodingKeys) -> [String]? {
             ((try? c.decodeIfPresent([String].self, forKey: key)) ?? nil).flatMap { $0.isEmpty ? nil : $0 }
@@ -376,11 +386,15 @@ struct AgentBoardSummary: Equatable, Sendable {
 
     var askers: [Asker] = []
     var projects: [Project]
+    /// Ranked past what the tab shows: one fold, 「其余 N 条」, not under their sessions.
+    var more: [AgentHandoff] = []
+    /// The source ranks and closes stale hand-offs itself.
+    var ranked = false
 
     var workingCount: Int { projects.reduce(0) { $0 + $1.working } }
-    var waitingCount: Int { projects.reduce(0) { $0 + $1.waiting } + askers.reduce(0) { $0 + $1.waiting } }
+    var waitingCount: Int { projects.reduce(0) { $0 + $1.waiting } + askers.reduce(0) { $0 + $1.waiting } + more.count }
     var unfinishedCount: Int { projects.reduce(0) { $0 + $1.unfinished } }
-    var isEmpty: Bool { projects.isEmpty && askers.isEmpty }
+    var isEmpty: Bool { projects.isEmpty && askers.isEmpty && more.isEmpty }
 
     /// The key a dismissed leftover is remembered by.
     static func key(session: String, text: String) -> String { session + "\n" + text }
@@ -400,6 +414,8 @@ struct AgentBoardSummary: Equatable, Sendable {
     /// own per asker, at the top, as they did beside the planner.
     init(board: AgentBoard, questions: [AgentQuestion] = [], dismissed: Set<String> = []) {
         let rank: [AgentSession.State: Int] = [.working: 0, .idle: 1, .ended: 2]
+        more = board.moreHandoffs.filter { !$0.done }
+        ranked = board.ranked
         var order: [String] = []
         var byName: [String: Project] = [:]
         var owners: [String: String] = [:]  // session id → project
@@ -479,6 +495,10 @@ struct AgentsLayout: Equatable, Sendable {
     var working: [AgentBoardSummary.Entry] = []
     var waiting: [AgentBoardSummary.Entry] = []
     var loose: [Loose] = []
+    /// What the source ranked past its cap: under one fold.
+    var more: [Loose] = []
+    /// The source closes stale hand-offs itself: nothing is hidden here by age.
+    var ranked = false
     var idle: [AgentBoardSummary.Entry] = []
 
     /// How long a hand-off nobody picked up stays.
@@ -486,15 +506,18 @@ struct AgentsLayout: Equatable, Sendable {
 
     init(_ summary: AgentBoardSummary, now: Date = .now) {
         askers = summary.askers
+        ranked = summary.ranked
         var entries: [AgentBoardSummary.Entry] = []
+        var latestOf: [String: AgentSession] = [:]
         for project in summary.projects {
             for var entry in project.entries {
                 entry.handoffs = entry.handoffs.filter { !$0.done }
                 entries.append(entry)
             }
             let latest = project.entries.map(\.session).max { ($0.lastActive ?? .distantPast) < ($1.lastActive ?? .distantPast) }
+            latestOf[project.name] = latest
             for handoff in project.handoffs where !handoff.done {
-                if let created = handoff.created, now.timeIntervalSince(created) > Self.keep { continue }
+                if !summary.ranked, let created = handoff.created, now.timeIntervalSince(created) > Self.keep { continue }
                 loose.append(Loose(handoff: handoff, project: project.name, session: latest))
             }
             // Questions that name a project but no session on the board: with the other questions, under the project.
@@ -507,7 +530,8 @@ struct AgentsLayout: Equatable, Sendable {
         let stopped = entries.filter { $0.session.state != .working }
         waiting = stopped.filter(Self.hasSomething).sorted(by: latestFirst)
         idle = stopped.filter { !Self.hasSomething($0) }.sorted(by: latestFirst)
-        loose.sort { ($0.handoff.created ?? .distantPast) > ($1.handoff.created ?? .distantPast) }
+        if !summary.ranked { loose.sort { ($0.handoff.created ?? .distantPast) > ($1.handoff.created ?? .distantPast) } }
+        more = summary.more.map { Loose(handoff: $0, project: $0.project, session: latestOf[$0.project]) }
     }
 
     private static func hasSomething(_ entry: AgentBoardSummary.Entry) -> Bool {
@@ -533,7 +557,7 @@ struct AgentsLayout: Equatable, Sendable {
         return keys
     }
 
-    var isEmpty: Bool { askers.isEmpty && working.isEmpty && waiting.isEmpty && loose.isEmpty && idle.isEmpty }
+    var isEmpty: Bool { askers.isEmpty && working.isEmpty && waiting.isEmpty && loose.isEmpty && more.isEmpty && idle.isEmpty }
 }
 
 #if os(macOS)
