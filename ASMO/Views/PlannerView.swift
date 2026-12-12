@@ -3322,6 +3322,14 @@ struct PlannerView: View {
                     return
                 }
                 if text.trimmed == "unmark", let view = pageController.textView { view.unmarkText(); endEvent(view); return }
+                // "key:deleteBackward:": the editing command a key sends (any NSResponder selector), as a key press would.
+                if text.hasPrefix("key:"), let view = pageController.textView {
+                    view.doCommand(by: NSSelectorFromString(String(text.dropFirst(4)).trimmed))
+                    endEvent(view)
+                    return
+                }
+                // "quit": what ⌘Q does.
+                if text.trimmed == "quit" { NSApp.terminate(nil); return }
                 // "failsave:1": every save fails from now on, as if the store refused it; "failsave:0": saves work again.
                 if text.hasPrefix("failsave:") { Self.failingSaves = text.trimmed.hasSuffix("1"); return }
                 // "notify:willchange:2026-12-11": what an agent posts before it reads or writes that page.
