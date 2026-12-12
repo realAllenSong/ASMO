@@ -10,14 +10,19 @@ struct PageLinesTests {
         return CaptureClock(now: calendar.date(from: DateComponents(year: 2026, month: 12, day: 11, hour: 22, minute: 30))!, calendar: calendar)
     }
 
-    // Finding 18: a line ending in a colon is an item like any other.
-    @Test func aLineEndingInAColonIsAnItemAndQuotesHeadingsAndLinksStayNotes() {
+    // Finding 18, second audit #14: a line ending in a colon, a bare link, a numbered line are items in their words.
+    @Test func linesAreItemsInTheirWordsAndOnlyQuotesAndHeadingsStayNotes() {
         #expect(!NoteRule.looksLikeNote("Research:", heading: false))
+        #expect(!NoteRule.looksLikeNote("Release:", heading: false))
         #expect(!NoteRule.looksLikeNote("准备材料：", heading: false))
+        #expect(!NoteRule.looksLikeNote("https://example.com", heading: false))
         #expect(NoteRule.looksLikeNote("> context", heading: false))
         #expect(NoteRule.looksLikeNote("### Heading", heading: false))
-        #expect(NoteRule.looksLikeNote("https://example.com", heading: false))
         #expect(NoteRule.looksLikeNote("Anything", heading: true))
+        #expect(NoteRule.stripMarker("A. Research") == "A. Research")
+        #expect(NoteRule.stripMarker("1) foo") == "1) foo")
+        #expect(NoteRule.stripMarker("•  1. foo") == "1. foo")
+        #expect(NoteRule.stripMarker("https://example.com") == "https://example.com")
     }
 
     // Finding 19: a checked box saves the item done.

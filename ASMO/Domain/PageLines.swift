@@ -13,10 +13,7 @@ enum NoteRule {
             // A second bullet typed after the one Return put there ("•  • 跟Li聊天") goes too.
             return stripMarker(String(text.dropFirst(marker.count).drop { $0 == " " }))
         }
-        // A numbered list ("1.", "2)", "i.", "iv.", "a)"): the number is the list's, not the item's.
-        if let range = text.range(of: #"^(?:\d{1,2}|[ivx]{1,4}|[a-h])[.)、]\s+"#, options: [.regularExpression, .caseInsensitive]) {
-            return String(text[range.upperBound...])
-        }
+        // (A number or letter at the start, "1) foo", "A. Research", is the writer's words: it stays.)
         return text
     }
 
@@ -30,13 +27,12 @@ enum NoteRule {
         return rest.trimmingCharacters(in: .whitespaces) == "☑"
     }
 
-    /// Notes stay text: headings, "> " quotes, a bare link. Anything else written under a day is an item, a line
-    /// ending in a colon ("Research:") included.
+    /// Notes stay text: headings, "> " quotes. Anything else written under a day is an item, in its words: a line
+    /// ending in a colon ("Research:") and a bare link included.
     static func looksLikeNote(_ text: String, heading: Bool) -> Bool {
         if heading { return true }
         let value = text.trimmed
         if value.hasPrefix(">") || value.hasPrefix("//") || value.hasPrefix("#") || value.hasPrefix("「") { return true }
-        if value.hasPrefix("http"), !value.contains(" ") { return true }
         return false
     }
 }
