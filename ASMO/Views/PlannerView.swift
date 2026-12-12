@@ -3507,7 +3507,7 @@ struct PlannerView: View {
         guard openPageDay != day,
               let page = dayPage(day.key), let raw = page.pendingRaw,
               documentDay != day else { return }
-        // Quotes, headings-in-text and bare links stay as written, the same as on the open page.
+        // Quotes, headings-in-text and pictures' Markdown stay as written, the same as on the open page.
         let lines = raw.components(separatedBy: "\n").filter { !$0.trimmed.isEmpty && !NoteRule.looksLikeNote($0, heading: false) }
         page.pendingRaw = nil
         persist()
