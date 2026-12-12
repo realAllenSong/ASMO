@@ -62,7 +62,42 @@ struct DayOrderTests {
         var ids: [String: UUID] = [:]
         let page = [item("a", at: 5, ids: &ids), item("b", at: 1, ids: &ids)]
         #expect(DayOrder.restamp(page, changed: []).isEmpty)
-        let right = [item("a", at: 1, ids: &ids), item("b", at: 1, ids: &ids), item("c", at: 2, ids: &ids)]
+        let right = [item("a", at: 1, ids: &ids), item("b", at: 1.5, ids: &ids), item("c", at: 2, ids: &ids)]
+        #expect(DayOrder.restamp(right, changed: Set(right.map(\.id))).isEmpty)
+    }
+
+    // Finding 16: equal stamps are put in page order, so swapping two siblings stamped alike is kept.
+    @Test func siblingsWithEqualStampsAreStampedInPageOrder() {
+        var ids: [String: UUID] = [:]
+        let page = [item("b", at: 1, ids: &ids), item("a", at: 1, ids: &ids), item("c", at: 2, ids: &ids)]
+        let stamps = DayOrder.restamp(page, changed: [ids["a"]!])
+        #expect(shown(page, stamps, ids) == ["b", "a", "c"])
+        #expect(Set(stamps.keys) == [ids["a"]!])
+    }
+
+    @Test func anOlderItemPutBetweenTwoStampedAMomentApartPushesTheNextOneOn() {
+        var ids: [String: UUID] = [:]
+        let page = [item("A", at: 10, ids: &ids), item("X", at: 1, ids: &ids), item("B", at: 10.001, ids: &ids), item("C", at: 10.002, ids: &ids)]
+        let stamps = DayOrder.restamp(page, changed: [ids["X"]!])
+        #expect(shown(page, stamps, ids) == ["A", "X", "B", "C"])
+        let all = page.map { stamps[$0.id] ?? $0.createdAt }
+        #expect(zip(all, all.dropFirst()).allSatisfy { $0 < $1 })
+    }
+
+    // Finding 16: a routine's stamp is the same on every day, so the tasks around it are stamped to fit it.
+    @Test func aTaskMovedAboveAnOlderRoutineIsStampedBeforeIt() {
+        var ids: [String: UUID] = [:]
+        func routine(_ name: String, at seconds: Double) -> DayOrderItem {
+            var made = item(name, at: seconds, ids: &ids)
+            made.fixed = true
+            return made
+        }
+        let page = [item("task", at: 100, ids: &ids), item("task2", at: 101, ids: &ids), routine("喝水", at: 5), item("after", at: 3, ids: &ids)]
+        let stamps = DayOrder.restamp(page, changed: [ids["task"]!])
+        #expect(shown(page, stamps, ids) == ["task", "task2", "喝水", "after"])
+        #expect(stamps[ids["喝水"]!] == nil)
+        // Already right: nothing changes.
+        let right = [item("r1", at: 1, ids: &ids), routine("r2", at: 2), item("r3", at: 3, ids: &ids)]
         #expect(DayOrder.restamp(right, changed: Set(right.map(\.id))).isEmpty)
     }
 
