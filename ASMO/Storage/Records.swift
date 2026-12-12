@@ -50,6 +50,44 @@ final class TaskRecord {
     }
 }
 
+/// Everything an item is, to put it back exactly (⌘Z on the page brings back a deleted or moved item).
+struct TaskSnapshot {
+    let id: UUID
+    let title: String, note: String
+    let schedule: PlanDate?
+    let completed: Bool
+    let createdAt: Date
+    let importKey: String?
+    let pendingReminder: Date?
+    let endMinute: Int?
+    let calendarLinked: Bool
+    let linkedEventStart: Date?
+    let sourceText: String?
+    let carriedFrom: String?
+    let parentID: UUID?
+    let titleStyle: String?
+
+    init(_ task: TaskRecord) {
+        id = task.id; title = task.title; note = task.note; schedule = task.schedule; completed = task.completed
+        createdAt = task.createdAt; importKey = task.importKey; pendingReminder = task.pendingReminder; endMinute = task.endMinute
+        calendarLinked = task.calendarLinked; linkedEventStart = task.linkedEventStart; sourceText = task.sourceText
+        carriedFrom = task.carriedFrom; parentID = task.parentID; titleStyle = task.titleStyle
+    }
+
+    func apply(to task: TaskRecord) {
+        task.title = title; task.note = note; task.schedule = schedule; task.completed = completed; task.createdAt = createdAt
+        task.importKey = importKey; task.pendingReminder = pendingReminder; task.endMinute = endMinute
+        task.calendarLinked = calendarLinked; task.linkedEventStart = linkedEventStart; task.sourceText = sourceText
+        task.carriedFrom = carriedFrom; task.parentID = parentID; task.titleStyle = titleStyle
+    }
+
+    func make() -> TaskRecord {
+        let task = TaskRecord(id: id, title: title, schedule: schedule)
+        apply(to: task)
+        return task
+    }
+}
+
 @Model
 final class DayNote {
     var dayKey = ""
@@ -168,6 +206,9 @@ final class DayPage {
     @Attribute(.externalStorage) var rtfd: Data?
     /// Lines written on the page that haven't been organized yet (one per line), for organizing after leaving.
     var pendingRaw: String?
+    /// For each paragraph of `rtfd`, one per line: the id of the item line it was written under ("" above the
+    /// first item), so notes are drawn back where they were written. Nil when the page was written elsewhere.
+    var anchorsRaw: String?
     var updatedAt = Date.now
 
     init(dayKey: String, rtfd: Data?) {
