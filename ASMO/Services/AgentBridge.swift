@@ -215,7 +215,8 @@ final class AgentCommands {
         let all = try tasks()
         let onDay = all.filter { $0.schedule?.dayOnly == day }
         let ids = Set(onDay.map(\.id))
-        let top = onDay.filter { $0.parentID.map { !ids.contains($0) } ?? true }.sorted(by: inDayOrder)
+        let top = onDay.filter { $0.parentID.map { !ids.contains($0) } ?? true }
+            .sorted { DayOrder.topLevel(($0.schedule?.minuteOfDay, $0.createdAt, $0.id), ($1.schedule?.minuteOfDay, $1.createdAt, $1.id)) }
         let marks = try context.fetch(FetchDescriptor<RoutineMark>()).filter { $0.dayKey == day.key }
         let daily: [[String: Any]] = try routines().filter { $0.applies(to: day, calendar: clock.calendar) }.compactMap { routine in
             let mark = marks.first { $0.routineID == routine.id }
@@ -224,7 +225,8 @@ final class AgentCommands {
             row["done"] = mark != nil
             return row
         }
-        var answer: [String: Any] = ["day": day.key, "weekday": weekday(day), "tasks": top.map { tree($0, in: all) }, "routines": daily]
+        // Subtasks as the page has them: on the same day, in the order they were written.
+        var answer: [String: Any] = ["day": day.key, "weekday": weekday(day), "tasks": top.map { tree($0, in: onDay) }, "routines": daily]
         #if os(macOS)
         let key = day.key
         if let page = try context.fetch(FetchDescriptor<DayPage>(predicate: #Predicate { $0.dayKey == key })).first,
@@ -277,7 +279,7 @@ final class AgentCommands {
         func insert(_ item: [String: Any], parent: TaskRecord?, depth: Int) throws {
             let title = (item["title"] as? String ?? "").trimmed
             guard !title.isEmpty else { throw Failure(message: "Every item needs a \"title\".") }
-            guard depth < 3 else { throw Failure(message: "Subtasks go three levels deep at most.") }
+            guard depth <= PageIndent.maxDepth else { throw Failure(message: "Subtasks go \(PageIndent.maxDepth) levels deep at most.") }
             var schedule = try item["day"].map(planDay) ?? parent?.schedule?.dayOnly ?? fallback
             let task = TaskRecord(title: title, note: item["note"] as? String ?? "", schedule: schedule)
             if let words = spoken(item["when"], around: schedule) {
@@ -474,25 +476,29 @@ final class AgentCommands {
         return (day.key, NSMutableAttributedString(attributedString: saved ?? NSAttributedString()))
     }
 
-    private func store(_ text: NSAttributedString, key: String, what: String) throws {
+    /// `keepAnchors`: the page's paragraphs before stay as they were (something was added after them), so where
+    /// they stand among the day's items still holds.
+    private func store(_ text: NSAttributedString, key: String, what: String, keepAnchors: Bool = false) throws {
         let record = try pageRecord(key)
         let before = record?.rtfd
+        let beforeAnchors = record?.anchorsRaw
         let empty = text.string.trimmed.isEmpty
         let data = empty ? nil : try text.data(from: NSRange(location: 0, length: text.length),
                                                documentAttributes: [.documentType: NSAttributedString.DocumentType.rtfd])
-        func put(_ data: Data?) throws {
+        func put(_ data: Data?, anchors: String?) throws {
             let record = try pageRecord(key)
             if let data {
-                if let record { record.rtfd = data; record.updatedAt = .now } else { context.insert(DayPage(dayKey: key, rtfd: data)) }
+                if let record { record.rtfd = data; record.anchorsRaw = anchors; record.updatedAt = .now }
+                else { context.insert(DayPage(dayKey: key, rtfd: data)) }
             } else if let record {
                 context.delete(record)
             }
             changedPages.append(key)
         }
-        try put(data)
+        try put(data, anchors: keepAnchors ? beforeAnchors : nil)
         remember(what) { [self] in
             NotificationCenter.default.post(name: .asmoPageWillChange, object: key)
-            try put(before)
+            try put(before, anchors: beforeAnchors)
             try context.save()
             NotificationCenter.default.post(name: .asmoPageChanged, object: key)
         }
@@ -529,8 +535,9 @@ final class AgentCommands {
     }
 
     private func writePage(_ body: [String: Any]) async throws -> [String: Any] {
+        let addition = try await rendered(body, on: try currentPage(body).text)
+        // Drawing can take a while: the page is read again after it, with whatever was written meanwhile.
         let (key, text) = try currentPage(body)
-        let addition = try await rendered(body, on: text)
         let mode = body["mode"] as? String ?? "append"
         if mode == "replace" {
             text.setAttributedString(addition)
@@ -543,14 +550,18 @@ final class AgentCommands {
             }
             text.insert(addition, at: at)
         }
-        try store(text, key: key, what: mode == "replace" ? "rewrote the page of \(key)" : "wrote on the page of \(key)")
+        try store(text, key: key, what: mode == "replace" ? "rewrote the page of \(key)" : "wrote on the page of \(key)",
+                  keepAnchors: mode != "replace" && body["after"] == nil)
         return ["day": key, "blocks": blockRows(text)]
     }
 
     private func setBlock(_ body: [String: Any]) async throws -> [String: Any] {
+        let first = try currentPage(body).text
+        _ = try block(body["block"], in: first)
+        let replacement = try await rendered(body, on: first)
+        // Read again after drawing, with whatever was written meanwhile.
         let (key, text) = try currentPage(body)
         let target = try block(body["block"], in: text)
-        let replacement = try await rendered(body, on: text)
         text.replaceCharacters(in: target.range, with: replacement)
         try store(text, key: key, what: "changed a part of the page of \(key)")
         return ["day": key, "blocks": blockRows(text)]
@@ -822,20 +833,21 @@ final class AgentCommands {
         }
         let mode = body["mode"] as? String ?? "missing"
         guard ["replace", "append", "missing"].contains(mode) else { throw Failure(message: "mode is replace, append or missing.") }
-        var befores: [(String, Data?)] = []
+        var befores: [(String, Data?, String?)] = []
         var written = 0, skipped = 0
         for (raw, markdown) in pages.sorted(by: { $0.key < $1.key }) {
             let day = try planDay(raw)
             guard day.day != nil else { throw Failure(message: "\(raw): a page belongs to a full date (YYYY-MM-DD).") }
+            // The page open in the app saves what is being typed first: what's read below includes it.
+            NotificationCenter.default.post(name: .asmoPageWillChange, object: day.key)
             let record = try pageRecord(day.key)
             let saved = record?.rtfd.flatMap { NSAttributedString(rtfd: $0, documentAttributes: nil) }
             if mode == "missing", let saved, !saved.string.trimmed.isEmpty { skipped += 1; continue }
-            NotificationCenter.default.post(name: .asmoPageWillChange, object: day.key)
             let text = NSMutableAttributedString(attributedString: mode == "append" ? (saved ?? NSAttributedString()) : NSAttributedString())
             let addition = try await rendered(["markdown": markdown], on: text)
             if text.length > 0, !text.string.hasSuffix("\n") { text.append(NSAttributedString(string: "\n", attributes: PageMarkdown.body)) }
             text.append(addition)
-            befores.append((day.key, record?.rtfd))
+            befores.append((day.key, record?.rtfd, record?.anchorsRaw))
             let data = text.string.trimmed.isEmpty ? nil : try text.data(from: NSRange(location: 0, length: text.length),
                                                                           documentAttributes: [.documentType: NSAttributedString.DocumentType.rtfd])
             try putPage(data, key: day.key)
@@ -843,17 +855,19 @@ final class AgentCommands {
         }
         let restore = befores
         remember("imported \(written) page\(written == 1 ? "" : "s")") { [self] in
-            for (key, data) in restore { try putPage(data, key: key) }
+            for (key, data, anchors) in restore { try putPage(data, key: key, anchors: anchors) }
             try context.save()
             NotificationCenter.default.post(name: .asmoPageChanged, object: nil)
         }
         return ["written": written, "skipped": skipped]
     }
 
-    private func putPage(_ data: Data?, key: String) throws {
+    /// `anchors`: where the page's paragraphs stand among the day's items (nil: not known, they go after them).
+    private func putPage(_ data: Data?, key: String, anchors: String? = nil) throws {
         let record = try pageRecord(key)
         if let data {
-            if let record { record.rtfd = data; record.updatedAt = .now } else { context.insert(DayPage(dayKey: key, rtfd: data)) }
+            if let record { record.rtfd = data; record.anchorsRaw = anchors; record.updatedAt = .now }
+            else { context.insert(DayPage(dayKey: key, rtfd: data)) }
         } else if let record {
             context.delete(record)
         }
@@ -1073,14 +1087,12 @@ final class AgentCommands {
         return result
     }
 
-    /// Timed items by time, then the untimed in the order they were written.
-    private func inDayOrder(_ a: TaskRecord, _ b: TaskRecord) -> Bool {
-        (a.schedule?.minuteOfDay ?? 10_000, a.createdAt) < (b.schedule?.minuteOfDay ?? 10_000, b.createdAt)
-    }
-
+    /// An item with its subtasks (from `all`), each level in the order it was written: a timed subtask stays
+    /// where it was put; only top-level items go by time.
     private func tree(_ task: TaskRecord, in all: [TaskRecord], depth: Int = 0) -> [String: Any] {
         var row = json(task)
-        let children = depth < 3 ? all.filter { $0.parentID == task.id }.sorted(by: inDayOrder) : []
+        let children = depth < 64 ? all.filter { $0.parentID == task.id && $0.id != task.id }
+            .sorted { DayOrder.written(($0.createdAt, $0.id), ($1.createdAt, $1.id)) } : []
         if !children.isEmpty { row["subtasks"] = children.map { tree($0, in: all, depth: depth + 1) } }
         row["parent"] = nil
         return row
