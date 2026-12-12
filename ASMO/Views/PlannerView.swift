@@ -3336,6 +3336,9 @@ struct PlannerView: View {
                         storage.enumerateAttribute(.asmoLine, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
                             if let id = value as? String { marks += "\(range.location),\(range.length)=\(id) " }
                         }
+                        storage.enumerateAttribute(.asmoPasting, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
+                            if value != nil { marks += "pasting:\(range.location),\(range.length) " }
+                        }
                     }
                     try? "selection=\(selection.location),\(selection.length) lines=\(marks)\n\(view.string)"
                         .write(to: AppPaths.caches.appendingPathComponent("asmo-tasks.txt"), atomically: true, encoding: .utf8)
@@ -3345,6 +3348,8 @@ struct PlannerView: View {
                 if text.trimmed == "quit" { NSApp.terminate(nil); return }
                 // "failsave:1": every save fails from now on, as if the store refused it; "failsave:0": saves work again.
                 if text.hasPrefix("failsave:") { Self.failingSaves = text.trimmed.hasSuffix("1"); return }
+                // "pastedelay:6": pasted Markdown waits 6 seconds before it is drawn (as a slow picture would).
+                if text.hasPrefix("pastedelay:") { DocPaste.debugDelay = Double(String(text.dropFirst(11)).trimmed) ?? 0; return }
                 // "notify:willchange:2026-12-11": what an agent posts before it reads or writes that page.
                 if text.hasPrefix("notify:willchange:") {
                     NotificationCenter.default.post(name: .asmoPageWillChange, object: String(text.dropFirst(18)).trimmed)

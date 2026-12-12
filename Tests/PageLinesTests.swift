@@ -25,6 +25,15 @@ struct PageLinesTests {
         #expect(NoteRule.stripMarker("https://example.com") == "https://example.com")
     }
 
+    // Finding 22: a picture's Markdown left as text (it didn't load) is not saved as a task; a line that only
+    // mentions one is.
+    @Test func aPicturesMarkdownLeftAsTextIsANote() {
+        #expect(NoteRule.looksLikeNote("![Photo](https://example.com/p.png)", heading: false))
+        #expect(NoteRule.looksLikeNote("![](~/Desktop/a.png)", heading: false))
+        #expect(!NoteRule.looksLikeNote("Send ![Photo](https://example.com/p.png) to Li", heading: false))
+        #expect(!NoteRule.looksLikeNote("[Docs](https://example.com)", heading: false))
+    }
+
     // Finding 19: a checked box saves the item done.
     @Test func aCheckedBoxIsDoneAndItsMarkIsNotPartOfTheTitle() {
         #expect(NoteRule.isChecked("☑ Pay rent"))

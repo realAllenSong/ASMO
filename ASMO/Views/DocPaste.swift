@@ -13,6 +13,11 @@ import UniformTypeIdentifiers
 /// its bold, italics and links but takes on the page's own fonts and colors.
 @MainActor
 enum DocPaste {
+    #if DEBUG
+    /// Seconds pasted Markdown waits before it is drawn (tests: a slow picture or diagram).
+    static var debugDelay: Double = 0
+    #endif
+
     /// Handles the pasteboard, or returns false to let the text view paste as usual.
     static func insert(from board: NSPasteboard, into view: NSTextView, body: [NSAttributedString.Key: Any]) -> Bool {
         let types = board.types ?? []
@@ -170,6 +175,9 @@ enum DocPaste {
         view.insertText(plain, replacementRange: selection)
         weak var weakView = view
         Task { @MainActor in
+            #if DEBUG
+            if debugDelay > 0 { try? await Task.sleep(for: .seconds(debugDelay)) }
+            #endif
             var sources = PageMarkdown.Sources()
             for source in (try? PageMarkdown.diagrams(in: text)) ?? [] {
                 sources.diagrams[source] = try? await DiagramRenderer.shared.render(source)

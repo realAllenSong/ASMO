@@ -33,7 +33,8 @@ enum NoteRule {
         if heading { return true }
         let value = text.trimmed
         if value.hasPrefix(">") || value.hasPrefix("//") || value.hasPrefix("#") || value.hasPrefix("「") { return true }
-        return false
+        // A picture's Markdown that couldn't be drawn (it didn't load): the picture, not a thing to do.
+        return value.range(of: #"^!\[[^\]]*\]\([^)]+\)$"#, options: .regularExpression) != nil
     }
 }
 
