@@ -232,4 +232,23 @@ struct PageLinesTests {
         }
         #expect(DayOrder.outline(items, minutes: [:]).map(\.depth) == Array(0..<9))
     }
+
+    // Third audit: an item whose whole title is a mark keeps it; a bare bullet is still an empty line.
+    @Test func aTitleThatIsOnlyAMarkIsKept() {
+        #expect(NoteRule.stripMarker("•  -") == "-")
+        #expect(NoteRule.stripMarker("•  ☑") == "☑")
+        #expect(NoteRule.stripMarker("◦  *") == "*")
+        #expect(NoteRule.stripMarker("•") == "")
+        #expect(NoteRule.stripMarker("•  • 跟Li聊天") == "跟Li聊天")
+    }
+
+    // Third audit: a backup keeps where the page's writing stands among the items; an older backup still reads.
+    @Test func aBackupPageKeepsItsAnchorsAndOldOnesStillRead() throws {
+        let page = PlannerSnapshot.Page(dayKey: "2026-12-12", updatedAt: Date(timeIntervalSince1970: 0), pendingRaw: nil,
+                                        hasFile: true, anchorsRaw: "a\nb")
+        let back = try JSONDecoder().decode(PlannerSnapshot.Page.self, from: JSONEncoder().encode(page))
+        #expect(back.anchorsRaw == "a\nb")
+        let old = #"{"dayKey":"2026-12-12","updatedAt":0,"hasFile":true}"#.data(using: .utf8)!
+        #expect(try JSONDecoder().decode(PlannerSnapshot.Page.self, from: old).anchorsRaw == nil)
+    }
 }

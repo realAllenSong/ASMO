@@ -11,7 +11,10 @@ enum NoteRule {
         if ["•", "◦", "▪", "‣", "☐", "☑", "-", "*"].contains(text.trimmingCharacters(in: .whitespaces)) { return "" }
         for marker in markers where text.hasPrefix(marker) {
             // A second bullet typed after the one Return put there ("•  • 跟Li聊天") goes too.
-            return stripMarker(String(text.dropFirst(marker.count).drop { $0 == " " }))
+            // An item whose whole title is a mark ("-", "*", "☑", an agent's) keeps it as its words.
+            let rest = String(text.dropFirst(marker.count).drop { $0 == " " })
+            let inner = stripMarker(rest)
+            return inner.isEmpty && !rest.trimmingCharacters(in: .whitespaces).isEmpty ? rest : inner
         }
         // (A number or letter at the start, "1) foo", "A. Research", is the writer's words: it stays.)
         return text

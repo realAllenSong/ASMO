@@ -2590,7 +2590,9 @@ struct PlannerView: View {
         let existing = dayPage(day.key)
         let raw = anchors.flatMap { $0.isEmpty ? nil : $0.joined(separator: "\n") }
         if let data {
-            if let existing { existing.rtfd = data; existing.anchorsRaw = raw; existing.updatedAt = .now }
+            // Saved without knowing where its writing stands (the iPhone appends at the end): the places the Mac
+            // gave the paragraphs already there stay.
+            if let existing { existing.rtfd = data; existing.anchorsRaw = anchors == nil ? existing.anchorsRaw : raw; existing.updatedAt = .now }
             else {
                 let page = DayPage(dayKey: day.key, rtfd: data)
                 page.anchorsRaw = raw
@@ -3863,6 +3865,7 @@ struct PlannerView: View {
                 bring()
                 return true
             },
+            saveFailures: { Self.saveFailures },
             restyle: { id, style in
                 // An item made a moment ago may not be in the query yet: look it up in the store.
                 let uuid = UUID(uuidString: id)
@@ -3894,6 +3897,9 @@ struct PlannerView: View {
             },
             delete: { line, day in
                 if line.kind == .task, let uuid = UUID(uuidString: line.id), let task = storedTask(uuid) {
+                    // Only the item as the page knew it: moved to another day meanwhile (by an agent, in Reminders),
+                    // its line here was stale, and the item stays.
+                    if let on = task.schedule?.dayOnly, on != day.dayOnly { return }
                     deletePageItem(task)
                 } else if line.kind == .routine, let instance = routineInstance(line.id, day: day) {
                     // A repeating line deleted: it stops repeating from this day (or, one tap away, just this day).
@@ -4332,7 +4338,10 @@ struct PlannerView: View {
         case .task:
             guard let uuid = UUID(uuidString: line.id), let task = storedTask(uuid) else { return }
             // "每天…" at the start or "… #每天" at the end: the item becomes a repeating one, from this day on.
-            if edit.text != nil, let rule = RoutineParser.parse(text, clock: pageClock(day)),
+            // Only when the repeat words were just written: an item titled "每天 …" by an agent, or one brought back
+            // by ⌘Z, stays the item it is.
+            if edit.text != nil, let was = edit.was, RoutineParser.parse(was, clock: pageClock(day)) == nil,
+               let rule = RoutineParser.parse(text, clock: pageClock(day)),
                !tasks.contains(where: { $0.parentID == task.id }) {
                 makeRoutine(from: task, rule: rule, day: day)
                 return
@@ -4360,10 +4369,19 @@ struct PlannerView: View {
                     leftParent = true
                 } else {
                     title = read.title.trimmed
-                    base.hour = minute.map { $0 / 60 }
-                    base.minute = minute.map { $0 % 60 }
-                    schedule = base
-                    end = minute == nil ? nil : read.endMinute
+                    let was = edit.was.map { PageLineRead.read($0, clock: pageClock(day), day: day) }
+                    if let was, was.schedule.minuteOfDay == read.schedule.minuteOfDay, was.endMinute == read.endMinute {
+                        // The words' time didn't change: the time is the store's (an agent or Reminders may have set
+                        // it meanwhile), not what the old words said.
+                        base.hour = task.schedule?.hour
+                        base.minute = task.schedule?.minute
+                        schedule = base
+                    } else {
+                        base.hour = minute.map { $0 / 60 }
+                        base.minute = minute.map { $0 % 60 }
+                        schedule = base
+                        end = minute == nil ? nil : read.endMinute
+                    }
                 }
             } else if edit.movedDay {
                 base.hour = task.schedule?.hour
@@ -4800,7 +4818,7 @@ struct PlannerView: View {
         if routine.startDay >= key {
             let snapshot = (title: routine.title, weekdays: routine.weekdays, monthDay: routine.monthDay, start: routine.startMinute,
                             end: routine.endMinute, startDay: routine.startDay, order: routine.order, id: routine.id,
-                            created: routine.createdAt)
+                            created: routine.createdAt, endDay: routine.endDay)
             context.delete(routine)
             persist()
             let bringBack = { [self] in
@@ -4809,6 +4827,8 @@ struct PlannerView: View {
                                              endMinute: snapshot.end, startDay: snapshot.startDay, order: snapshot.order)
                 restored.id = snapshot.id
                 restored.createdAt = snapshot.created
+                // Stopped before: it stays stopped when it comes back.
+                restored.endDay = snapshot.endDay
                 context.insert(restored)
                 persist()
             }
@@ -4836,12 +4856,17 @@ struct PlannerView: View {
         let title = routine.title
         if routine.startDay >= today {
             let snapshot = (title: routine.title, weekdays: routine.weekdays, monthDay: routine.monthDay, start: routine.startMinute,
-                            end: routine.endMinute, startDay: routine.startDay, order: routine.order)
+                            end: routine.endMinute, startDay: routine.startDay, order: routine.order, id: routine.id,
+                            created: routine.createdAt, endDay: routine.endDay)
             context.delete(routine)
             persist()
             announce(String(localized: "「\(title)」不再重复")) {
-                context.insert(RoutineRecord(title: snapshot.title, weekdays: snapshot.weekdays, monthDay: snapshot.monthDay, startMinute: snapshot.start,
-                                             endMinute: snapshot.end, startDay: snapshot.startDay, order: snapshot.order))
+                let restored = RoutineRecord(title: snapshot.title, weekdays: snapshot.weekdays, monthDay: snapshot.monthDay, startMinute: snapshot.start,
+                                             endMinute: snapshot.end, startDay: snapshot.startDay, order: snapshot.order)
+                restored.id = snapshot.id
+                restored.createdAt = snapshot.created
+                restored.endDay = snapshot.endDay
+                context.insert(restored)
                 persist()
             }
         } else {
@@ -5919,12 +5944,15 @@ struct PlannerView: View {
         if Self.failingSaves {
             context.rollback()
             self.error = "save failed (test)"
+            Self.saveFailures += 1
             return false
         }
         #endif
         do { try context.save(); return true }
-        catch { context.rollback(); self.error = error.localizedDescription; return false }
+        catch { context.rollback(); self.error = error.localizedDescription; Self.saveFailures += 1; return false }
     }
+    /// How many saves the store has refused so far: the page compares it before and after it saves its lines.
+    @MainActor static var saveFailures = 0
     #if DEBUG
     /// The Debug nav's "failsave:1": every save fails, as if the store refused it.
     @MainActor static var failingSaves = false

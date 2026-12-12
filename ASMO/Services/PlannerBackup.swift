@@ -132,7 +132,8 @@ final class PlannerBackup: ObservableObject {
             .init(routineID: $0.routineID, dayKey: $0.dayKey, skipped: $0.skipped, updatedAt: $0.updatedAt)
         }
         snapshot.pages = try context.fetch(FetchDescriptor<DayPage>()).map {
-            .init(dayKey: $0.dayKey, updatedAt: $0.updatedAt, pendingRaw: $0.pendingRaw, hasFile: !($0.rtfd?.isEmpty ?? true))
+            .init(dayKey: $0.dayKey, updatedAt: $0.updatedAt, pendingRaw: $0.pendingRaw, hasFile: !($0.rtfd?.isEmpty ?? true),
+                  anchorsRaw: $0.anchorsRaw)
         }
         snapshot.sort()
         return snapshot
@@ -333,6 +334,7 @@ final class PlannerBackup: ObservableObject {
             let data = item.hasFile ? try? Data(contentsOf: pagesFolder.appendingPathComponent(PlannerSnapshot.pageFile(item.dayKey))) : nil
             let page = DayPage(dayKey: item.dayKey, rtfd: data)
             page.pendingRaw = item.pendingRaw
+            page.anchorsRaw = item.anchorsRaw
             page.updatedAt = item.updatedAt
             context.insert(page)
         }

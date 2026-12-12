@@ -358,7 +358,11 @@ final class CalendarMirror {
                     continue
                 }
                 guard let task = byID[id] else { continue }
-                for child in liveChildren[id] ?? [] { context.delete(child) }
+                // Its sub-items on its own day were in the reminder's notes and go with it; one on another day was
+                // never part of that reminder: it stays, as an item of its own.
+                for child in liveChildren[id] ?? [] {
+                    if let on = child.schedule?.dayOnly, on != task.schedule?.dayOnly { child.parentID = nil } else { context.delete(child) }
+                }
                 context.delete(task)
                 records[id] = nil
                 deletedAny = true

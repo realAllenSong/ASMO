@@ -66,6 +66,8 @@ struct DocEdit {
     /// The line went to another day's part of the page.
     var movedDay = false
     var parent: UUID??
+    /// The line's words when the page last saved or drew it: what the words said before this edit.
+    var was: String? = nil
 }
 
 /// What the document asks the app to do. All writes go through here so the store stays the single truth.
@@ -89,6 +91,8 @@ struct DocActions {
     /// An item deleted from the page came back (⌘Z): put it back in the store. False if it can't be.
     var restore: (_ id: String) -> Bool = { _ in false }
     /// An item's title formatting changed on the page ("b i u s #rrggbb", nil for plain).
+    /// How many saves the store has refused so far.
+    var saveFailures: () -> Int = { 0 }
     var restyle: (_ id: String, _ style: String?) -> Void = { _, _ in }
     /// An item's line was struck through (done) or un-struck (not done) on the page.
     var strike: (_ line: DocLine, _ day: PlanDate, _ struck: Bool) -> Void = { _, _, _ in }
@@ -353,8 +357,10 @@ struct DayDocumentView: NSViewRepresentable {
             context.coordinator.rebuildRequest = rebuildRequest
             let coordinator = context.coordinator
             DispatchQueue.main.async {
-                coordinator.saveTypedLines()
-                coordinator.build(coordinator.parent.days, anchor: anchor)
+                coordinator.afterComposing {
+                    coordinator.saveTypedLines()
+                    coordinator.build(coordinator.parent.days, anchor: anchor)
+                }
             }
             return
         }
@@ -929,8 +935,22 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
 
     /// Draws the days again without moving the reader: the cursor keeps its distance from the end (what changes,
     /// like the "今天" label at midnight, is above it) and the scroll position stays.
+    /// Runs `work` once no input-method composition is open (drawing the page again would end it, keeping its
+    /// unconfirmed letters).
+    func afterComposing(_ work: @escaping () -> Void) {
+        guard view?.hasMarkedText() == true else { work(); return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.afterComposing(work) }
+    }
+
     func rebuildInPlace(_ days: [DocDay]) {
         guard let view, let storage = view.textStorage else { return }
+        if view.hasMarkedText() {
+            afterComposing { [weak self] in
+                guard let self else { return }
+                self.rebuildInPlace(self.parent.days)
+            }
+            return
+        }
         // Asked while the page is being saved (the store answered right away): draw once the save is done.
         if syncing {
             DispatchQueue.main.async { [weak self] in
@@ -1629,6 +1649,10 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
         // what the store keeps, so moved and new lines are stamped into their place after this pass.
         var placed: [PlanDate: [(id: UUID, parent: UUID?, routine: Bool)]] = [:]
         var placedChanged: [PlanDate: Set<UUID>] = [:]
+        var lineEdits: [(DocLine, DocEdit)] = []
+        // What each pushed line was saved as before: if the store refuses this pass, it is pushed again later.
+        var pushedFrom: [String: PageLineState?] = [:]
+        let failuresBefore = parent.actions.saveFailures()
         var previousLine = ""
         for (index, paragraph) in list.enumerated() where !paragraph.isHeading {
             guard let id = paragraph.id, let kind = paragraph.kind, let day = paragraph.day else { continue }
@@ -1668,19 +1692,39 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
             // off by an agent, moved in Reminders) isn't written back over with what the page last showed.
             let changes = state.changes(since: saved)
             if changes.isEmpty { continue }
+            pushedFrom[id] = .some(saved)
             synced[id] = state
             let line = DocLine(kind: kind, id: id, depth: paragraph.depth, title: paragraph.text)
             if !changes.isDisjoint(with: [.text, .day, .parent, .depth]) {
                 let edit = DocEdit(text: changes.contains(.text) ? paragraph.text : nil, day: day,
                                    movedDay: saved != nil && changes.contains(.day),
-                                   parent: changes.contains(.parent) || changes.contains(.depth) ? .some(parentLine) : nil)
-                parent.actions.update(line, edit)
+                                   parent: changes.contains(.parent) || changes.contains(.depth) ? .some(parentLine) : nil,
+                                   was: saved?.text)
+                lineEdits.append((line, edit))
             }
             if kind == .task, changes.contains(.style) { parent.actions.restyle(id, state.style) }
             // Striking the whole of an item through is how a doc says "done" (there are no checkboxes while writing).
             if changes.contains(.struck) { parent.actions.strike(line, day, state.struck) }
         }
+        // Where lines hang is saved before what their words say: a line renamed to another day ("明天 …") takes
+        // along only what still hangs under it on the page, not a line outdented from it in the same pause.
+        for (line, edit) in lineEdits where edit.parent != nil {
+            var hanging = edit
+            hanging.text = nil
+            hanging.movedDay = false
+            parent.actions.update(line, hanging)
+        }
+        for (line, edit) in lineEdits where edit.text != nil || edit.movedDay {
+            var words = edit
+            words.parent = nil
+            parent.actions.update(line, words)
+        }
         for (day, order) in placed { if let changed = placedChanged[day] { parent.actions.arrange(day, order, changed) } }
+        if parent.actions.saveFailures() != failuresBefore {
+            // Refused: nothing of this pass counts as saved; the lines are pushed again a little later.
+            for (id, before) in pushedFrom { synced[id] = before }
+            retryFailedSave()
+        }
         // The store's answers above can redraw the page (an item just made appears on its day): what counts as
         // "its line is gone" is the page as it is now, never the list read before. (Reading the old list here
         // once deleted an item the moment it was drawn.)
@@ -1878,7 +1922,9 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
             // A bullet with nothing after it is an empty line.
             if Self.stripMarker(text).trimmed.isEmpty { text = "" }
             // (A paste still being drawn is kept as writing, not as lines to make items of.)
-            if !paragraph.isNote && !paragraph.pasting && !text.isEmpty { pendingByDay[day, default: []].append(Self.stripMarker(text)) }
+            // Words ⌘Z put back after a move to another day stay as written: not lines to be sent off again on reopen.
+            let held = paragraph.range.length > 0 && storage.attribute(.asmoHeld, at: paragraph.range.location, effectiveRange: nil) != nil
+            if !paragraph.isNote && !paragraph.pasting && !held && !text.isEmpty { pendingByDay[day, default: []].append(Self.stripMarker(text)) }
             guard !text.isEmpty || containsAttachment(paragraph.range) else { continue }
             if !piece.string.hasSuffix("\n") { piece.append(NSAttributedString(string: "\n", attributes: bodyAttributes)) }
             let all = byDay[day] ?? NSMutableAttributedString()
@@ -2021,14 +2067,21 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
         var created = made
         var carried: [UUID] = []
         var taken: [Int] = []
+        var inOrder: [(id: UUID, parent: UUID)] = []
         for line in block {
             let paragraph = list[line]
             let words = Self.stripMarker(paragraph.text).trimmed
             if paragraph.id == nil, words.isEmpty, !containsAttachment(paragraph.range) { taken.append(line); continue }
             guard let above = parentLine(for: line, in: list), let under = newParent[above] else { continue }
             if paragraph.kind == .task, let id = paragraph.id.flatMap(UUID.init(uuidString:)) {
+                // Words changed on it and not saved yet: saved first, so the item goes with what the page shows.
+                if let saved = synced[id.uuidString], saved.text != paragraph.text, !paragraph.text.isEmpty {
+                    parent.actions.update(DocLine(kind: .task, id: id.uuidString, depth: paragraph.depth, title: paragraph.text),
+                                          DocEdit(text: paragraph.text, day: page, was: saved.text))
+                }
                 parent.actions.carry([id], target, under)
                 carried.append(id)
+                inOrder.append((id, under))
                 newParent[line] = id
                 taken.append(line)
             } else if isTyped(paragraph, orHeld: true), !composing(paragraph.range),
@@ -2038,11 +2091,15 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
                 else { continue }
                 let ids = lines.compactMap { UUID(uuidString: $0.id) } + moved
                 created += ids
-                if let first = ids.first { newParent[line] = first }
+                if let first = ids.first { newParent[line] = first; inOrder.append((first, under)) }
                 taken.append(line)
             }
         }
         forget(carried.map(\.uuidString))
+        // On the new day the lines keep the order they were written in (an older item under a newer one too).
+        if !inOrder.isEmpty {
+            parent.actions.arrange(target, inOrder.map { (id: $0.id, parent: Optional($0.parent), routine: false) }, Set(inOrder.map(\.id)))
+        }
         let after = parent.actions.snapshot(created + carried)
         // The head's words go (its line stays, to go on writing); the lines that went along go with their breaks.
         let string = storage.string as NSString
@@ -2694,7 +2751,9 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
                 // Put under another item elsewhere (an agent's move; the page didn't change where it hangs since):
                 // drawn at the store's depth. Where the page put it and hasn't saved yet stays.
                 let saved = synced[id]
-                let storeDepth = line.kind == .task && saved != nil && line.parent != saved?.parent
+                // Its own parent or one further up changed elsewhere: the page hasn't moved this line since it saved
+                // it (same depth, same line above it), but the store's depth for it is different now.
+                let storeDepth = line.kind == .task && saved != nil && saved?.depth == paragraph.depth
                     && (parentID(for: index, in: list) ?? nil)?.uuidString == saved?.parent && line.depth != paragraph.depth
                 let depth = storeDepth ? line.depth : paragraph.depth
                 if paragraph.day != day {

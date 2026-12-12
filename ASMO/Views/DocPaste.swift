@@ -200,7 +200,9 @@ enum DocPaste {
             guard let first = marked.first, let last = marked.last else { return }
             let placed = NSRange(location: first.location, length: NSMaxRange(last) - first.location)
             guard storage.attributedSubstring(from: placed).string == text,
-                  let drawn = try? PageMarkdown.render(text, sources: sources) else {
+                  // "1) First": a number written with a parenthesis stays as written (Markdown would make it "1.").
+                  let drawn = try? PageMarkdown.render(text.replacingOccurrences(of: #"(?m)^([ \t]*\d+)\) "#, with: "$1\\\\) ",
+                                                                                 options: .regularExpression), sources: sources) else {
                 // Changed meanwhile, or not drawable: it stays as the text it is, saved like any writing.
                 for range in marked { storage.removeAttribute(.asmoPasting, range: range) }
                 view.didChangeText()
@@ -212,8 +214,15 @@ enum DocPaste {
             if !page.string.hasSuffix("\n"), !text.hasSuffix("\n") {
                 while page.string.hasSuffix("\n") { page.deleteCharacters(in: NSRange(location: page.length - 1, length: 1)) }
             }
+            // Pasted over an item's words: the drawn version is still that item (one line keeps its identity).
+            let identity = storage.attributes(at: placed.location, effectiveRange: nil)
+                .filter { $0.key == .asmoLine || $0.key == .asmoKind }
             if view.shouldChangeText(in: placed, replacementString: page.string) {
                 storage.replaceCharacters(in: placed, with: page)
+                let words = page.string.trimmingCharacters(in: .newlines)
+                if !identity.isEmpty, !words.isEmpty, !words.contains("\n") {
+                    storage.addAttributes(identity, range: NSRange(location: placed.location, length: (words as NSString).length))
+                }
                 view.didChangeText()
                 // What is typed on the line after it is plain writing, not more of a heading the paste ended with.
                 if page.string.hasSuffix("\n"), view.selectedRange() == NSRange(location: placed.location + page.length, length: 0) {

@@ -136,8 +136,11 @@ public struct PlannerSnapshot: Codable, Equatable, Sendable {
         public var pendingRaw: String?
         /// The page has text (a file beside it); an empty page is only listed.
         public var hasFile: Bool
-        public init(dayKey: String, updatedAt: Date, pendingRaw: String?, hasFile: Bool) {
+        /// Where the page's paragraphs stand among the day's items (older backups: none, drawn after the items).
+        public var anchorsRaw: String?
+        public init(dayKey: String, updatedAt: Date, pendingRaw: String?, hasFile: Bool, anchorsRaw: String? = nil) {
             self.dayKey = dayKey; self.updatedAt = updatedAt; self.pendingRaw = pendingRaw; self.hasFile = hasFile
+            self.anchorsRaw = anchorsRaw
         }
     }
 

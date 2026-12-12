@@ -557,13 +557,21 @@ final class AgentCommands {
 
     private func setBlock(_ body: [String: Any]) async throws -> [String: Any] {
         let first = try currentPage(body).text
-        _ = try block(body["block"], in: first)
+        let asRead = try block(body["block"], in: first)
         let replacement = try await rendered(body, on: first)
-        // Read again after drawing, with whatever was written meanwhile.
+        // Read again after drawing, with whatever was written meanwhile. Block ids are positions: the block is
+        // found again by what it says, so a paragraph typed above it meanwhile doesn't make another one the target.
         let (key, text) = try currentPage(body)
-        let target = try block(body["block"], in: text)
+        let blocks = PageMarkdown.blocks(text)
+        guard let target = blocks.first(where: { $0.id == asRead.id && $0.markdown == asRead.markdown })
+                ?? blocks.first(where: { $0.markdown == asRead.markdown }) else {
+            throw Failure(message: "Block \(asRead.id) changed while it was being drawn; read the page again for the current ids.")
+        }
+        let paragraphsBefore = text.string.components(separatedBy: "\n").count
         text.replaceCharacters(in: target.range, with: replacement)
-        try store(text, key: key, what: "changed a part of the page of \(key)")
+        // One block for another of as many paragraphs: the writing keeps its places among the day's items.
+        try store(text, key: key, what: "changed a part of the page of \(key)",
+                  keepAnchors: text.string.components(separatedBy: "\n").count == paragraphsBefore)
         return ["day": key, "blocks": blockRows(text)]
     }
 
@@ -838,19 +846,22 @@ final class AgentCommands {
         for (raw, markdown) in pages.sorted(by: { $0.key < $1.key }) {
             let day = try planDay(raw)
             guard day.day != nil else { throw Failure(message: "\(raw): a page belongs to a full date (YYYY-MM-DD).") }
-            // The page open in the app saves what is being typed first: what's read below includes it.
+            // Drawn first (diagrams can take a while); then the page open in the app saves what is being typed,
+            // and the page is read as it is now, with that and anything written meanwhile.
+            let pictures = try pageRecord(day.key)?.rtfd.flatMap { NSAttributedString(rtfd: $0, documentAttributes: nil) }
+            let addition = try await rendered(["markdown": markdown], on: pictures ?? NSAttributedString())
             NotificationCenter.default.post(name: .asmoPageWillChange, object: day.key)
             let record = try pageRecord(day.key)
             let saved = record?.rtfd.flatMap { NSAttributedString(rtfd: $0, documentAttributes: nil) }
             if mode == "missing", let saved, !saved.string.trimmed.isEmpty { skipped += 1; continue }
             let text = NSMutableAttributedString(attributedString: mode == "append" ? (saved ?? NSAttributedString()) : NSAttributedString())
-            let addition = try await rendered(["markdown": markdown], on: text)
             if text.length > 0, !text.string.hasSuffix("\n") { text.append(NSAttributedString(string: "\n", attributes: PageMarkdown.body)) }
             text.append(addition)
             befores.append((day.key, record?.rtfd, record?.anchorsRaw))
             let data = text.string.trimmed.isEmpty ? nil : try text.data(from: NSRange(location: 0, length: text.length),
                                                                           documentAttributes: [.documentType: NSAttributedString.DocumentType.rtfd])
-            try putPage(data, key: day.key)
+            // Appended at the end: what was already written keeps its place among the day's items.
+            try putPage(data, key: day.key, anchors: mode == "append" ? record?.anchorsRaw : nil)
             written += 1
         }
         let restore = befores
