@@ -361,7 +361,10 @@ struct DayDocumentView: NSViewRepresentable {
             let coordinator = context.coordinator
             DispatchQueue.main.async {
                 coordinator.afterComposing {
+                    // Lines typed and items edited since the agent asked (a composition confirmed just now too) are
+                    // saved first; then the page is drawn as stored.
                     coordinator.saveTypedLines()
+                    coordinator.syncEdits(itemsOnly: true)
                     coordinator.build(coordinator.parent.days, anchor: anchor)
                 }
             }
@@ -849,6 +852,7 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
         super.init()
         // An agent is about to write on a page shown here: save what is being typed first, so its change lands on
         // top of the latest text (the app then redraws the page).
+        DocCoordinator.composingNow = { [weak self] in self?.view?.hasMarkedText() == true }
         agentWrites = NotificationCenter.default.addObserver(forName: .asmoPageWillChange, object: nil, queue: nil) { [weak self] note in
             guard let self, let key = note.object as? String, self.parent.days.contains(where: { $0.day.key == key }) else { return }
             self.pendingSync?.cancel()
@@ -876,11 +880,30 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
 
     /// The app changed the characters without the text view's undo (drawing the page, an item changed or removed
     /// elsewhere): the typed history no longer matches the text, so it is dropped.
+    /// An input-method composition is open on the page (an agent waits for it before writing a page).
+    nonisolated(unsafe) static var composingNow: () -> Bool = { false }
+
     func resetUndo() {
         // The text view would otherwise add the next keystrokes to its record of the typing before, and ⌘Z of
         // those would put back that typing's text in place of what is drawn now.
         view?.breakUndoCoalescing()
-        view?.undoManager?.removeAllActions()
+        guard let undo = view?.undoManager else { return }
+        undo.removeAllActions()
+        // Items deleted from the page a moment ago (a repeating line, whose other days were just taken off the
+        // page): ⌘Z still brings them back, through the store, now that the typing history is gone.
+        let recent = removedHere.filter { $0.value > Date.now.addingTimeInterval(-60) }.map(\.key)
+        guard !recent.isEmpty else { return }
+        let open = undo.groupingLevel == 0
+        if open { undo.beginUndoGrouping() }
+        undo.registerUndo(withTarget: self) { coordinator in
+            for id in recent where coordinator.removedHere[id] != nil {
+                if coordinator.parent.actions.restore(id) {
+                    coordinator.removedHere[id] = nil
+                    coordinator.synced[id] = nil
+                }
+            }
+        }
+        if open { undo.endUndoGrouping() }
     }
 
     /// The app changes the page's characters (an agent's item put in, the items put in time order) as a step of
@@ -1636,7 +1659,7 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
                              struck: format.struck, day: day.key)
     }
 
-    func syncEdits(leaving: Bool = false) {
+    func syncEdits(leaving: Bool = false, itemsOnly: Bool = false) {
         guard let view, !applying else { return }
         // This save is running: it is no longer pending (a redraw it causes must not wait on it).
         pendingSync = nil
@@ -1769,7 +1792,8 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
             applying = was
         }
         // The store's answers can redraw the page meanwhile: then read it again.
-        saveNotes(edits == version && emptied.isEmpty ? list : paragraphs())
+        // (Before an agent's page is drawn, only the items are saved: the writing it has is newer than the page's.)
+        if !itemsOnly { saveNotes(edits == version && emptied.isEmpty ? list : paragraphs()) }
     }
 
     /// The page's own inks (both looks): never saved as a line's color.

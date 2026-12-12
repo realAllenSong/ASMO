@@ -168,11 +168,11 @@ final class AgentCommands {
         #if os(macOS)
         case "show": return try show(body)
         case "page": return try page(body)
-        case "page-write": return try await writePage(body)
-        case "page-set": return try await setBlock(body)
-        case "page-remove": return try removeBlocks(body)
+        case "page-write": await waitForComposition(); return try await writePage(body)
+        case "page-set": await waitForComposition(); return try await setBlock(body)
+        case "page-remove": await waitForComposition(); return try removeBlocks(body)
         case "pages": return try listPages(body)
-        case "page-import": return try await importPages(body)
+        case "page-import": await waitForComposition(); return try await importPages(body)
         case "notes": return try await notesList(body)
         case "note-read": return try noteRead(body)
         case "note-write": return try noteWrite(body)
@@ -476,9 +476,38 @@ final class AgentCommands {
         return (day.key, NSMutableAttributedString(attributedString: saved ?? NSAttributedString()))
     }
 
+    /// The paragraphs with writing in them (or a picture) before `end`: the page keeps one place among the items
+    /// for each of those.
+    static func writtenParagraphs(in text: NSAttributedString, upTo end: Int) -> Int {
+        let string = text.string as NSString
+        var count = 0
+        var location = 0
+        while location < min(end, string.length) {
+            let range = string.paragraphRange(for: NSRange(location: location, length: 0))
+            location = NSMaxRange(range)
+            let words = string.substring(with: range).trimmingCharacters(in: .whitespacesAndNewlines)
+            var picture = false
+            text.enumerateAttribute(.attachment, in: range) { value, _, stop in if value != nil { picture = true; stop.pointee = true } }
+            if !words.isEmpty || picture { count += 1 }
+        }
+        return count
+    }
+
+    /// Someone is choosing characters in an input method on the page: the page waits for them (up to 10 s), or
+    /// what they confirm would be drawn over by the agent's page.
+    private func waitForComposition() async {
+        #if os(macOS)
+        var waited = 0
+        while DocCoordinator.composingNow(), waited < 50 {
+            try? await Task.sleep(for: .milliseconds(200))
+            waited += 1
+        }
+        #endif
+    }
+
     /// `keepAnchors`: the page's paragraphs before stay as they were (something was added after them), so where
     /// they stand among the day's items still holds.
-    private func store(_ text: NSAttributedString, key: String, what: String, keepAnchors: Bool = false) throws {
+    private func store(_ text: NSAttributedString, key: String, what: String, keepAnchors: Bool = false, anchors given: String? = nil) throws {
         let record = try pageRecord(key)
         let before = record?.rtfd
         let beforeAnchors = record?.anchorsRaw
@@ -495,7 +524,7 @@ final class AgentCommands {
             }
             changedPages.append(key)
         }
-        try put(data, anchors: keepAnchors ? beforeAnchors : nil)
+        try put(data, anchors: given ?? (keepAnchors ? beforeAnchors : nil))
         remember(what) { [self] in
             NotificationCenter.default.post(name: .asmoPageWillChange, object: key)
             try put(before, anchors: beforeAnchors)
@@ -539,6 +568,7 @@ final class AgentCommands {
         // Drawing can take a while: the page is read again after it, with whatever was written meanwhile.
         let (key, text) = try currentPage(body)
         let mode = body["mode"] as? String ?? "append"
+        var insertedAnchors: String?
         if mode == "replace" {
             text.setAttributedString(addition)
         } else {
@@ -548,10 +578,20 @@ final class AgentCommands {
                 text.append(NSAttributedString(string: "\n", attributes: PageMarkdown.body))
                 at = text.length
             }
+            // Put after a block: the new paragraphs stand where the paragraph before them stands.
+            if body["after"] != nil, let anchors = try pageRecord(key)?.anchorsRaw?.components(separatedBy: "\n") {
+                let before = Self.writtenParagraphs(in: text, upTo: at)
+                let added = Self.writtenParagraphs(in: addition, upTo: addition.length)
+                if before <= anchors.count {
+                    let here = before > 0 ? anchors[before - 1] : (anchors.first ?? "")
+                    insertedAnchors = (Array(anchors[..<before]) + Array(repeating: here, count: added) + Array(anchors[before...]))
+                        .joined(separator: "\n")
+                }
+            }
             text.insert(addition, at: at)
         }
         try store(text, key: key, what: mode == "replace" ? "rewrote the page of \(key)" : "wrote on the page of \(key)",
-                  keepAnchors: mode != "replace" && body["after"] == nil)
+                  keepAnchors: mode != "replace" && body["after"] == nil, anchors: insertedAnchors)
         return ["day": key, "blocks": blockRows(text)]
     }
 
@@ -568,11 +608,20 @@ final class AgentCommands {
                 ?? (sameWords.count == 1 ? sameWords.first : nil) else {
             throw Failure(message: "Block \(asRead.id) changed while it was being drawn; read the page again for the current ids.")
         }
-        let paragraphsBefore = text.string.components(separatedBy: "\n").count
+        // The writing keeps its places among the day's items: the paragraphs before the block keep theirs, the
+        // block's new paragraphs take the place its first one had, the ones after it keep theirs.
+        let anchors = try pageRecord(key)?.anchorsRaw?.components(separatedBy: "\n")
+        let before = Self.writtenParagraphs(in: text, upTo: target.range.location)
+        let wasInBlock = Self.writtenParagraphs(in: text.attributedSubstring(from: target.range), upTo: target.range.length)
+        let nowInBlock = Self.writtenParagraphs(in: replacement, upTo: replacement.length)
         text.replaceCharacters(in: target.range, with: replacement)
-        // One block for another of as many paragraphs: the writing keeps its places among the day's items.
-        try store(text, key: key, what: "changed a part of the page of \(key)",
-                  keepAnchors: text.string.components(separatedBy: "\n").count == paragraphsBefore)
+        var placed: String?
+        if let anchors, before + wasInBlock <= anchors.count {
+            let blockAnchor = before < anchors.count ? anchors[before] : (anchors.last ?? "")
+            let rebuilt = Array(anchors[..<before]) + Array(repeating: blockAnchor, count: nowInBlock) + Array(anchors[(before + wasInBlock)...])
+            placed = rebuilt.joined(separator: "\n")
+        }
+        try store(text, key: key, what: "changed a part of the page of \(key)", anchors: placed)
         return ["day": key, "blocks": blockRows(text)]
     }
 
@@ -891,8 +940,16 @@ final class AgentCommands {
         let wanted = body["blocks"] as? [String] ?? []
         guard !wanted.isEmpty else { throw Failure(message: "Say which blocks (\"blocks\": [\"b2\"]).") }
         let targets = try wanted.map { try block($0, in: text) }.sorted { $0.range.location > $1.range.location }
-        for target in targets { text.deleteCharacters(in: target.range) }
-        try store(text, key: key, what: "removed \(targets.count) part\(targets.count == 1 ? "" : "s") of the page of \(key)")
+        // The remaining writing keeps its places among the day's items: the removed paragraphs' places go with them.
+        var anchors = try pageRecord(key)?.anchorsRaw?.components(separatedBy: "\n")
+        for target in targets {
+            let before = Self.writtenParagraphs(in: text, upTo: target.range.location)
+            let inBlock = Self.writtenParagraphs(in: text.attributedSubstring(from: target.range), upTo: target.range.length)
+            if let list = anchors, before + inBlock <= list.count { anchors?.removeSubrange(before..<(before + inBlock)) } else { anchors = nil }
+            text.deleteCharacters(in: target.range)
+        }
+        try store(text, key: key, what: "removed \(targets.count) part\(targets.count == 1 ? "" : "s") of the page of \(key)",
+                  anchors: anchors.flatMap { $0.isEmpty ? nil : $0.joined(separator: "\n") })
         return ["day": key, "blocks": blockRows(text)]
     }
 
