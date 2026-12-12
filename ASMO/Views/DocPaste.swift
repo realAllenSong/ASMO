@@ -153,9 +153,11 @@ enum DocPaste {
     private static func markdown(_ text: String, into view: NSTextView, body: [NSAttributedString.Key: Any]) {
         let selection = view.selectedRange()
         // Shown at once as text, then replaced by the drawn version (which can take a moment for diagrams and pictures).
-        let plain = NSAttributedString(string: text, attributes: body)
+        // Marked as a paste in progress: the page doesn't save its lines as items meanwhile, and the drawn version
+        // finds it wherever saving has moved it.
+        let token = UUID().uuidString
+        let plain = NSAttributedString(string: text, attributes: body.merging([.asmoPasting: token]) { $1 })
         view.insertText(plain, replacementRange: selection)
-        let placed = NSRange(location: selection.location, length: plain.length)
         weak var weakView = view
         Task { @MainActor in
             var sources = PageMarkdown.Sources()
@@ -172,9 +174,20 @@ enum DocPaste {
                 request.timeoutInterval = 8
                 if let (data, _) = try? await URLSession.shared.data(for: request), NSImage(data: data) != nil { sources.images[target] = data }
             }
-            guard let view = weakView, let storage = view.textStorage, NSMaxRange(placed) <= storage.length,
-                  storage.attributedSubstring(from: placed).string == text,
-                  let drawn = try? PageMarkdown.render(text, sources: sources) else { return }
+            guard let view = weakView, let storage = view.textStorage else { return }
+            var marked: [NSRange] = []
+            storage.enumerateAttribute(.asmoPasting, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
+                if value as? String == token { marked.append(range) }
+            }
+            guard let first = marked.first, let last = marked.last else { return }
+            let placed = NSRange(location: first.location, length: NSMaxRange(last) - first.location)
+            guard storage.attributedSubstring(from: placed).string == text,
+                  let drawn = try? PageMarkdown.render(text, sources: sources) else {
+                // Changed meanwhile, or not drawable: it stays as the text it is, saved like any writing.
+                for range in marked { storage.removeAttribute(.asmoPasting, range: range) }
+                view.didChangeText()
+                return
+            }
             let page = NSMutableAttributedString(attributedString: drawn)
             // The page's ink, not the label color the renderer uses.
             DocCoordinator.neutralizeInk(page, ink: body[.foregroundColor] as? NSColor)
