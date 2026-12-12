@@ -151,7 +151,17 @@ enum DocPaste {
 
     /// Markdown drawn as the page draws it: diagrams drawn, web pictures fetched. Anything that fails is pasted as text.
     private static func markdown(_ text: String, into view: NSTextView, body: [NSAttributedString.Key: Any]) {
-        let selection = view.selectedRange()
+        var selection = view.selectedRange()
+        // On a line that is only the bullet Return put there, the Markdown brings its own shape (a heading, a quote,
+        // its own list): the bullet goes, the indent stays.
+        let string = view.string as NSString
+        let line = string.paragraphRange(for: NSRange(location: min(selection.location, string.length), length: 0))
+        let before = string.substring(with: NSRange(location: line.location, length: selection.location - line.location))
+        if DocCoordinator.bulletGlyphs.contains(before.trimmed),
+           view.textStorage?.attribute(.asmoLine, at: min(line.location, max(0, string.length - 1)), effectiveRange: nil) == nil {
+            let start = line.location + PageIndent.indentLength(of: before)
+            selection = NSRange(location: start, length: NSMaxRange(selection) - start)
+        }
         // Shown at once as text, then replaced by the drawn version (which can take a moment for diagrams and pictures).
         // Marked as a paste in progress: the page doesn't save its lines as items meanwhile, and the drawn version
         // finds it wherever saving has moved it.
@@ -197,6 +207,10 @@ enum DocPaste {
             if view.shouldChangeText(in: placed, replacementString: page.string) {
                 storage.replaceCharacters(in: placed, with: page)
                 view.didChangeText()
+                // What is typed on the line after it is plain writing, not more of a heading the paste ended with.
+                if page.string.hasSuffix("\n"), view.selectedRange() == NSRange(location: placed.location + page.length, length: 0) {
+                    view.typingAttributes = body
+                }
             }
         }
     }

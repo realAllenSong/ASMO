@@ -2074,7 +2074,12 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
 
     private func isHeadingStyled(_ range: NSRange) -> Bool {
         guard let storage = view?.textStorage, range.length > 0 else { return false }
-        let font = storage.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont
+        // The words' size, not the indent's or a bullet's in front of them.
+        let string = storage.string as NSString
+        var at = range.location
+        while at < NSMaxRange(range) - 1, let scalar = UnicodeScalar(string.character(at: at)),
+              scalar == "\t" || scalar == " " || Self.bulletGlyphs.contains(String(scalar)) { at += 1 }
+        let font = storage.attribute(.font, at: at, effectiveRange: nil) as? NSFont
         // Above the body size: "###" (16) and up are headings.
         return (font?.pointSize ?? 15) > 15.5
     }
