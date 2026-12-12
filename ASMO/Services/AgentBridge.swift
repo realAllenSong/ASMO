@@ -563,8 +563,9 @@ final class AgentCommands {
         // found again by what it says, so a paragraph typed above it meanwhile doesn't make another one the target.
         let (key, text) = try currentPage(body)
         let blocks = PageMarkdown.blocks(text)
+        let sameWords = blocks.filter { $0.markdown == asRead.markdown }
         guard let target = blocks.first(where: { $0.id == asRead.id && $0.markdown == asRead.markdown })
-                ?? blocks.first(where: { $0.markdown == asRead.markdown }) else {
+                ?? (sameWords.count == 1 ? sameWords.first : nil) else {
             throw Failure(message: "Block \(asRead.id) changed while it was being drawn; read the page again for the current ids.")
         }
         let paragraphsBefore = text.string.components(separatedBy: "\n").count

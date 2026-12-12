@@ -347,8 +347,11 @@ struct DayDocumentView: NSViewRepresentable {
         if context.coordinator.builtDark != theme.dark {
             context.coordinator.builtDark = theme.dark
             if scrolls { (scroll.documentView as? DocTextView)?.dayRule = NSColor(theme.dayRule) }
-            context.coordinator.syncEdits()
-            context.coordinator.build(days, anchor: context.coordinator.anchor ?? anchor)
+            let coordinator = context.coordinator
+            coordinator.afterComposing {
+                coordinator.syncEdits()
+                coordinator.build(coordinator.parent.days, anchor: coordinator.anchor ?? anchor)
+            }
             return
         }
         if context.coordinator.rebuildRequest != rebuildRequest {
@@ -1378,7 +1381,11 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
             if kind == .event, visible.hasPrefix("◆") { visible = String(visible.dropFirst()).trimmed }
             if kind == .occasion, visible.hasPrefix("✦") { visible = String(visible.dropFirst()).trimmed }
             // A bullet typed on an item's line (it was split, or a copy of it) isn't part of its words.
-            if kind == .task || kind == .routine { visible = Self.stripMarker(visible).trimmed }
+            // (An item whose whole title is a mark, "-" or "☑", keeps it.)
+            if kind == .task || kind == .routine {
+                let words = Self.stripMarker(visible).trimmed
+                if !words.isEmpty || !(id != nil && ["-", "*", "☑", "☐", "•", "◦", "▪", "‣"].contains(visible)) { visible = words }
+            }
             let note = storage.attribute(.asmoNote, at: start, effectiveRange: nil) != nil
             if let id, !(kind?.readOnly ?? false) { claims[id, default: []].append(result.count) }
             result.append(Paragraph(range: range, day: currentDay, isHeading: false, id: id, kind: kind, depth: depth,
@@ -1948,7 +1955,9 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
             if savedNotes[day] == nil, text == nil, pendingNow.isEmpty, !daysWithNotes.contains(day) { savedNotes[day] = (nil, [], []); continue }
             if let last = savedNotes[day], last.pending == pendingNow, last.anchors == anchors,
                (last.text == nil && text == nil) || (text.map { last.text?.isEqual(to: $0) ?? false } ?? false) { continue }
+            let lastSaved = savedNotes[day]
             savedNotes[day] = (text?.copy() as? NSAttributedString, pendingNow, anchors)
+            let failuresBefore = parent.actions.saveFailures()
             let data = text.flatMap { original -> Data? in
                 let neutral = NSMutableAttributedString(attributedString: original)
                 Self.neutralizeInk(neutral, ink: nil)
@@ -1956,6 +1965,11 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
                              documentAttributes: [.documentType: NSAttributedString.DocumentType.rtfd])
             }
             parent.actions.saveNotes(day, data, pendingNow, anchors)
+            if parent.actions.saveFailures() != failuresBefore {
+                // Refused: not saved, so it is written again a little later.
+                savedNotes[day] = lastSaved
+                retryFailedSave()
+            }
         }
     }
 
@@ -2061,6 +2075,15 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
         guard let view else { return }
         let (start, shapes) = dayShapes(around: index, in: list)
         let block = PageParents.block(of: index - start, in: shapes).map { $0 + start }
+        // Where the day's lines hang now is saved first: a line outdented out of the block in the same pause stays.
+        for line in start..<(start + shapes.count) where line < list.count && list[line].kind == .task {
+            guard let id = list[line].id, let saved = synced[id], let hangs = parentID(for: line, in: list),
+                  let state = lineState(list[line], parent: hangs), state.parent != saved.parent || state.depth != saved.depth else { continue }
+            parent.actions.update(DocLine(kind: .task, id: id, depth: list[line].depth, title: saved.text),
+                                  DocEdit(text: nil, day: page, parent: .some(hangs)))
+            synced[id] = PageLineState(text: saved.text, depth: state.depth, parent: state.parent, style: saved.style,
+                                       struck: saved.struck, day: saved.day)
+        }
         let existing = block.compactMap { list[$0].kind == .task ? list[$0].id.flatMap(UUID.init(uuidString:)) : nil }
         let before = parent.actions.snapshot(existing)
         var newParent: [Int: UUID] = [index: head]
@@ -2076,8 +2099,9 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
             if paragraph.kind == .task, let id = paragraph.id.flatMap(UUID.init(uuidString:)) {
                 // Words changed on it and not saved yet: saved first, so the item goes with what the page shows.
                 if let saved = synced[id.uuidString], saved.text != paragraph.text, !paragraph.text.isEmpty {
+                    // (Saved as words only: a "每天 …" written on it is not made a repeat while it moves.)
                     parent.actions.update(DocLine(kind: .task, id: id.uuidString, depth: paragraph.depth, title: paragraph.text),
-                                          DocEdit(text: paragraph.text, day: page, was: saved.text))
+                                          DocEdit(text: paragraph.text, day: page, was: paragraph.text))
                 }
                 parent.actions.carry([id], target, under)
                 carried.append(id)

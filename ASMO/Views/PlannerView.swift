@@ -2592,7 +2592,18 @@ struct PlannerView: View {
         if let data {
             // Saved without knowing where its writing stands (the iPhone appends at the end): the places the Mac
             // gave the paragraphs already there stay.
-            if let existing { existing.rtfd = data; existing.anchorsRaw = anchors == nil ? existing.anchorsRaw : raw; existing.updatedAt = .now }
+            if let existing {
+                // Only when the writing already there kept its place (text added at the end) are its places kept.
+                var keep = false
+                func words(_ data: Data) -> String? {
+                    (try? NSAttributedString(data: data, options: [.documentType: NSAttributedString.DocumentType.rtfd],
+                                             documentAttributes: nil))?.string
+                }
+                if anchors == nil, let oldData = existing.rtfd, let old = words(oldData), let new = words(data) {
+                    keep = new.hasPrefix(old.trimmingCharacters(in: .newlines))
+                }
+                existing.rtfd = data; existing.anchorsRaw = keep ? existing.anchorsRaw : raw; existing.updatedAt = .now
+            }
             else {
                 let page = DayPage(dayKey: day.key, rtfd: data)
                 page.anchorsRaw = raw
@@ -4376,6 +4387,9 @@ struct PlannerView: View {
                         base.hour = task.schedule?.hour
                         base.minute = task.schedule?.minute
                         schedule = base
+                        // An item without a time whose words start with one ("15:00 Call Alex", an agent's): the
+                        // time is part of its words.
+                        if task.schedule?.hour == nil, read.schedule.minuteOfDay != nil { title = text.trimmed }
                     } else {
                         base.hour = minute.map { $0 / 60 }
                         base.minute = minute.map { $0 % 60 }
