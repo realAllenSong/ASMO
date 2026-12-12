@@ -90,7 +90,7 @@ struct PageLinesTests {
         #expect(!PageIdentity.replacesWholeLine(lineStart: 10, contentEnd: 21, editLocation: 10, editLength: 11, replacement: "a\nb"))
     }
 
-    // Finding 7: an item put at the end of a page whose last line has no line break starts a line of its own.
+    // Second audit #12: undoing the bullet drawn in front of a typed line leaves the item, not words to make again.
     @Test func theBulletIsTheOnlyPartOfATypedLineReplacedWhenItIsDrawn() {
         // "Buy milk" drawn as "•  Buy milk": only the bullet is put in (⌘Z takes it out, the words stay the item).
         #expect(PageIdentity.sharedEnd("Buy milk\n", "•  Buy milk\n") == 9)
@@ -101,6 +101,7 @@ struct PageLinesTests {
         #expect(PageIdentity.sharedEnd("", "•  x") == 0)
     }
 
+    // Finding 7: an item put at the end of a page whose last line has no line break starts a line of its own.
     @Test func textPutAfterALineWithoutABreakStartsANewLine() {
         #expect(PageIdentity.needsBreak(before: 6, in: "• Task"))
         #expect(!PageIdentity.needsBreak(before: 7, in: "• Task\n"))
