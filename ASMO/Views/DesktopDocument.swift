@@ -1026,7 +1026,13 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
                 var location = 0
                 while location < string.length {
                     let range = string.paragraphRange(for: NSRange(location: location, length: 0))
-                    noteLines.append(note.attributedSubstring(from: range))
+                    let line = NSMutableAttributedString(attributedString: note.attributedSubstring(from: range))
+                    // An empty bullet saved as writing (pages saved before those were left out): what is typed on
+                    // it is a line like any other, made an item.
+                    if Self.stripMarker(line.string.trimmed).isEmpty, !line.string.contains("\u{FFFC}") {
+                        line.removeAttribute(.asmoNote, range: NSRange(location: 0, length: line.length))
+                    }
+                    noteLines.append(line)
                     location = NSMaxRange(range)
                 }
             }
