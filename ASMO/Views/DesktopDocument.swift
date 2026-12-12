@@ -2187,6 +2187,13 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
                 textView.setSelectedRange(NSRange(location: selection.location + mark.length, length: 0))
                 marker = bullet(depth: indent.count)
             }
+            // What the Return pushes down starts with its own bullet (words typed in front of an item's): no second one.
+            let live = storage.string as NSString
+            let restStart = min(NSMaxRange(textView.selectedRange()), live.length)
+            let lineNow = live.paragraphRange(for: NSRange(location: restStart, length: 0))
+            let lineEnd = NSMaxRange(lineNow) - (live.substring(with: lineNow).hasSuffix("\n") ? 1 : 0)
+            let rest = live.substring(with: NSRange(location: restStart, length: max(0, lineEnd - restStart)))
+            if let first = rest.first, Self.bulletGlyphs.contains(String(first)) || first == "☐" || first == "☑" { marker = nil }
             let line = NSMutableAttributedString(string: "\n" + indent, attributes: bodyAttributes)
             if let marker { line.append(marker) }
             insertStyled(line, in: textView, replacing: textView.selectedRange())
