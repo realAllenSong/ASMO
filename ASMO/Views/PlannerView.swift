@@ -670,21 +670,19 @@ struct PlannerView: View {
     /// Leaving the page for another view: start organizing, then go at once. Results still land in their days
     /// when the model returns (the page files them after it closes), so nothing waits on it.
     private func leaveEditing(then next: @escaping () -> Void) {
-        guard let day = editingDay, !finishingEdit else { return }
+        guard editingDay != nil, !finishingEdit else { return }
         organizeTick += 1
         #if os(iOS)
         editingDay = nil
         next()
-        return
-        #endif
+        #else
         Task { @MainActor in
             // One frame so the page reads its lines before it goes.
             try? await Task.sleep(for: .milliseconds(50))
             instantly { editingDay = nil }
             next()
-            try? await Task.sleep(for: .milliseconds(700))
-            await organizeStoredPage(day)
         }
+        #endif
     }
 
     /// Leaving the card: organize what was written (a progress bar shows), then turn back into the 逐日 view.
@@ -693,30 +691,12 @@ struct PlannerView: View {
         // The day's page closes (what's written is organized onto the calendar).
         closeDocument()
         next?()
-        return
-        #endif
-        #if os(iOS)
+        #else
         guard let day = editingDay else { return }
         instantly { selected = day }
         editingDay = nil
         next?()
-        return
-        #else
-        guard let day = editingDay, !finishingEdit else { return }
-        finishingEdit = true
-        organizeTick += 1
         #endif
-        Task {
-            try? await Task.sleep(for: .milliseconds(120))
-            // Back on the overview at the day that was being written.
-            let last = editingDay ?? day
-            instantly { selected = last; agendaDayExpanded = true; journalScroll.scrollTo(id: last, anchor: .top) }
-            withAnimation(reduceMotion ? nil : .smooth(duration: 0.3)) { editingDay = nil }
-            finishingEdit = false
-            next?()
-            try? await Task.sleep(for: .milliseconds(700))
-            await organizeStoredPage(day)
-        }
     }
 
     /// The day's page, edited in place inside its 逐日 card. It is at least as tall as the window, so while
@@ -817,43 +797,6 @@ struct PlannerView: View {
         }
         pageController.load(pageData(day))
         Task { await organizeStoredPage(current) }
-    }
-
-    /// While writing on iPhone: 说 and 完成 float just above the keyboard, always in reach.
-    private var phonePageBar: some View {
-        HStack(spacing: 10) {
-            Button(action: toggleDocumentVoice) {
-                HStack(spacing: 6) {
-                    ASMOIcon(mark: pageController.recording ? .stop : .mic, size: 14)
-                    Text(pageController.recording ? "结束" : "说").font(.system(size: 15, weight: .medium))
-                }
-                .foregroundStyle(pageController.recording ? theme.onAccent : theme.accent)
-                .padding(.horizontal, 14).frame(height: 38)
-                .background(pageController.recording ? theme.accent : theme.wash.opacity(0.7),
-                            in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("pageMic")
-            if finishingEdit {
-                ProgressView().controlSize(.small).tint(theme.accent)
-            }
-            Spacer(minLength: 0)
-            Button { finishEditing() } label: {
-                Text(finishingEdit ? "整理中…" : "完成")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(theme.onAccent)
-                    .padding(.horizontal, 18).frame(height: 38)
-                    .background(theme.accent, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("pageDone")
-        }
-        .padding(.horizontal, 8).padding(.vertical, 7)
-        .background {
-            RoundedRectangle(cornerRadius: 16, style: .continuous).fill(theme.paper)
-                .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(theme.line) }
-                .shadow(color: .black.opacity(theme.dark ? 0.4 : 0.12), radius: 14, y: 4)
-        }
     }
 
     /// Stores what was written as the day's page and marks the new lines for organizing.
@@ -1955,11 +1898,13 @@ struct PlannerView: View {
             }
         }
         next?()
+        #if os(iOS)
         // Give the page a moment to save its last words, then organize them from storage.
         Task {
             try? await Task.sleep(for: .milliseconds(700))
             await organizeStoredPage(current)
         }
+        #endif
     }
 
     private func moveDesktopWorkspace(to next: PlannerPage) {
@@ -2640,11 +2585,17 @@ struct PlannerView: View {
         dayPage(day.key)?.rtfd
     }
 
-    private func savePage(_ data: Data?, day: PlanDate) {
+    /// `anchors`: for each paragraph, the item line it is under (nil: not known, drawn after the items).
+    private func savePage(_ data: Data?, day: PlanDate, anchors: [String]? = nil) {
         let existing = dayPage(day.key)
+        let raw = anchors.flatMap { $0.isEmpty ? nil : $0.joined(separator: "\n") }
         if let data {
-            if let existing { existing.rtfd = data; existing.updatedAt = .now }
-            else { context.insert(DayPage(dayKey: day.key, rtfd: data)) }
+            if let existing { existing.rtfd = data; existing.anchorsRaw = raw; existing.updatedAt = .now }
+            else {
+                let page = DayPage(dayKey: day.key, rtfd: data)
+                page.anchorsRaw = raw
+                context.insert(page)
+            }
         } else if let existing {
             context.delete(existing)
         }
@@ -3338,6 +3289,46 @@ struct PlannerView: View {
                     endEvent(view)
                     return
                 }
+                // "select:<text>": the whole of the line containing <text>, up to (not with) its line break.
+                if text.hasPrefix("select:"), let view = pageController.textView {
+                    let string = view.string as NSString
+                    let range = string.range(of: String(text.dropFirst(7)).trimmed)
+                    if range.location != NSNotFound {
+                        let line = string.lineRange(for: NSRange(location: range.location, length: 0))
+                        let end = NSMaxRange(line) - (string.substring(with: line).hasSuffix("\n") ? 1 : 0)
+                        view.window?.makeFirstResponder(view)
+                        view.setSelectedRange(NSRange(location: line.location, length: end - line.location))
+                    }
+                    return
+                }
+                // "paste:<s>" ("\n" and "\t" written as \n, \t): <s> pasted as plain text, through the page's own paste
+                // (a private pasteboard: the clipboard is left alone).
+                if text.hasPrefix("paste:"), let view = pageController.textView {
+                    let pasted = String(text.dropFirst(6)).replacingOccurrences(of: "\\n", with: "\n").replacingOccurrences(of: "\\t", with: "\t")
+                    let board = NSPasteboard(name: NSPasteboard.Name("asmo-test-paste"))
+                    board.clearContents()
+                    board.setString(pasted, forType: .string)
+                    if !DocPaste.insert(from: board, into: view, body: view.typingAttributes) {
+                        view.insertText(pasted, replacementRange: view.selectedRange())
+                    }
+                    endEvent(view)
+                    return
+                }
+                // "marked:<s>": <s> left in an input method's composition (unconfirmed); "unmark": confirmed.
+                if text.hasPrefix("marked:"), let view = pageController.textView {
+                    let marked = String(text.dropFirst(7))
+                    view.setMarkedText(marked, selectedRange: NSRange(location: (marked as NSString).length, length: 0),
+                                       replacementRange: view.selectedRange())
+                    return
+                }
+                if text.trimmed == "unmark", let view = pageController.textView { view.unmarkText(); endEvent(view); return }
+                // "failsave:1": every save fails from now on, as if the store refused it; "failsave:0": saves work again.
+                if text.hasPrefix("failsave:") { Self.failingSaves = text.trimmed.hasSuffix("1"); return }
+                // "notify:willchange:2026-12-11": what an agent posts before it reads or writes that page.
+                if text.hasPrefix("notify:willchange:") {
+                    NotificationCenter.default.post(name: .asmoPageWillChange, object: String(text.dropFirst(18)).trimmed)
+                    return
+                }
                 if text.trimmed == "findnext" { finder.step(true); return }
                 if text.hasPrefix("findreplace:") { finder.replacing = true; finder.replacement = String(text.dropFirst(12)); return }
                 if text.trimmed == "findclose" { finder.close(); return }
@@ -3615,6 +3606,8 @@ struct PlannerView: View {
         var pages: [String: Data] = [:]
         /// Lines written on a page but not organized yet (they stay to-dos-in-waiting when the page is drawn again).
         var pending: [String: [String]] = [:]
+        /// For each paragraph of a page: the item line it was written under.
+        var anchors: [String: [String]] = [:]
         var reminders: [PlanDate: [SystemTask]] = [:]
         var promoted = Set<String>()
         var edits: [String: String] = [:]
@@ -3652,7 +3645,10 @@ struct PlannerView: View {
             pages = (try? context.fetch(FetchDescriptor<DayPage>(predicate: #Predicate { keys.contains($0.dayKey) }))) ?? []
         }
         index.pages = Dictionary(pages.compactMap { page in page.rtfd.map { (page.dayKey, $0) } }, uniquingKeysWith: { first, _ in first })
-        for page in pages { if let raw = page.pendingRaw { index.pending[page.dayKey] = raw.components(separatedBy: "\n") } }
+        for page in pages {
+            if let raw = page.pendingRaw { index.pending[page.dayKey] = raw.components(separatedBy: "\n") }
+            if let raw = page.anchorsRaw { index.anchors[page.dayKey] = raw.components(separatedBy: "\n") }
+        }
         for reminder in system.reminders where reminder.asmoID == nil {
             if let day = reminder.schedule?.dayOnly { index.reminders[day, default: []].append(reminder) }
         }
@@ -3722,22 +3718,28 @@ struct PlannerView: View {
         func minute(_ task: TaskRecord) -> Int? { task.schedule?.hour.map { $0 * 60 + (task.schedule?.minute ?? 0) } }
         func line(_ task: TaskRecord, depth: Int) -> DocLine {
             DocLine(kind: .task, id: task.id.uuidString, depth: depth, time: time(minute(task), end: task.endMinute),
-                    title: task.title, done: task.completed, style: task.titleStyle)
+                    title: task.title, done: task.completed, style: task.titleStyle,
+                    parent: task.parentID.flatMap { ids.contains($0) ? $0.uuidString : nil })
         }
+        // Subtasks in the order they were written (a timed one stays where it was put), at any depth.
+        var visited = Set<UUID>()
         func family(_ task: TaskRecord, depth: Int) -> [DocLine] {
-            [line(task, depth: depth)] + dayTasks.filter { $0.parentID == task.id }
-                .sorted { $0.createdAt < $1.createdAt }
-                .flatMap { family($0, depth: min(depth + 1, 3)) }
+            guard visited.insert(task.id).inserted else { return [] }
+            return [line(task, depth: depth)] + dayTasks.filter { $0.parentID == task.id }
+                .sorted { DayOrder.written(($0.createdAt, $0.id), ($1.createdAt, $1.id)) }
+                .flatMap { family($0, depth: depth + 1) }
         }
         // Top level: important dates first, then tasks, routines and calendar events in time order; untimed after;
-        // the imported history last.
-        var top: [(minute: Int?, order: Date, lines: [DocLine])] = []
+        // the imported history last. Items written at the same moment keep one order (by id).
+        var top: [(minute: Int?, order: Date, key: String, lines: [DocLine])] = []
         for task in dayTasks where task.parentID == nil || !ids.contains(task.parentID!) {
-            top.append((minute(task), task.createdAt, family(task, depth: 0)))
+            top.append((minute(task), task.createdAt, task.id.uuidString, family(task, depth: 0)))
         }
+        let anchors = index.anchors[day.key]
         guard day.day != nil else {
-            top.sort { ($0.minute ?? 10_000, $0.order) < ($1.minute ?? 10_000, $1.order) }
-            return DocDay(day: day, heading: heading, isToday: false, lines: top.flatMap(\.lines), notes: index.pages[day.key], pending: index.pending[day.key] ?? [])
+            top.sort { ($0.minute ?? 10_000, $0.order, $0.key) < ($1.minute ?? 10_000, $1.order, $1.key) }
+            return DocDay(day: day, heading: heading, isToday: false, lines: top.flatMap(\.lines), notes: index.pages[day.key],
+                          pending: index.pending[day.key] ?? [], anchors: anchors)
         }
         var occasionTitles = Set<String>()
         // Birthdays and anniversaries from now on (on days of the old history they'd only be noise, and lunar
@@ -3748,7 +3750,7 @@ struct PlannerView: View {
             where occasionTitles.insert(record.title).inserted {
             let elsewhere = start.minute != 0 || start.there != day
             let zone = ImportantDateTimeZone.label(for: record.rule.timeZoneID)
-            top.append((-1, .distantPast, [DocLine(
+            top.append((-1, .distantPast, "occasion-\(record.id)", [DocLine(
                 // One id per day it shows on: the same birthday on this year's and next year's day is two lines.
                 kind: .occasion, id: "occasion-\(record.id)|\(day.key)", time: start.minute != 0 ? PlannerClockTime.label(start.minute) : nil,
                 title: record.title,
@@ -3757,7 +3759,7 @@ struct PlannerView: View {
         // Routines show on every day they repeat, the same as the day at rest (逐日 / frozen).
         for instance in routineInstances(on: day, marks: index.marks) {
             let routine = instance.routine
-            top.append((routine.startMinute, routine.createdAt,
+            top.append((routine.startMinute, routine.createdAt, routine.id.uuidString,
                         [DocLine(kind: .routine, id: routine.id.uuidString + "|" + day.key,
                                  time: time(routine.startMinute, end: routine.endMinute), title: routine.title,
                                  done: instance.done, tag: routine.ruleLabel)]))
@@ -3765,21 +3767,21 @@ struct PlannerView: View {
         for event in (journalEvents.days[day] ?? []) where event.asmoID.map({ !ids.contains($0) }) ?? true {
             if event.importantKind != nil {
                 guard recent, occasionTitles.insert(event.title).inserted else { continue }
-                top.append((-1, event.start, [DocLine(kind: .occasion, id: "occasion-" + event.id, title: event.title)]))
+                top.append((-1, event.start, "occasion-" + event.id, [DocLine(kind: .occasion, id: "occasion-" + event.id, title: event.title)]))
                 continue
             }
             let start = event.allDay ? nil : PlanDate.from(event.start, calendar: calendar, includeTime: true).minuteOfDay
-            top.append((start, event.start, [DocLine(kind: .event, id: event.id, time: start.map { PlannerClockTime.label($0) },
+            top.append((start, event.start, event.id, [DocLine(kind: .event, id: event.id, time: start.map { PlannerClockTime.label($0) },
                                                      title: event.title)]))
         }
         // Apple Reminders made elsewhere: shown like events (they're checked off in Reminders or the calendar).
         for reminder in index.reminders[day] ?? [] {
-            top.append((reminder.schedule?.minuteOfDay, .distantFuture,
+            top.append((reminder.schedule?.minuteOfDay, .distantFuture, "reminder-" + reminder.id,
                         [DocLine(kind: .event, id: "reminder-" + reminder.id,
                                  time: reminder.schedule?.minuteOfDay.map { PlannerClockTime.label($0) },
                                  title: reminder.title, done: reminder.completed)]))
         }
-        top.sort { ($0.minute ?? 10_000, $0.order) < ($1.minute ?? 10_000, $1.order) }
+        top.sort { ($0.minute ?? 10_000, $0.order, $0.key) < ($1.minute ?? 10_000, $1.order, $1.key) }
         var lines = top.flatMap(\.lines)
         // An old day note (from before pages) and the imported history, as written that day.
         if let note = index.notes[day.key] {
@@ -3801,13 +3803,26 @@ struct PlannerView: View {
                 }
             }
         }
-        return DocDay(day: day, heading: heading, isToday: day == today, lines: lines, notes: index.pages[day.key], pending: index.pending[day.key] ?? [])
+        return DocDay(day: day, heading: heading, isToday: day == today, lines: lines, notes: index.pages[day.key],
+                      pending: index.pending[day.key] ?? [], anchors: anchors)
     }
 
     private var documentActions: DocActions {
         DocActions(
-            commit: { text, day, page, parent, done in commitDocumentLine(text, day: day, page: page, parent: parent, done: done) },
-            update: { line, text, day, parent in updateDocumentLine(line, text: text, day: day, parent: parent) },
+            commit: { text, day, page, parent, done in commitPageLine(text, day: day, page: page, parent: parent, done: done) },
+            update: { line, edit in updateDocumentLine(line, edit: edit) },
+            carry: { ids, day, parent in carryItems(ids, to: day, parent: parent) },
+            snapshot: { ids in ids.flatMap { storedFamily($0) }.map(TaskSnapshot.init) },
+            putBack: { items in
+                for item in items {
+                    if let task = storedTask(item.id) { item.apply(to: task) } else { context.insert(item.make()) }
+                }
+                persist()
+            },
+            remove: { ids in
+                for id in ids { if let task = storedTask(id) { context.delete(task) } }
+                persist()
+            },
             arrange: { day, order, changed in arrangeDocumentLines(order, changed: changed) },
             toggle: { line, day in
                 if line.kind == .task, let task = tasks.first(where: { $0.id.uuidString == line.id }) {
@@ -3817,8 +3832,8 @@ struct PlannerView: View {
                 }
             },
             restore: { id in
-                guard let uuid = UUID(uuidString: id), let bring = deletedTasks[uuid] else { return false }
-                deletedTasks[uuid] = nil
+                guard let bring = deletedTasks[id] else { return false }
+                deletedTasks[id] = nil
                 bring()
                 return true
             },
@@ -3852,18 +3867,21 @@ struct PlannerView: View {
                 if let routine = routines.first(where: { $0.id.uuidString == routineID }) { editingRoutine = routine }
             },
             delete: { line, day in
-                if line.kind == .task, let task = tasks.first(where: { $0.id.uuidString == line.id }) {
-                    deleteTask(task)
+                if line.kind == .task, let uuid = UUID(uuidString: line.id), let task = storedTask(uuid) {
+                    deletePageItem(task)
                 } else if line.kind == .routine, let instance = routineInstance(line.id, day: day) {
                     // A repeating line deleted: it stops repeating from this day (or, one tap away, just this day).
-                    stopRoutine(instance.routine, from: day, instance: instance)
+                    // ⌘Z on the page brings the line back and the repeating with it.
+                    deletedTasks[line.id] = stopRoutine(instance.routine, from: day, instance: instance)
                 }
             },
-            saveNotes: { day, data, pending in
-                if pageData(day) != data { savePage(data, day: day) }
+            saveNotes: { day, data, pending, anchors in
+                if pageData(day) != data { savePage(data, day: day, anchors: anchors) }
                 let raw = pending.isEmpty ? nil : pending.joined(separator: "\n")
-                if let page = dayPage(day.key), page.pendingRaw != raw {
+                let anchorsRaw = anchors.isEmpty ? nil : anchors.joined(separator: "\n")
+                if let page = dayPage(day.key), page.pendingRaw != raw || page.anchorsRaw != anchorsRaw {
                     page.pendingRaw = raw
+                    page.anchorsRaw = anchorsRaw
                     persist()
                 }
             },
@@ -3916,7 +3934,10 @@ struct PlannerView: View {
         if DrawnLine.copied(text.replacingOccurrences(of: Dictation.verbatimMarker, with: "")) != nil { return nil }
         let relative = pageClock(organizingBase ?? page ?? editingDay ?? documentDay ?? day)
         if text.hasPrefix(Dictation.verbatimMarker) {
-            return commitWrittenLine(String(text.dropFirst(Dictation.verbatimMarker.count)), day: day, clock: relative, parent: parent, done: done)
+            switch commitWrittenLine(String(text.dropFirst(Dictation.verbatimMarker.count)), day: day, clock: relative, parent: parent, done: done) {
+            case .saved(let lines, _, _): return lines
+            case .note, .failed: return nil
+            }
         }
         // The organizer already wrote this as exactly one item: read it whole, never as a command.
         let whole = text.hasPrefix(Dictation.wholeMarker)
@@ -4008,11 +4029,24 @@ struct PlannerView: View {
         return here
     }
 
+    /// A typed line of the page saved: one item in the writer's words (`text` starts with the verbatim marker), or
+    /// what the organizer reads in it.
+    private func commitPageLine(_ text: String, day: PlanDate, page: PlanDate, parent: UUID?, done: Bool) -> DocCommit {
+        // A copy of a drawn line ("✦ 奶奶生日", "◆ 会议") is never made an item: it stays as words on the page.
+        if DrawnLine.copied(text.replacingOccurrences(of: Dictation.verbatimMarker, with: "")) != nil { return .note }
+        guard text.hasPrefix(Dictation.verbatimMarker) else {
+            return commitDocumentLine(text, day: day, page: page, parent: parent, done: done).map { .saved($0) } ?? .note
+        }
+        return commitWrittenLine(String(text.dropFirst(Dictation.verbatimMarker.count)), day: day,
+                                 clock: pageClock(organizingBase ?? page), parent: parent, done: done)
+    }
+
     /// A line typed on the page becomes one item, in the writer's own words. "每天…" is a repeating item; a date
-    /// or time in the line is where and when it goes (and is the only thing taken out of the title).
-    private func commitWrittenLine(_ text: String, day: PlanDate, clock relative: CaptureClock, parent: UUID?, done: Bool) -> [DocLine]? {
+    /// or time at the start of the line is where and when it goes (and is the only thing taken out of the title).
+    /// Read the same way when the line is edited later (`PageLineRead`).
+    private func commitWrittenLine(_ text: String, day: PlanDate, clock relative: CaptureClock, parent: UUID?, done: Bool) -> DocCommit {
         let written = text.trimmed
-        guard !written.isEmpty else { return nil }
+        guard !written.isEmpty else { return .note }
         if let draft = RoutineParser.parse(written, clock: relative),
            !routines.contains(where: { $0.endDay == nil && $0.weekdays == draft.weekdays && $0.monthDay == draft.monthDay && Dictation.sameThing($0.title, draft.title) }) {
             let routine = RoutineRecord(title: draft.title, weekdays: draft.weekdays, monthDay: draft.monthDay, startMinute: draft.startMinute,
@@ -4020,36 +4054,37 @@ struct PlannerView: View {
                                         endMinute: draft.endMinute, startDay: max(day.dayOnly, clock.today).key,
                                         order: (routines.map(\.order).max() ?? 0) + 1)
             context.insert(routine)
-            persist()
-            guard routine.applies(to: day, calendar: clock.calendar) else { return [] }
-            return [DocLine(kind: .routine, id: routine.id.uuidString + "|" + day.key,
-                            time: draft.startMinute.map { PlannerClockTime.label($0) }, title: draft.title,
-                            tag: RoutineParser.label(draft.weekdays, monthDay: draft.monthDay))]
+            let applies = routine.applies(to: day, calendar: clock.calendar)
+            // Written struck through (or checked): done that day.
+            if done, applies { context.insert(RoutineMark(routineID: routine.id, dayKey: day.dayOnly.key, skipped: false)) }
+            guard persist() else { return .failed }
+            guard applies else { return .saved([]) }
+            return .saved([DocLine(kind: .routine, id: routine.id.uuidString + "|" + day.key,
+                                   time: draft.startMinute.map { PlannerClockTime.label($0) }, title: draft.title, done: done,
+                                   tag: RoutineParser.label(draft.weekdays, monthDay: draft.monthDay))])
         }
-        let draft = CaptureParser.manual(written, clock: relative, selectedDay: day)
         // A date or time counts only where a writer puts one on purpose: at the start of the line ("明天 交材料",
         // "下午3点开会"). In the middle of a sentence ("订周五的票") it is part of the words, and the line stays whole,
         // on this day. A date it couldn't pin down stays in the words too: nothing is asked, nothing is guessed.
-        let leads = !draft.title.trimmed.isEmpty && draft.title != written && written.hasSuffix(draft.title)
-        let sure = leads && (!draft.requiresReview || draft.action != .task)
-        let schedule = sure ? (draft.schedule ?? day) : day
-        let title = sure ? draft.title : written
-        let task = TaskRecord(id: draft.id, title: title, schedule: schedule, endMinute: schedule.hour == nil ? nil : draft.endMinute)
+        let read = PageLineRead.read(written, clock: relative, day: day)
+        let schedule = read.schedule
+        let title = read.title.trimmed
+        let task = TaskRecord(title: title, schedule: schedule, endMinute: read.endMinute)
         task.sourceText = written == title ? nil : written
         task.completed = done
         let target = schedule.dayOnly
-        if target == day { task.parentID = parent }
+        if target == day.dayOnly { task.parentID = parent }
         context.insert(task)
+        guard persist() else { return .failed }
         OrganizeBatch.current?.created.append(task.id)
-        persist()
-        guard target == day else {
+        guard target == day.dayOnly else {
             announce(String(localized: "已记到 \(friendlyDay(target))"))
-            return []
+            return .saved([], moved: [task.id], to: target)
         }
         let minute = schedule.hour.map { $0 * 60 + (schedule.minute ?? 0) }
-        return [DocLine(kind: .task, id: task.id.uuidString,
-                        time: minute.map { PlannerClockTime.label($0) + (task.endMinute.map { "–" + PlannerClockTime.label($0) } ?? "") },
-                        title: title, done: done)]
+        return .saved([DocLine(kind: .task, id: task.id.uuidString,
+                               time: minute.map { PlannerClockTime.label($0) + (task.endMinute.map { "–" + PlannerClockTime.label($0) } ?? "") },
+                               title: title, done: done)])
     }
 
     // MARK: Organizing context, batches and undo
@@ -4235,14 +4270,23 @@ struct PlannerView: View {
     }
 
     /// The page's order of a day's items becomes the stored order (see `DayOrder`).
-    private func arrangeDocumentLines(_ order: [(id: UUID, parent: UUID?)], changed: Set<UUID>) {
+    private func arrangeDocumentLines(_ order: [(id: UUID, parent: UUID?, routine: Bool)], changed: Set<UUID>) {
         // Read from the store itself: an item made a moment ago may not be in the query yet.
-        let ids = order.map(\.id)
+        let ids = order.filter { !$0.routine }.map(\.id)
         let found = (try? context.fetch(FetchDescriptor<TaskRecord>(predicate: #Predicate { ids.contains($0.id) }))) ?? []
         let byID = Dictionary(found.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let items = order.compactMap { entry in byID[entry.id].map {
-            DayOrderItem(id: $0.id, parent: entry.parent, timed: $0.schedule?.hour != nil, createdAt: $0.createdAt)
-        } }
+        // A repeating line keeps its stamp (it is on every day it repeats): the items around it are stamped to
+        // stand before or after it.
+        let items = order.compactMap { entry -> DayOrderItem? in
+            if entry.routine {
+                return routines.first { $0.id == entry.id }.map {
+                    DayOrderItem(id: $0.id, parent: nil, timed: $0.startMinute != nil, createdAt: $0.createdAt, fixed: true)
+                }
+            }
+            return byID[entry.id].map {
+                DayOrderItem(id: $0.id, parent: entry.parent, timed: $0.schedule?.hour != nil, createdAt: $0.createdAt)
+            }
+        }
         let stamps = DayOrder.restamp(items, changed: changed)
         guard !stamps.isEmpty else { return }
         for (id, stamp) in stamps { byID[id]?.createdAt = stamp }
@@ -4250,58 +4294,73 @@ struct PlannerView: View {
     }
 
     /// An item line was edited in the document: its text (with any time typed in it) becomes the item.
-    private func updateDocumentLine(_ line: DocLine, text: String, day: PlanDate, parent: UUID?) {
-        var parsed = CaptureParser.manual(text, clock: clock, selectedDay: day)
-        // Keep the user's words exactly; only a time or date written at the start of the line is taken out of the
-        // title ("15:00 开会"). One in the middle of the sentence ("订周五的票") is part of the words.
-        let leads = !parsed.title.trimmed.isEmpty && text.trimmed.hasSuffix(parsed.title.trimmed)
-        // A time anywhere in the line is taken ("跟Li聊天 2-3点", written after the words); a day inside the
-        // sentence is not ("订周五的票" stays as written, on its day).
-        let timeHere = parsed.schedule?.hour != nil && parsed.schedule?.dayOnly == day.dayOnly && !parsed.title.trimmed.isEmpty
-        if !leads && !timeHere {
-            parsed.title = text.trimmed
-            parsed.schedule = day.dayOnly
-            parsed.endMinute = nil
-        }
-        let minute = parsed.schedule?.hour.map { $0 * 60 + (parsed.schedule?.minute ?? 0) }
-        let tookTime = parsed.title != text.trimmed
-        let title = tookTime && !parsed.title.trimmed.isEmpty ? parsed.title.trimmed : text.trimmed
+    /// An item line was edited in the document: only what the page changed (`edit`) is written, read the same way
+    /// as a new line: a time or date at its start is when and where it goes, one in the middle is part of the words,
+    /// and "明天" counts from the page's day.
+    private func updateDocumentLine(_ line: DocLine, edit: DocEdit) {
+        let day = edit.day.dayOnly
+        let text = edit.text ?? line.title
+        let read = PageLineRead.read(text, clock: pageClock(day), day: day)
+        let minute = read.schedule.dayOnly == day ? read.schedule.minuteOfDay : nil
         switch line.kind {
         case .task:
-            guard let task = tasks.first(where: { $0.id.uuidString == line.id }) else { return }
+            guard let uuid = UUID(uuidString: line.id), let task = storedTask(uuid) else { return }
             // "每天…" at the start or "… #每天" at the end: the item becomes a repeating one, from this day on.
-            if let rule = RoutineParser.parse(text, clock: pageClock(day)),
+            if edit.text != nil, let rule = RoutineParser.parse(text, clock: pageClock(day)),
                !tasks.contains(where: { $0.parentID == task.id }) {
                 makeRoutine(from: task, rule: rule, day: day)
                 return
             }
+            let before = task.schedule?.dayOnly
+            // The day it's on: where the page put its line, if the page moved it; else where it is now (moved
+            // elsewhere meanwhile, it stays there).
+            var base = edit.movedDay ? day : (before ?? day)
             var schedule = task.schedule ?? day
-            var title = title
-            var end = minute == nil ? nil : parsed.endMinute
-            if let words = wordsAfterDrawnTime(text, start: task.schedule?.minuteOfDay, end: task.endMinute) {
-                // The time is as drawn: only the words (or the day the line sits under) changed.
-                title = words
-                schedule = day.dayOnly
-                schedule.hour = task.schedule?.hour
-                schedule.minute = task.schedule?.minute
-                end = task.endMinute
-            } else if let date = parsed.schedule, date.day != nil, date.dayOnly != day { schedule = date }
-            else {
-                schedule = day.dayOnly
-                schedule.hour = minute.map { $0 / 60 }
-                schedule.minute = minute.map { $0 % 60 }
+            var title = task.title
+            var end = task.endMinute
+            var leftParent = false
+            if edit.text != nil {
+                if let words = wordsAfterDrawnTime(text, start: task.schedule?.minuteOfDay, end: task.endMinute) {
+                    // The time is as drawn: only the words changed.
+                    title = words
+                    base.hour = task.schedule?.hour
+                    base.minute = task.schedule?.minute
+                    schedule = base
+                } else if read.schedule.dayOnly != day {
+                    // The words now name another day ("明天 …"): it goes there, out from under its parent.
+                    title = read.title.trimmed
+                    schedule = read.schedule
+                    end = read.endMinute
+                    leftParent = true
+                } else {
+                    title = read.title.trimmed
+                    base.hour = minute.map { $0 / 60 }
+                    base.minute = minute.map { $0 % 60 }
+                    schedule = base
+                    end = minute == nil ? nil : read.endMinute
+                }
+            } else if edit.movedDay {
+                base.hour = task.schedule?.hour
+                base.minute = task.schedule?.minute
+                schedule = base
             }
+            var parent = task.parentID
+            if let changed = edit.parent { parent = changed }
+            if leftParent { parent = nil }
             guard task.title != title || task.schedule != schedule || task.endMinute != end || task.parentID != parent else { return }
             task.title = title
             task.schedule = schedule
             task.endMinute = end
             task.parentID = parent
+            // What hangs under it on its day goes with it.
+            if let before, schedule.dayOnly != before { moveFamily(of: task, from: before, to: schedule.dayOnly) }
             persist()
             if schedule.dayOnly != day { announce(String(localized: "「\(title)」移到了 \(friendlyDay(schedule.dayOnly))")) }
         case .routine:
             // Editing a repeating line changes it on every day. A repeat rule written at its start
             // ("每周一三五 深蹲", "工作日 7:30 跑步") changes which days it repeats on.
-            guard let instance = routineInstance(line.id, day: day) else { return }
+            guard edit.text != nil, let instance = routineInstance(line.id, day: day) else { return }
+            let title = read.schedule.dayOnly == day ? read.title.trimmed : text.trimmed
             let routine = instance.routine
             if let rule = RoutineParser.parse(text, clock: pageClock(day)) {
                 guard routine.title != rule.title || routine.startMinute != rule.startMinute || routine.weekdays != rule.weekdays
@@ -4325,7 +4384,7 @@ struct PlannerView: View {
             guard routine.title != title || routine.startMinute != minute else { return }
             routine.title = title
             routine.startMinute = minute
-            routine.endMinute = minute == nil ? nil : parsed.endMinute
+            routine.endMinute = minute == nil ? nil : read.endMinute
             persist()
         case .event, .occasion, .archive:
             return
@@ -4706,35 +4765,43 @@ struct PlannerView: View {
 
     /// A repeating item stops from a given day on (deleted from that day's page). The notice can undo it, or
     /// turn it into skipping just that day.
-    private func stopRoutine(_ routine: RoutineRecord, from day: PlanDate, instance: RoutineInstance) {
+    /// Returns what brings it back.
+    @discardableResult
+    private func stopRoutine(_ routine: RoutineRecord, from day: PlanDate, instance: RoutineInstance) -> () -> Void {
         let title = routine.title
         let key = day.dayOnly.key
         let label = String(localized: "\(day.month)月\(day.day ?? 1)日")
         if routine.startDay >= key {
             let snapshot = (title: routine.title, weekdays: routine.weekdays, monthDay: routine.monthDay, start: routine.startMinute,
-                            end: routine.endMinute, startDay: routine.startDay, order: routine.order, id: routine.id)
+                            end: routine.endMinute, startDay: routine.startDay, order: routine.order, id: routine.id,
+                            created: routine.createdAt)
             context.delete(routine)
             persist()
-            let bringBack = {
+            let bringBack = { [self] in
+                guard !routines.contains(where: { $0.id == snapshot.id }) else { return }
                 let restored = RoutineRecord(title: snapshot.title, weekdays: snapshot.weekdays, monthDay: snapshot.monthDay, startMinute: snapshot.start,
                                              endMinute: snapshot.end, startDay: snapshot.startDay, order: snapshot.order)
                 restored.id = snapshot.id
+                restored.createdAt = snapshot.created
                 context.insert(restored)
                 persist()
             }
             announce(String(localized: "「\(title)」不再重复"), undo: bringBack)
+            return bringBack
         } else {
             let previous = routine.endDay
             routine.endDay = key
             persist()
-            announce(String(localized: "「\(title)」从\(label)起不再重复"), undo: {
+            let bringBack = { [self] in
                 routine.endDay = previous
                 persist()
-            }, other: (label: String(localized: "只跳过这天"), action: {
+            }
+            announce(String(localized: "「\(title)」从\(label)起不再重复"), undo: bringBack, other: (label: String(localized: "只跳过这天"), action: {
                 routine.endDay = previous
                 persist()
                 skipRoutine(instance)
             }))
+            return bringBack
         }
     }
 
@@ -4838,53 +4905,94 @@ struct PlannerView: View {
         return result
     }
 
-    /// Ways to bring back items deleted this session, by id (see deleteTask).
-    @MainActor private static var deletedStore: [UUID: () -> Void] = [:]
-    private var deletedTasks: [UUID: () -> Void] {
+    /// An item by id, from the store itself (one made a moment ago may not be in the query yet).
+    private func storedTask(_ id: UUID) -> TaskRecord? {
+        tasks.first { $0.id == id } ?? (try? context.fetch(FetchDescriptor<TaskRecord>(predicate: #Predicate { $0.id == id })))?.first
+    }
+
+    /// An item and everything that hangs under it, from the store itself.
+    private func storedFamily(_ id: UUID) -> [TaskRecord] {
+        guard let root = storedTask(id) else { return [] }
+        var result = [root]
+        var seen: Set<UUID> = [root.id]
+        var index = 0
+        while index < result.count, result.count < 500 {
+            let parent: UUID? = result[index].id
+            let children = (try? context.fetch(FetchDescriptor<TaskRecord>(predicate: #Predicate { $0.parentID == parent }))) ?? []
+            for child in children where seen.insert(child.id).inserted { result.append(child) }
+            index += 1
+        }
+        return result
+    }
+
+    /// What hangs under `task` on the day it left goes to its new day too (each keeping its time).
+    private func moveFamily(of task: TaskRecord, from old: PlanDate, to new: PlanDate) {
+        for item in storedFamily(task.id).dropFirst() where item.schedule?.dayOnly == old {
+            var schedule = new
+            schedule.hour = item.schedule?.hour
+            schedule.minute = item.schedule?.minute
+            item.schedule = schedule
+        }
+    }
+
+    /// Items whose lines went along with a line to another day: they go there under `parent`, keeping their times,
+    /// with what hangs under them.
+    private func carryItems(_ ids: [UUID], to day: PlanDate, parent: UUID?) {
+        for id in ids {
+            guard let task = storedTask(id) else { continue }
+            let old = task.schedule?.dayOnly
+            var schedule = day.dayOnly
+            schedule.hour = task.schedule?.hour
+            schedule.minute = task.schedule?.minute
+            task.schedule = schedule
+            task.parentID = parent
+            if let old, old != day.dayOnly { moveFamily(of: task, from: old, to: day.dayOnly) }
+        }
+        persist()
+    }
+
+    /// Ways to bring back items deleted this session, by line id (see deleteTask, deletePageItem).
+    @MainActor private static var deletedStore: [String: () -> Void] = [:]
+    private var deletedTasks: [String: () -> Void] {
         get { Self.deletedStore }
         nonmutating set { Self.deletedStore = newValue }
     }
 
+    /// One item's line deleted from the page: only that item goes. What hung under it (on the page or not) moves up
+    /// to its parent; ⌘Z puts the item back, every field of it, with them under it again.
+    private func deletePageItem(_ task: TaskRecord) {
+        let snapshot = TaskSnapshot(task)
+        let key: UUID? = snapshot.id
+        let children = ((try? context.fetch(FetchDescriptor<TaskRecord>(predicate: #Predicate { $0.parentID == key }))) ?? []).map(\.id)
+        for id in children { storedTask(id)?.parentID = snapshot.parentID }
+        context.delete(task)
+        persist()
+        let bringBack = { [self] in
+            guard storedTask(snapshot.id) == nil else { return }
+            context.insert(snapshot.make())
+            for id in children { if let child = storedTask(id), child.parentID == snapshot.parentID { child.parentID = snapshot.id } }
+            persist()
+        }
+        deletedTasks[task.id.uuidString] = bringBack
+        announce(String(localized: "已删除「\(snapshot.title)」"), undo: bringBack)
+    }
+
     private func deleteTask(_ task: TaskRecord) {
         let removed = family(of: task)
-        let snapshots = removed.map { item in
-            (id: item.id, title: item.title, note: item.note, schedule: item.schedule, endMinute: item.endMinute,
-             completed: item.completed, source: item.sourceText, carried: item.carriedFrom, created: item.createdAt,
-             parent: item.parentID)
-        }
+        let snapshots = removed.map(TaskSnapshot.init)
         let title = task.title
         withAnimation(reduceMotion ? nil : .smooth(duration: 0.22)) {
             removed.forEach(context.delete)
             persist()
         }
-        // Kept so ⌘Z on the page (which brings the deleted line back) can bring the item back too.
-        deletedTasks[task.id] = { [self] in
-            for restore in snapshots where !tasks.contains(where: { $0.id == restore.id }) {
-                let task = TaskRecord(id: restore.id, title: restore.title, note: restore.note,
-                                      schedule: restore.schedule, endMinute: restore.endMinute)
-                task.completed = restore.completed
-                task.sourceText = restore.source
-                task.carriedFrom = restore.carried
-                task.createdAt = restore.created
-                task.parentID = restore.parent
-                context.insert(task)
-            }
+        let bringBack = { [self] in
+            for restore in snapshots where storedTask(restore.id) == nil { context.insert(restore.make()) }
             persist()
         }
+        // Kept so ⌘Z on the page (which brings the deleted line back) can bring the item back too.
+        deletedTasks[task.id.uuidString] = bringBack
         announce(String(localized: "已删除「\(title)」") + (removed.count > 1 ? String(localized: "和 \(removed.count - 1) 个子任务") : "")) {
-            withAnimation(reduceMotion ? nil : .smooth(duration: 0.22)) {
-                for restore in snapshots where !tasks.contains(where: { $0.id == restore.id }) {
-                    let task = TaskRecord(id: restore.id, title: restore.title, note: restore.note,
-                                          schedule: restore.schedule, endMinute: restore.endMinute)
-                    task.completed = restore.completed
-                    task.sourceText = restore.source
-                    task.carriedFrom = restore.carried
-                    task.createdAt = restore.created
-                    task.parentID = restore.parent
-                    context.insert(task)
-                }
-                persist()
-            }
+            withAnimation(reduceMotion ? nil : .smooth(duration: 0.22)) { bringBack() }
         }
     }
 
@@ -4904,11 +5012,17 @@ struct PlannerView: View {
             }
         }
         var ordered: [TimelineEntry] = []
+        // Subtasks in the order they were written (a timed one stays where it was put, not sorted by its time).
+        func written(_ entry: TimelineEntry) -> (createdAt: Date, id: UUID) {
+            let task = byID[entry.id]
+            return (task?.createdAt ?? .distantFuture, task?.id ?? UUID(uuidString: "FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF")!)
+        }
         func visit(_ entry: TimelineEntry, depth: Int) {
             var item = entry
             item.depth = min(depth, 2)
             ordered.append(item)
-            for child in children[entry.id] ?? [] where ordered.count < 500 { visit(child, depth: depth + 1) }
+            let kids = (children[entry.id] ?? []).sorted { DayOrder.written(written($0), written($1)) }
+            for child in kids where ordered.count < 500 { visit(child, depth: depth + 1) }
         }
         roots.forEach { visit($0, depth: 0) }
         // Tab: become a child of the nearest line above at the same level. Shift-Tab: move up a level.
@@ -4959,20 +5073,27 @@ struct PlannerView: View {
               let floorDate = calendar.date(byAdding: .day, value: -30, to: start) else { return }
         let floor = PlanDate.from(floorDate, calendar: calendar)
         var moved = 0
-        // Something already on today with the same words isn't rolled again (no duplicate "做 rebuttal").
-        var todayTitles = Set(tasks.filter { $0.schedule?.dayOnly == today }.map { $0.title.trimmed.lowercased() })
-        for task in tasks where !task.completed && task.importKey == nil && !task.calendarLinked
-            && task.pendingReminder == nil {
-            guard let plan = task.schedule, plan.day != nil else { continue }
-            let day = plan.dayOnly
-            guard day < today, day >= floor else { continue }
-            // An appointment at a time that has passed isn't a to-do left undone.
-            guard plan.hour == nil else { continue }
-            guard todayTitles.insert(task.title.trimmed.lowercased()).inserted else { continue }
-            if task.carriedFrom == nil { task.carriedFrom = day.key }
-            task.schedule = today
-            task.endMinute = nil
-            moved += 1
+        // By item, not by words (two "Email"s under two projects are two things); an item takes what hangs under it
+        // that day along, done or timed, so the outline stays whole. (An appointment at a time that has passed isn't
+        // a to-do left undone: a timed item only moves with its parent.)
+        let candidates = tasks.compactMap { task -> CarryCandidate? in
+            guard let plan = task.schedule else { return nil }
+            return CarryCandidate(id: task.id, parent: task.parentID, day: plan.dayOnly, timed: plan.hour != nil, done: task.completed,
+                                  movable: task.importKey == nil && !task.calendarLinked && task.pendingReminder == nil)
+        }
+        let byID = Dictionary(tasks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        for (id, along) in CarryOver.plan(candidates, today: today, floor: floor) {
+            guard let task = byID[id], let plan = task.schedule else { continue }
+            if task.carriedFrom == nil { task.carriedFrom = plan.dayOnly.key }
+            var schedule = today
+            if along {
+                schedule.hour = plan.hour
+                schedule.minute = plan.minute
+            } else {
+                task.endMinute = nil
+            }
+            task.schedule = schedule
+            if !along { moved += 1 }
         }
         guard moved > 0 else { return }
         persist()
@@ -5765,10 +5886,23 @@ struct PlannerView: View {
         catch { self.error = error.localizedDescription }
     }
 
-    private func persist() {
-        do { try context.save() }
-        catch { context.rollback(); self.error = error.localizedDescription }
+    /// False when the store didn't take the changes (they are rolled back).
+    @discardableResult
+    private func persist() -> Bool {
+        #if DEBUG
+        if Self.failingSaves {
+            context.rollback()
+            self.error = "save failed (test)"
+            return false
+        }
+        #endif
+        do { try context.save(); return true }
+        catch { context.rollback(); self.error = error.localizedDescription; return false }
     }
+    #if DEBUG
+    /// The Debug nav's "failsave:1": every save fails, as if the store refused it.
+    @MainActor static var failingSaves = false
+    #endif
 }
 
 private struct DayNoteEditor: View {
