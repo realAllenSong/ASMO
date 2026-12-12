@@ -172,18 +172,22 @@ final class CalendarMirror {
 
         // 逐日's side: top-level items with a day; their sub-items go in the notes.
         stage = "reading 逐日's items"
-        let tasks = try context.fetch(FetchDescriptor<TaskRecord>())
-        let children = Dictionary(grouping: tasks.filter { $0.parentID != nil }) { $0.parentID! }
-        var wanted: [UUID: MirrorItem] = [:]
-        var byID: [UUID: TaskRecord] = [:]
-        for task in tasks where task.parentID == nil && !task.calendarLinked {
-            guard let plan = task.schedule else { continue }
-            let subs = (children[task.id] ?? []).sorted { $0.createdAt < $1.createdAt }
+        func mirrored(_ task: TaskRecord, children: [UUID: [TaskRecord]]) -> MirrorItem? {
+            guard task.parentID == nil, !task.calendarLinked, let plan = task.schedule else { return nil }
+            let subs = (children[task.id] ?? []).sorted { DayOrder.written(($0.createdAt, $0.id), ($1.createdAt, $1.id)) }
                 .map { ($0.completed ? "✓ " : "· ") + $0.title }
             let notes = ([task.note.trimmed] + subs).filter { !$0.isEmpty }.joined(separator: "\n")
             guard let item = MirrorItem.from(title: task.title, year: plan.year, month: plan.month, day: plan.day,
                                              hour: plan.hour, minute: plan.minute, endMinute: task.endMinute,
-                                             done: task.completed, notes: notes), inWindow(item) else { continue }
+                                             done: task.completed, notes: notes), inWindow(item) else { return nil }
+            return item
+        }
+        let tasks = try context.fetch(FetchDescriptor<TaskRecord>())
+        let children = Dictionary(grouping: tasks.filter { $0.parentID != nil }) { $0.parentID! }
+        var wanted: [UUID: MirrorItem] = [:]
+        var byID: [UUID: TaskRecord] = [:]
+        for task in tasks {
+            guard let item = mirrored(task, children: children) else { continue }
             wanted[task.id] = item
             byID[task.id] = task
         }
@@ -270,8 +274,16 @@ final class CalendarMirror {
         let present = settled.present
         let extras = settled.stale.compactMap { objects[$0] }
 
-        let actions = MirrorPlan.actions(wanted: wanted, present: present, written: records, oneWay: oneWay,
-                                         checkOnly: Set(routineDays.keys))
+        // Reading Reminders took a moment: an item changed here meanwhile (renamed, moved, checked, deleted) isn't
+        // overwritten by Apple's copy, or deleted for it, on what it was before. It's settled on the next pass.
+        let liveTasks = try context.fetch(FetchDescriptor<TaskRecord>())
+        let liveChildren = Dictionary(grouping: liveTasks.filter { $0.parentID != nil }) { $0.parentID! }
+        let liveByID = Dictionary(liveTasks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var live = wanted
+        for id in byID.keys { live[id] = liveByID[id].flatMap { mirrored($0, children: liveChildren) } }
+        let actions = MirrorPlan.dropStale(MirrorPlan.actions(wanted: wanted, present: present, written: records, oneWay: oneWay,
+                                                              checkOnly: Set(routineDays.keys)),
+                                           planned: wanted, live: live)
         var counts = ["created": 0, "updated": 0, "removed": 0, "pulled": 0, "released": 0, "deleted": 0, "adopted": adopted,
                       "tidied": extras.count]
         var deletedAny = false
@@ -315,7 +327,23 @@ final class CalendarMirror {
                     continue
                 }
                 guard let task = byID[id] else { continue }
+                let before = task.schedule?.dayOnly
                 apply(item, to: task)
+                // Moved to another day there: what hangs under it on its day goes along (each keeping its time).
+                if let before, let after = task.schedule?.dayOnly, after != before {
+                    var family = liveChildren[task.id] ?? []
+                    var index = 0
+                    while index < family.count, family.count < 500 {
+                        family += liveChildren[family[index].id] ?? []
+                        index += 1
+                    }
+                    for item in family where item.schedule?.dayOnly == before {
+                        var schedule = after
+                        schedule.hour = item.schedule?.hour
+                        schedule.minute = item.schedule?.minute
+                        item.schedule = schedule
+                    }
+                }
                 records[id] = MirrorRecord(item: item, identifier: present[id]?.identifier ?? "")
                 pulledAny = true
                 counts["pulled", default: 0] += 1
@@ -330,7 +358,7 @@ final class CalendarMirror {
                     continue
                 }
                 guard let task = byID[id] else { continue }
-                for child in children[id] ?? [] { context.delete(child) }
+                for child in liveChildren[id] ?? [] { context.delete(child) }
                 context.delete(task)
                 records[id] = nil
                 deletedAny = true
