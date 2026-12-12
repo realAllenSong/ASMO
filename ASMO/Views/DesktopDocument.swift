@@ -190,6 +190,8 @@ extension NSAttributedString.Key {
     static let asmoTime = NSAttributedString.Key("asmo.time")
     /// Pasted Markdown still being drawn (pictures loading): its lines are not saved as items until it is.
     static let asmoPasting = NSAttributedString.Key("asmo.pasting")
+    /// Words ⌘Z put back after they went to another day: left as written until they are edited again.
+    static let asmoHeld = NSAttributedString.Key("asmo.held")
 }
 
 // MARK: View
@@ -1241,6 +1243,8 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
         var isNote: Bool
         /// Part of a Markdown paste still being drawn.
         var pasting = false
+        /// Put back by ⌘Z and not edited since: not saved again on its own.
+        var held = false
     }
 
     /// The page read back line by line. Reading the whole page costs real time and happens on every pause and
@@ -1290,8 +1294,10 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
             // Text without tabs, checkbox, tag and trailing newline.
             var visible = ""
             var pasting = false
+            var held = content.length > 0
             storage.enumerateAttributes(in: range) { attributes, sub, _ in
                 if attributes[.asmoPasting] != nil { pasting = true }
+                if attributes[.asmoHeld] == nil, NSLocationInRange(sub.location, content) { held = false }
                 if attributes[.asmoTag] != nil || attributes[.asmoCheck] != nil || attributes[.attachment] != nil { return }
                 visible += string.substring(with: sub)
             }
@@ -1303,7 +1309,7 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
             let note = storage.attribute(.asmoNote, at: start, effectiveRange: nil) != nil
             if let id, !(kind?.readOnly ?? false) { claims[id, default: []].append(result.count) }
             result.append(Paragraph(range: range, day: currentDay, isHeading: false, id: id, kind: kind, depth: depth,
-                                    text: visible, isNote: note, pasting: pasting))
+                                    text: visible, isNote: note, pasting: pasting, held: held))
         }
         // Lines claiming the same item (one split before its words, a copy): the first with words is the item, the
         // rest are just writing. Drawn lines nobody writes (a date, a calendar event, the history) stay what they
@@ -1316,9 +1322,10 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
     }
 
     /// A line typed under a day that will be saved as an item (not a note, a heading's line or a drawn line).
-    private func isTyped(_ paragraph: Paragraph) -> Bool {
+    /// (`orHeld`: words ⌘Z put back count too, as the lines under a line being sent to another day.)
+    private func isTyped(_ paragraph: Paragraph, orHeld: Bool = false) -> Bool {
         !paragraph.isHeading && paragraph.id == nil && !paragraph.isNote && paragraph.day != nil && !paragraph.pasting
-            && !Self.stripMarker(paragraph.text).trimmed.isEmpty
+            && (orHeld || !paragraph.held) && !Self.stripMarker(paragraph.text).trimmed.isEmpty
     }
 
     /// The lines of the day that `index` is in, as shapes for `PageParents` (with the index of the day's first line).
@@ -1382,6 +1389,10 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
             let paragraph = (storage.string as NSString).paragraphRange(for: NSRange(location: min(view.selectedRange().location, storage.length - 1), length: 0))
             Self.strikeQuietly(storage, in: paragraph, quiet: quiet, ink: ink)
             linkNotes(in: paragraph)
+            // Words ⌘Z put back and edited since are saved like any other writing.
+            if view.undoManager?.isUndoing != true, view.undoManager?.isRedoing != true {
+                storage.removeAttribute(.asmoHeld, range: paragraph)
+            }
         }
         (view as? DocTextView)?.updateHashMenu()
         scheduleSync()
@@ -1940,7 +1951,7 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
                 carried.append(id)
                 newParent[line] = id
                 taken.append(line)
-            } else if isTyped(paragraph), !composing(paragraph.range),
+            } else if isTyped(paragraph, orHeld: true), !composing(paragraph.range),
                       !DocCoordinator.looksLikeNote(words, heading: isHeadingStyled(paragraph.range)) {
                 let done = titleFormat(in: paragraph.range).struck || NoteRule.isChecked(paragraph.text)
                 guard case .saved(let lines, let moved, _) = parent.actions.commit(Dictation.verbatimMarker + words, target, page, under, done)
@@ -1972,7 +1983,7 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
         view.breakUndoCoalescing()
         let undo = view.undoManager
         undo?.beginUndoGrouping()
-        registerStoreUndo(remove: created, putBack: before, redo: after, lines: carried.map(\.uuidString))
+        registerStoreUndo(remove: created, putBack: before, redo: after, lines: carried.map(\.uuidString), words: ranges)
         if view.shouldChangeText(inRanges: ranges.map { NSValue(range: $0) }, replacementStrings: ranges.map { _ in "" }) {
             for range in ranges.reversed() where NSMaxRange(range) <= storage.length { storage.replaceCharacters(in: range, with: "") }
             view.didChangeText()
@@ -1983,15 +1994,19 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
     }
 
     /// ⌘Z of a move to another day: the items made there go, the ones moved go back; ⌘⇧Z does it again.
-    private func registerStoreUndo(remove: [UUID], putBack: [TaskSnapshot], redo: [TaskSnapshot], lines: [String]) {
+    private func registerStoreUndo(remove: [UUID], putBack: [TaskSnapshot], redo: [TaskSnapshot], lines: [String], words: [NSRange]) {
         view?.undoManager?.registerUndo(withTarget: self) { coordinator in
             coordinator.parent.actions.remove(remove)
             coordinator.parent.actions.putBack(putBack)
             for id in lines { coordinator.synced[id] = nil }
+            // The words are back (the text's own undo runs first): they stay as written, not sent off again.
+            if let storage = coordinator.view?.textStorage {
+                for range in words where NSMaxRange(range) <= storage.length { storage.addAttribute(.asmoHeld, value: true, range: range) }
+            }
             coordinator.view?.undoManager?.registerUndo(withTarget: coordinator) { again in
                 again.forget(lines)
                 again.parent.actions.putBack(redo)
-                again.registerStoreUndo(remove: remove, putBack: putBack, redo: redo, lines: lines)
+                again.registerStoreUndo(remove: remove, putBack: putBack, redo: redo, lines: lines, words: words)
             }
         }
     }
@@ -2037,6 +2052,8 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
                 save()
                 return true
             }
+            // Return on words ⌘Z put back: they are saved again, like any line Return finishes.
+            storage.removeAttribute(.asmoHeld, range: paragraph)
             // Lists continue, like in any doc: Return after a bullet (an item or one just typed) starts the next
             // bullet at the same level; Return on an empty bullet steps out a level, then out of the list.
             let raw = string.substring(with: paragraph).trimmingCharacters(in: .newlines)
@@ -2393,7 +2410,7 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
             attributes[.foregroundColor] = ink
         }
         for key in [NSAttributedString.Key.asmoLine, .asmoKind, .asmoCheck, .asmoTag, .asmoTime, .asmoDay, .asmoNote, .asmoPasting,
-                    .attachment, .cursor] {
+                    .asmoHeld, .attachment, .cursor] {
             attributes[key] = nil
         }
         // After a day heading (or with no font) writing starts plain; a heading the writer made keeps its size.
