@@ -541,23 +541,55 @@ struct NoteSearch {
         var detail: String
     }
 
-    @MainActor static func results(_ query: String, library: NotesLibrary, days: (String) -> [DayHit]) -> [Result] {
+    /// Note names and to-dos: quick, found at once.
+    @MainActor static func quick(_ query: String, library: NotesLibrary, days: (String) -> [DayHit]) -> [Result] {
         let wanted = query.trimmingCharacters(in: .whitespaces)
         let names = library.named(wanted).prefix(wanted.isEmpty ? 10 : 8).map {
             Result(id: "n" + $0.path, target: .note($0, find: nil), symbol: "doc.text", title: NotesLibrary.title(of: $0),
                    detail: (library.path(of: $0) as NSString).deletingLastPathComponent)
         }
-        guard wanted.count >= 2 || (wanted.count == 1 && wanted.unicodeScalars.first.map { $0.value > 0x2E80 } == true) else {
-            return Array(names)
-        }
+        guard searchesLines(wanted) else { return Array(names) }
         let scheduled = days(wanted).prefix(8).map { hit in
             Result(id: "d" + hit.day.key + hit.title, target: .day(hit.day), symbol: "calendar", title: hit.title,
                    detail: hit.day.label)
         }
-        let lines = library.search(wanted, limit: 40).map {
-            Result(id: "l" + $0.id, target: .note($0.url, find: wanted), symbol: "text.magnifyingglass", title: $0.title, detail: $0.snippet)
+        return Array(names) + scheduled
+    }
+
+    /// Lines in notes are looked for from two letters on (one Chinese character is enough).
+    static func searchesLines(_ wanted: String) -> Bool {
+        wanted.count >= 2 || (wanted.count == 1 && wanted.unicodeScalars.first.map { $0.value > 0x2E80 } == true)
+    }
+
+    static func lineResults(_ hits: [NotesLibrary.Hit], wanted: String) -> [Result] {
+        hits.map { Result(id: "l" + $0.id, target: .note($0.url, find: wanted), symbol: "text.magnifyingglass", title: $0.title, detail: $0.snippet) }
+    }
+}
+
+/// One search box's results, kept up with its words as they are typed: names and to-dos at once, lines in notes
+/// from the background a moment after the typing stops (the lines found before stay while they still match, so the
+/// list doesn't flicker).
+@MainActor
+final class NoteSearchRun: ObservableObject {
+    @Published private(set) var results: [NoteSearch.Result] = []
+    private var lines: [NoteSearch.Result] = []
+    private var running: Task<Void, Never>?
+
+    func update(_ query: String, library: NotesLibrary, days: (String) -> [NoteSearch.DayHit]) {
+        running?.cancel()
+        let wanted = query.trimmingCharacters(in: .whitespaces)
+        let quick = NoteSearch.quick(query, library: library, days: days)
+        guard NoteSearch.searchesLines(wanted) else { lines = []; results = quick; return }
+        lines = lines.filter { $0.detail.range(of: wanted, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
+        results = quick + lines
+        running = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(120))
+            guard !Task.isCancelled else { return }
+            let hits = await library.searchInBackground(wanted, limit: 40)
+            guard !Task.isCancelled, let self else { return }
+            self.lines = NoteSearch.lineResults(hits, wanted: wanted)
+            self.results = quick + self.lines
         }
-        return Array(names) + scheduled + lines
     }
 }
 
@@ -573,9 +605,10 @@ struct NoteFinder: View {
     @State private var query = ""
     @State private var selected = 0
     @FocusState private var focused: Bool
+    @StateObject private var search = NoteSearchRun()
 
     var body: some View {
-        let list = NoteSearch.results(query, library: library, days: days)
+        let list = search.results
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundStyle(theme.quiet)
@@ -589,7 +622,10 @@ struct NoteFinder: View {
                     .onKeyPress(.downArrow) { selected = min(selected + 1, max(0, list.count - 1)); return .handled }
                     .onKeyPress(.upArrow) { selected = max(selected - 1, 0); return .handled }
                     .onKeyPress(.escape) { close(); return .handled }
-                    .onChange(of: query) { _, _ in selected = 0 }
+                    .onChange(of: query, initial: true) { _, value in
+                        selected = 0
+                        search.update(value, library: library, days: days)
+                    }
             }
             .padding(14)
             Rectangle().fill(theme.line).frame(height: 1)
@@ -673,6 +709,7 @@ struct NotesHome: View {
     @State private var shuffle = 0
     @State private var showAllRecent = false
     @FocusState private var searching: Bool
+    @StateObject private var search = NoteSearchRun()
     @AppStorage("notesOpenFolders") private var openFoldersRaw = ""
 
     private var daySeed: Int { Int(Date.now.timeIntervalSince1970 / 86_400) }
@@ -686,7 +723,7 @@ struct NotesHome: View {
                     rediscoverSection
                     foldersSection
                 } else {
-                    SearchResultList(results: NoteSearch.results(query, library: library, days: days), query: query, theme: theme,
+                    SearchResultList(results: search.results, query: query, theme: theme,
                                      choose: choose, create: { create($0) })
                         .frame(minHeight: 300, maxHeight: .infinity)
                         .background(theme.sidebar.opacity(0.6), in: RoundedRectangle(cornerRadius: 12))
@@ -719,9 +756,10 @@ struct NotesHome: View {
                 TextField(String(localized: "搜索所有笔记和日程…"), text: $query)
                     .textFieldStyle(.plain).font(.system(size: 15)).focused($searching)
                     .onSubmit {
-                        if let first = NoteSearch.results(query, library: library, days: days).first { choose(first) }
+                        if let first = search.results.first { choose(first) }
                     }
                     .onKeyPress(.escape) { query = ""; return .handled }
+                    .onChange(of: query) { _, value in search.update(value, library: library, days: days) }
                 Text("⌘P").font(.system(size: 11, weight: .medium)).foregroundStyle(theme.quiet)
                     .padding(.horizontal, 6).padding(.vertical, 2)
                     .overlay(RoundedRectangle(cornerRadius: 4).stroke(theme.line))

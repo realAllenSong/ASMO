@@ -118,6 +118,7 @@ final class NotesLibrary: ObservableObject {
         let missed = late.keys.filter { scan.stamps[$0] == nil && FileManager.default.fileExists(atPath: $0.path) }
         if scan.tree != tree { tree = scan.tree }
         if scan.notes + missed != notes { notes = scan.notes + missed }
+        defer { warmTexts() }
         var fresh = scan.stamps
         for url in late.keys where fresh[url] != nil || missed.contains(url) { fresh[url] = stamps[url] ?? fresh[url] }
         writes = late
@@ -457,38 +458,108 @@ final class NotesLibrary: ObservableObject {
     /// Notes whose name contains every word, best first.
     func named(_ query: String) -> [URL] {
         let words = query.lowercased().split(separator: " ").map(String.init)
-        guard !words.isEmpty else { return notes.sorted { modifiedDate($0) > modifiedDate($1) } }
+        // The stamps the last reading of the folder took (asking the disk twice per comparison took long).
+        guard !words.isEmpty else { return notes.sorted { (stamps[$0] ?? .distantPast) > (stamps[$1] ?? .distantPast) } }
+        let q = query.lowercased()
         return notes.filter { url in
             let name = path(of: url).lowercased()
             return words.allSatisfy(name.contains)
-        }.sorted { a, b in
-            let an = Self.title(of: a).lowercased(), bn = Self.title(of: b).lowercased()
-            let q = query.lowercased()
-            if an.hasPrefix(q) != bn.hasPrefix(q) { return an.hasPrefix(q) }
-            return an.count < bn.count
-        }
+        }.map { ($0, Self.title(of: $0).lowercased()) }.sorted { a, b in
+            if a.1.hasPrefix(q) != b.1.hasPrefix(q) { return a.1.hasPrefix(q) }
+            return a.1.count < b.1.count
+        }.map(\.0)
     }
 
     /// Lines of notes containing the text (up to `limit`).
     func search(_ query: String, limit: Int = 200) -> [Hit] {
+        Self.search(query, in: notes.map { ($0, stamps[$0]) }, texts: texts, limit: limit)
+    }
+
+    /// The same, read away from the main thread: typing in a search box never waits for the notes to be read.
+    /// The notes' words are kept in memory, read again only when a note's file changed.
+    func searchInBackground(_ query: String, limit: Int = 200) async -> [Hit] {
+        let list = notes.map { ($0, stamps[$0]) }
+        let texts = texts
+        return await Task.detached(priority: .userInitiated) {
+            Self.search(query, in: list, texts: texts, limit: limit)
+        }.value
+    }
+
+    /// The words of every note, kept between searches (a search of 800 notes otherwise read them all from disk at
+    /// every key typed).
+    private let texts = NoteTexts()
+
+    nonisolated private static func search(_ query: String, in list: [(URL, Date?)], texts: NoteTexts, limit: Int) -> [Hit] {
         let wanted = query.trimmingCharacters(in: .whitespaces)
         guard !wanted.isEmpty else { return [] }
+        let needle = Array(NoteTexts.folded(wanted).utf8)
         var hits: [Hit] = []
-        for url in notes {
-            guard let text = read(url) else { continue }
-            for (index, line) in text.components(separatedBy: .newlines).enumerated()
-                where line.range(of: wanted, options: [.caseInsensitive, .diacriticInsensitive]) != nil {
-                hits.append(Hit(url: url, title: Self.title(of: url), line: index,
-                                snippet: String(line.trimmingCharacters(in: .whitespaces).prefix(160))))
+        for (url, stamp) in list {
+            if Task.isCancelled { return hits }
+            // A note that doesn't hold the words at all is passed over at once.
+            guard let note = texts.note(url, stamp: stamp), NoteTexts.holds(note.whole, needle) else { continue }
+            for (index, line) in note.folded.enumerated() where NoteTexts.holds(line, needle) {
+                hits.append(Hit(url: url, title: NotesScan.title(of: url), line: index,
+                                snippet: String(note.lines[index].trimmingCharacters(in: .whitespacesAndNewlines).prefix(160))))
                 if hits.count >= limit { return hits }
             }
         }
         return hits
     }
 
+    /// Reads every note's words into memory in the background, so the first search is as quick as the next ones.
+    private func warmTexts() {
+        let list = notes.map { ($0, stamps[$0]) }
+        let texts = texts
+        Task.detached(priority: .utility) { for (url, stamp) in list { _ = texts.note(url, stamp: stamp) } }
+    }
+
     struct Failure: LocalizedError {
         let message: String
         var errorDescription: String? { message }
+    }
+}
+
+/// The notes' words in memory, each with the modification stamp it was read at (a changed stamp reads it again),
+/// kept also folded (no case, accents or full-width forms) as bytes: a search compares bytes, about a hundred times
+/// quicker than comparing the text case- and accent-blind at every key typed.
+final class NoteTexts: @unchecked Sendable {
+    struct Note {
+        var stamp: Date
+        var lines: [String]
+        var folded: [[UInt8]]
+        var whole: [UInt8]
+    }
+
+    private let lock = NSLock()
+    private var kept: [URL: Note] = [:]
+
+    func note(_ url: URL, stamp: Date?) -> Note? {
+        let stamp = stamp ?? NotesScan.modified(url)
+        lock.lock()
+        let found = kept[url]
+        lock.unlock()
+        if let found, found.stamp == stamp { return found }
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        let text = String(data: data, encoding: .utf8) ?? String(decoding: data, as: UTF8.self)
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map { String($0) }
+        let folded = lines.map { Array(Self.folded($0).utf8) }
+        let note = Note(stamp: stamp, lines: lines, folded: folded, whole: Array(folded.joined(separator: [10])))
+        lock.lock()
+        kept[url] = note
+        lock.unlock()
+        return note
+    }
+
+    static func folded(_ text: String) -> String {
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
+    }
+
+    static func holds(_ bytes: [UInt8], _ wanted: [UInt8]) -> Bool {
+        guard !wanted.isEmpty, bytes.count >= wanted.count else { return false }
+        return bytes.withUnsafeBytes { hay in
+            wanted.withUnsafeBytes { memmem(hay.baseAddress, hay.count, $0.baseAddress, $0.count) != nil }
+        }
     }
 }
 #endif
