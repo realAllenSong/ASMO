@@ -2,6 +2,13 @@
 
 Every release of ASMO (逐日), newest first. Downloads are on [GitHub Releases](https://github.com/realAllenSong/ASMO/releases). 中文版：[CHANGELOG.zh.md](CHANGELOG.zh.md)
 
+## 2.14.3 · 2026-12-15
+
+- The days are a plain bullet editor. Every line is an item the moment you write it, Tab and ⇧Tab nest it at any depth, and ⌘Z undoes like any editor. The only thing that moves on its own is time: timed items go first, and a timed sub-item stays under its parent. Nothing is merged, re-filed or deleted, and the organize undo bar is gone.
+- Edits made at the same moment by you, an agent and Reminders no longer overwrite each other: a deleted line on another day stays there, a time an agent set survives your rename, moved blocks keep their order, and a deleted repeating line comes back with ⌘Z.
+- Agents wait while you are still choosing characters in an input method, and their page edits keep quotes and pictures in place.
+- Searching notes no longer stalls typing: about 10 ms over 800 notes, instead of a second per key.
+
 ## 2.14.2 · 2026-12-11
 
 - The logo is the focus switch: click it (or press ⌘\) to fold the sidebar away. Find moves to the top right, beside Copy Markdown.
