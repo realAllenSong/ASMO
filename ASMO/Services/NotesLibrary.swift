@@ -168,8 +168,11 @@ final class NotesLibrary: ObservableObject {
     }
 
     /// Writes a note (only when its text changed). Its stamp is noted so the write isn't taken for someone else's.
-    func write(_ text: String, to url: URL) throws {
+    /// `outside`: written for someone other than the open editor (an agent through the bridge), so an open note
+    /// reads it again at once (or joins it with what is being typed there).
+    func write(_ text: String, to url: URL, outside: Bool = false) throws {
         if read(url) == text { return }
+        defer { if outside { changed += 1 } }
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data(text.utf8).write(to: url, options: .atomic)
         stamps[url] = Self.modified(url)

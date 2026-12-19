@@ -825,10 +825,10 @@ final class AgentCommands {
             output = before + (before.hasSuffix("\n") ? "" : "\n") + (before.hasSuffix("\n\n") ? "" : "\n") + text
         }
         if !output.isEmpty, !output.hasSuffix("\n") { output += "\n" }
-        try library.write(output, to: url)
+        try library.write(output, to: url, outside: true)
         library.reload()
         remember(before == nil ? "made the note 「\(library.path(of: url))」" : "changed the note 「\(library.path(of: url))」") { [library] in
-            if let before { try library.write(before, to: url) } else { try library.trash(url) }
+            if let before { try library.write(before, to: url, outside: true) } else { try library.trash(url) }
         }
         return noteRow(url)
     }
