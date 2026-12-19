@@ -820,6 +820,10 @@ struct PlannerView: View {
         let out = AppPaths.caches.appendingPathComponent("asmo-ed.txt")
         if command.hasPrefix("open:"), let root = noteLibrary.root {
             openNote = root.appendingPathComponent(String(command.dropFirst(5)))
+        } else if command.hasPrefix("copyid:"), let root = noteLibrary.root {
+            // 「复制笔记 ID」 on a note; what was copied goes to asmo-ed.txt.
+            noteLibrary.copyID(of: root.appendingPathComponent(String(command.dropFirst(7))))
+            try? (NSPasteboard.general.string(forType: .string) ?? "").write(to: out, atomically: true, encoding: .utf8)
         } else if command == "days" {
             openNote = nil
             sidebarMode = "days"

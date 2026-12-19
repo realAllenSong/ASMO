@@ -143,15 +143,37 @@ final class NotesLibrary: ObservableObject {
 
     private static func modified(_ url: URL) -> Date { NotesScan.modified(url) }
 
-    /// A note's id for an agent: its path in the folder without ".md", as `asmo note PATH` takes it ("项目/ASMO").
+    /// A note's path in the folder without ".md", as `asmo note PATH` takes it ("项目/ASMO").
     func id(of url: URL) -> String {
         let path = path(of: url)
         return path.lowercased().hasSuffix(".md") ? String(path.dropLast(3)) : path
     }
 
+    /// Copies the note's permanent id (`id:` in its properties, given the first time), which `asmo note ID` finds
+    /// wherever the note is moved or whatever it is renamed to.
     func copyID(of url: URL) {
+        guard let text = read(url) else { return }
+        var id = NoteID.id(in: text)
+        if id == nil {
+            let made = NoteID.make()
+            guard (try? write(NoteID.adding(made, to: text), to: url, outside: true)) != nil else { NSSound.beep(); return }
+            id = made
+        }
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(id(of: url), forType: .string)
+        NSPasteboard.general.setString(id ?? "", forType: .string)
+    }
+
+    /// The note whose permanent id this is (only notes whose properties start the file are looked at).
+    func note(withID id: String) -> URL? {
+        guard !id.isEmpty, !id.contains("/") else { return nil }
+        for url in notes where url.pathExtension.lowercased() == "md" {
+            guard let handle = try? FileHandle(forReadingFrom: url) else { continue }
+            let head = (try? handle.read(upToCount: 4096)) ?? Data()
+            try? handle.close()
+            guard head.starts(with: Data("---".utf8)) else { continue }
+            if NoteID.id(in: String(decoding: head, as: UTF8.self)) == id { return url }
+        }
+        return nil
     }
 
     /// Notes added, removed or changed by something else since the last look (noticed when the reading is back).

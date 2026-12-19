@@ -637,6 +637,8 @@ final class AgentCommands {
             throw Failure(message: "A \"\(key)\" (the note's path or name) is needed.")
         }
         guard let root = library.root else { throw Failure(message: "No notes folder.") }
+        // A permanent id (from 「复制笔记 ID」) finds the note wherever it is now.
+        if let found = library.note(withID: raw) { return found }
         let path = raw.hasSuffix(".md") ? raw : raw + ".md"
         let direct = root.appendingPathComponent(path)
         // Just a name ("账号"): the note of that name wherever it is, before making one at the top of the folder.
@@ -663,9 +665,11 @@ final class AgentCommands {
     private func noteRow(_ url: URL) -> [String: Any] {
         let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
         let text = library.read(url)
-        return ["note": library.path(of: url), "title": NotesLibrary.title(of: url),
+        var row: [String: Any] = ["note": library.path(of: url), "title": NotesLibrary.title(of: url),
                 "chars": (text ?? "").count, "private": NotePrivacy.isPrivate(path: library.path(of: url), text: text),
                 "modified": ((attributes?[.modificationDate] as? Date) ?? .distantPast).formatted(.iso8601)]
+        if let id = text.flatMap(NoteID.id(in:)) { row["id"] = id }
+        return row
     }
 
     private func notesList(_ body: [String: Any]) async throws -> [String: Any] {
