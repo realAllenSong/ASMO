@@ -143,6 +143,17 @@ final class NotesLibrary: ObservableObject {
 
     private static func modified(_ url: URL) -> Date { NotesScan.modified(url) }
 
+    /// A note's id for an agent: its path in the folder without ".md", as `asmo note PATH` takes it ("项目/ASMO").
+    func id(of url: URL) -> String {
+        let path = path(of: url)
+        return path.lowercased().hasSuffix(".md") ? String(path.dropLast(3)) : path
+    }
+
+    func copyID(of url: URL) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(id(of: url), forType: .string)
+    }
+
     /// Notes added, removed or changed by something else since the last look (noticed when the reading is back).
     private func rescan() {
         guard let root else { return }

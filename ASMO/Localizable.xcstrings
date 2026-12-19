@@ -3749,6 +3749,16 @@
         }
       }
     },
+    "复制笔记 ID" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Note ID"
+          }
+        }
+      }
+    },
     "关闭其他标签" : {
       "localizations" : {
         "en" : {

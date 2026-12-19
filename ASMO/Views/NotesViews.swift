@@ -204,6 +204,7 @@ struct NotesSidebar: View {
             }
             Divider()
             Button(String(localized: "重命名…")) { newName = node.isFolder ? node.name : NotesLibrary.title(of: node.url); renaming = node.url }
+            if !node.isFolder { Button(String(localized: "复制笔记 ID")) { library.copyID(of: node.url) } }
             Button(String(localized: "在访达中显示")) { NSWorkspace.shared.activateFileViewerSelecting([node.url]) }
             Divider()
             Button(String(localized: "移到废纸篓"), role: .destructive) {
@@ -352,6 +353,8 @@ private struct NoteTab: View {
             Button(String(localized: "关闭标签")) { close() }
             Button(String(localized: "关闭其他标签")) { closeOthers() }
             Divider()
+            // The note's id for an agent: its path in the notes folder, as `asmo note PATH` takes it.
+            Button(String(localized: "复制笔记 ID")) { NotesLibrary.shared.copyID(of: url) }
             Button(String(localized: "在访达中显示")) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
         }
     }
