@@ -299,8 +299,15 @@ struct NoteEditorView: NSViewRepresentable {
             pendingSave?.cancel()
             pendingSave = nil
             guard let view else { return }
-            let text = view.string
+            var text = view.string
             guard text != saved else { return }
+            // Something else (an agent, Git, the phone) wrote the file since it was read here: both are kept.
+            if library.modifiedDate(parent.url) > savedStamp.addingTimeInterval(0.5), var disk = library.read(parent.url) {
+                if disk.contains("\r\n") { disk = disk.replacingOccurrences(of: "\r\n", with: "\n") }
+                let merged = TextMerge.merge(base: saved, mine: text, theirs: disk)
+                if merged != text { adopt(merged) }
+                text = merged
+            }
             let output = crlf ? text.replacingOccurrences(of: "\n", with: "\r\n") : text
             do {
                 try library.write(output, to: parent.url)
@@ -309,6 +316,33 @@ struct NoteEditorView: NSViewRepresentable {
             } catch {
                 NSSound.beep()
             }
+        }
+
+        /// Puts a merged version in the editor, keeping the caret in the line it was in (found again by its words,
+        /// nearest where it was, since lines may have come in above it).
+        private func adopt(_ text: String) {
+            guard let view else { return }
+            let before = view.string.components(separatedBy: "\n")
+            let caret = view.selectedRange().location
+            var line = 0, start = 0
+            for (index, words) in before.enumerated() {
+                let end = start + (words as NSString).length
+                if caret <= end { line = index; break }
+                start = end + 1
+                line = index
+            }
+            let column = caret - start
+            let after = text.components(separatedBy: "\n")
+            let mine = line < before.count ? before[line] : ""
+            let target = after.indices.filter { after[$0] == mine }.min { abs($0 - line) < abs($1 - line) }
+                ?? min(line, after.count - 1)
+            let location = after[..<target].reduce(0) { $0 + ($1 as NSString).length + 1 }
+            styling = true
+            view.string = text
+            styling = false
+            restyle()
+            view.setSelectedRange(NSRange(location: min(location + min(column, (after[target] as NSString).length), (text as NSString).length), length: 0))
+            outlineNow()
         }
 
         private func scheduleSave() {
