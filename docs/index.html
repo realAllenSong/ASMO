@@ -176,7 +176,7 @@
           <button type="button" data-lang="zh" aria-pressed="false" lang="zh-CN">中文</button>
         </div>
         <a class="gh" href="https://github.com/realAllenSong/ASMO" rel="noopener">GitHub</a>
-        <a class="btn btn-ink btn-sm" href="https://github.com/realAllenSong/ASMO/releases/latest" rel="noopener" data-i18n="nav.dl">Download</a>
+        <a class="btn btn-ink btn-sm" href="https://github.com/realAllenSong/ASMO/releases/latest" rel="noopener" data-dl data-i18n="nav.dl">Download</a>
       </div>
     </div>
   </header>
@@ -190,7 +190,7 @@
         <p class="lede" data-i18n="hero.lede">ASMO is a planner for macOS that you write like a document: one long page of days, where finished lines become to-dos. They go to Apple Calendar and Reminders, and from there to your phone. Claude Code, Codex or any MCP app can read your days and change them too. The app runs no model of its own.</p>
         <div class="cta">
           <div class="cta-btns">
-            <a class="btn btn-ink" href="https://github.com/realAllenSong/ASMO/releases/latest" rel="noopener" data-i18n="hero.cta1">Download for macOS</a>
+            <a class="btn btn-ink" href="https://github.com/realAllenSong/ASMO/releases/latest" rel="noopener" data-dl data-i18n="hero.cta1">Download for macOS</a>
             <a class="btn btn-line" href="https://github.com/realAllenSong/ASMO" rel="noopener" data-i18n="hero.cta2">View the source</a>
           </div>
           <p class="fine" data-i18n="hero.fine">Free and open source under AGPL-3.0. Apple silicon Mac, macOS 15 or later. Signed and notarized.</p>
@@ -298,10 +298,10 @@ MD</pre>
       <div class="close-row">
         <div>
           <h2 data-i18n="cta.h">Write your day. Your agent can too.</h2>
-          <p class="fine" data-i18n="cta.fine">Apple silicon, macOS 15 or later. Open source under AGPL-3.0. Downloads come from GitHub Releases.</p>
+          <p class="fine" data-i18n="cta.fine">Apple silicon, macOS 15 or later. Open source under AGPL-3.0. Downloads come from our mirror at dl.entropinia.com, which is fast in mainland China too, with GitHub Releases as backup.</p>
         </div>
         <div class="cta-btns">
-          <a class="btn btn-ink" href="https://github.com/realAllenSong/ASMO/releases/latest" rel="noopener" data-i18n="hero.cta1">Download for macOS</a>
+          <a class="btn btn-ink" href="https://github.com/realAllenSong/ASMO/releases/latest" rel="noopener" data-dl data-i18n="hero.cta1">Download for macOS</a>
           <a class="btn btn-line" href="https://github.com/realAllenSong/ASMO" rel="noopener" data-i18n="cta.src">Read the source</a>
         </div>
       </div>
@@ -321,6 +321,18 @@ MD</pre>
   <script>
     (function () {
       "use strict";
+
+      /* Download buttons: the mirror's latest zip; GitHub stays if the mirror can't be reached. */
+      fetch("https://dl.entropinia.com/asmo/latest.json", { cache: "no-store" })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (j) {
+          if (!j || !j.assets) return;
+          var url = null;
+          Object.keys(j.assets).forEach(function (k) { if (!url && /\.zip$/.test(k)) url = j.assets[k].url; });
+          if (!url || url.indexOf("https://dl.entropinia.com/") !== 0) return;
+          document.querySelectorAll("a[data-dl]").forEach(function (a) { a.href = url; });
+        })
+        .catch(function () {});
       var ZH = {
         "nav.agents": "Agent", "nav.pages": "页面", "nav.calendar": "手写", "nav.install": "安装", "nav.faq": "常见问题", "nav.dl": "下载",
         "hero.eyebrow": "免费 · 开源 · 适用于 Claude Code、Codex 和 MCP",
@@ -359,7 +371,7 @@ MD</pre>
         "fq.q4": "agent 做的修改能撤销吗？", "fq.a4": "能。asmo undo（或 MCP 里的 undo 工具）撤回上一次修改，可以连续撤回，直到 app 重启为止。",
         "fq.q6": "怎么更新？", "fq.a6": "逐日打开后和之后每天会检查 GitHub Releases。有新版本时会询问你；立即更新会下载新版本、检查签名、替换 app 并重新打开。你的数据不受影响。",
         "fq.q5": "支持哪些 Mac？", "fq.a5": "macOS 15 及以上、Apple 芯片的 Mac。在 iPhone 上，你的事项在日历和提醒事项里；iPhone 版可以从同一份源码构建，但还不能直接同步。",
-        "cta.h": "写下你的一天，agent 也能帮你写。", "cta.fine": "Apple 芯片，macOS 15 或更高版本。以 AGPL-3.0 协议开源。下载来自 GitHub Releases。", "cta.src": "阅读源码",
+        "cta.h": "写下你的一天，agent 也能帮你写。", "cta.fine": "Apple 芯片，macOS 15 或更高版本。以 AGPL-3.0 协议开源。下载走镜像 dl.entropinia.com，国内也很快；GitHub Releases 作为备用。", "cta.src": "阅读源码",
         "foot.rel": "版本发布", "foot.issues": "报告问题", "foot.guides": "指南", "foot.tt": "作者的另一个项目：ThunderTalk"
       };
       var EN = {};
