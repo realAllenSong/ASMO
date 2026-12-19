@@ -709,22 +709,20 @@ struct NoteEditorView: NSViewRepresentable {
             case .bullet(let depth, let ordered):
                 let indent = base + CGFloat(depth) * 22
                 storage.addAttribute(.paragraphStyle, value: hanging(indent: indent, marker: 22, inBox: base > 0), range: string.paragraphRange(for: line.range))
+                // The indent is the paragraph's: its tabs and spaces take no room of their own.
+                let dash = dashRange(in: marker, string: string)
+                hide(NSRange(location: marker.location, length: dash.location - marker.location), in: storage)
                 if ordered {
-                    storage.addAttribute(.foregroundColor, value: quiet, range: marker)
-                } else if !showMarks {
-                    // The "-" is drawn as a dot.
-                    let dash = dashRange(in: marker, string: string)
+                    storage.addAttribute(.foregroundColor, value: quiet, range: NSRange(location: dash.location, length: NSMaxRange(marker) - dash.location))
+                } else {
+                    // The "-" is drawn as a dot, also on the line being written (a list keeps looking like a list).
                     // Room after the dot, as in any list.
                     storage.addAttributes([.foregroundColor: NSColor.clear, .noteDraw: "bullet:\(depth)", .kern: 7], range: dash)
-                } else {
-                    storage.addAttribute(.foregroundColor, value: quiet, range: marker)
                 }
             case .task(let depth, let done):
                 let indent = base + CGFloat(depth) * 22
                 storage.addAttribute(.paragraphStyle, value: hanging(indent: indent, marker: 26, inBox: base > 0), range: string.paragraphRange(for: line.range))
-                if showMarks {
-                    storage.addAttribute(.foregroundColor, value: quiet, range: marker)
-                } else {
+                do {
                     // "- " goes; "[ ]" is drawn as a box.
                     let box = line.box ?? marker
                     hide(NSRange(location: marker.location, length: box.location - marker.location), in: storage)
@@ -912,6 +910,9 @@ struct NoteEditorView: NSViewRepresentable {
             if inBox { style.tailIndent = -12 }
             style.firstLineHeadIndent = indent
             style.headIndent = indent + marker
+            // A list's indent is the paragraph's: the tabs before its bullet (hidden) must not jump to tab stops.
+            style.tabStops = []
+            style.defaultTabInterval = 1
             return style
         }
 
@@ -1286,6 +1287,14 @@ final class NoteTextView: NSTextView {
 
     override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
         let old = selectionArea()
+        var ranges = ranges
+        // A list's bullet is drawn, not written: the caret never stops inside it. Coming from the words leftwards it
+        // goes on to the end of the line above; from anywhere else it lands on the words.
+        if ranges.count == 1, let wanted = ranges.first?.rangeValue, wanted.length == 0, !hasMarkedText(),
+           let item = listItem(at: wanted.location), wanted.location < NSMaxRange(item.marker), wanted.location >= item.line.location {
+            let leaving = selectedRange().length == 0 && selectedRange().location == NSMaxRange(item.marker) && item.line.location > 0
+            ranges = [NSValue(range: NSRange(location: leaving ? item.line.location - 1 : NSMaxRange(item.marker), length: 0))]
+        }
         super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
         if let old { setNeedsDisplay(old) }
     }
@@ -1494,6 +1503,10 @@ final class NoteTextView: NSTextView {
             let used = layout.lineFragmentUsedRect(forGlyphAt: glyphRange.location, effectiveRange: nil).offsetBy(dx: origin.x, dy: origin.y)
             let glyph = layout.boundingRect(forGlyphRange: NSRange(location: glyphRange.location, length: 1), in: container)
                 .offsetBy(dx: origin.x, dy: origin.y)
+            // The middle of the words' small letters on this line (spacing after a paragraph makes its line taller
+            // below, so the middle of the line sits too low on every line but the last).
+            let font = storage.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont ?? NSFont.systemFont(ofSize: 16)
+            let words = line.minY + layout.location(forGlyphAt: glyphRange.location).y - font.xHeight / 2
             switch kind {
             case "code", "front":
                 // One block behind the lines.
@@ -1534,13 +1547,13 @@ final class NoteTextView: NSTextView {
             case let value where value.hasPrefix("bullet:"):
                 let depth = Int(value.dropFirst(7)) ?? 0
                 let size: CGFloat = depth == 0 ? 6 : 5
-                let dot = NSRect(x: glyph.midX - size / 2, y: used.midY - size / 2 + 1, width: size, height: size)
+                let dot = NSRect(x: glyph.midX - size / 2, y: words - size / 2, width: size, height: size)
                 accent.withAlphaComponent(0.85).set()
                 let path = depth % 2 == 1 ? NSBezierPath(ovalIn: dot.insetBy(dx: 0.5, dy: 0.5)) : NSBezierPath(ovalIn: dot)
                 if depth % 2 == 1 { path.lineWidth = 1.2; path.stroke() } else { path.fill() }
             case let value where value.hasPrefix("box:"):
                 let done = value == "box:done"
-                let box = NSRect(x: glyph.minX + 1, y: used.midY - 7.5, width: 15, height: 15)
+                let box = NSRect(x: glyph.minX + 1, y: words - 7.5, width: 15, height: 15)
                 let path = NSBezierPath(roundedRect: box, xRadius: 3.5, yRadius: 3.5)
                 if done {
                     accent.setFill(); path.fill()
@@ -1793,6 +1806,11 @@ final class NoteTextView: NSTextView {
         let content = text.substring(with: line).trimmingCharacters(in: .newlines)
         if let match = content.range(of: #"^(\s*)([-*+]|\d{1,3}[.)])(\s+)(\[[ xX]\]\s+)?"#, options: .regularExpression) {
             let marker = String(content[match])
+            if content.count == marker.count, let item = listItem(at: at), let count = outdent(item) {
+                // An empty item nested under another: it steps back out a level.
+                edit([(NSRange(location: item.line.location, length: count), "")])
+                return
+            }
             if content.count == marker.count {
                 // An empty item: the list ends here.
                 if shouldChangeText(in: NSRange(location: line.location, length: (content as NSString).length), replacementString: "") {
@@ -1809,6 +1827,101 @@ final class NoteTextView: NSTextView {
             return
         }
         super.insertNewline(sender)
+    }
+
+    // MARK: Lists, as in any notes app
+
+    /// The list item (bullet, numbered or checkbox) on the line holding `location`: the line, its "- " / "1. " /
+    /// "- [ ] " marker and how much it is indented. Nil outside a list, and inside code, math or front matter.
+    func listItem(at location: Int) -> (line: NSRange, marker: NSRange, indent: Int)? {
+        let text = string as NSString
+        let paragraph = text.paragraphRange(for: NSRange(location: min(location, text.length), length: 0))
+        let raw = text.substring(with: paragraph)
+        guard raw.range(of: #"^\s*([-*+]|\d{1,3}[.)])[ \t]"#, options: .regularExpression) != nil else { return nil }
+        guard let line = NoteMarkdown.lines(string).first(where: { NSLocationInRange(paragraph.location, NSRange(location: $0.range.location, length: max($0.range.length, 1))) || $0.range.location == paragraph.location }),
+              let marker = line.marker else { return nil }
+        switch line.kind {
+        case .bullet, .task:
+            let indent = (text.substring(with: marker) as NSString).range(of: #"^\s*"#, options: .regularExpression).length
+            return (line.range, marker, indent)
+        default: return nil
+        }
+    }
+
+    /// The lines a Tab acts on: every list line the selection touches.
+    private func selectedListLines() -> [(line: NSRange, marker: NSRange, indent: Int)] {
+        let text = string as NSString
+        let selection = selectedRange()
+        var items: [(line: NSRange, marker: NSRange, indent: Int)] = []
+        var at = text.paragraphRange(for: NSRange(location: min(selection.location, text.length), length: 0)).location
+        let end = NSMaxRange(selection)
+        repeat {
+            let paragraph = text.paragraphRange(for: NSRange(location: at, length: 0))
+            if let item = listItem(at: at) { items.append(item) }
+            if NSMaxRange(paragraph) <= at { break }
+            at = NSMaxRange(paragraph)
+        } while at < end && at < text.length
+        return items
+    }
+
+    /// Changes the text at several places as one undo step, keeping the selection on the same words.
+    private func edit(_ changes: [(NSRange, String)]) {
+        guard !changes.isEmpty, let storage = textStorage else { return }
+        let ordered = changes.sorted { $0.0.location > $1.0.location }
+        guard shouldChangeText(inRanges: ordered.map { NSValue(range: $0.0) }, replacementStrings: ordered.map(\.1)) else { return }
+        var selection = selectedRange()
+        storage.beginEditing()
+        for (range, text) in ordered {
+            storage.replaceCharacters(in: range, with: text)
+            let delta = (text as NSString).length - range.length
+            if range.location < selection.location { selection.location = max(range.location, selection.location + delta) }
+            else if range.location < NSMaxRange(selection) { selection.length = max(0, selection.length + delta) }
+        }
+        storage.endEditing()
+        didChangeText()
+        setSelectedRange(NSRange(location: min(selection.location, storage.length), length: min(selection.length, storage.length - min(selection.location, storage.length))))
+    }
+
+    /// Tab on a list line nests it one step under the line above (wherever the caret is in it); ⇧Tab brings it back.
+    override func insertTab(_ sender: Any?) {
+        let items = selectedListLines()
+        guard !items.isEmpty else { return super.insertTab(sender) }
+        edit(items.map { (NSRange(location: $0.line.location, length: 0), "\t") })
+    }
+
+    override func insertBacktab(_ sender: Any?) {
+        let items = selectedListLines()
+        guard !items.isEmpty else { return super.insertBacktab(sender) }
+        edit(items.compactMap { item in
+            outdent(item).map { (NSRange(location: item.line.location, length: $0), "") }
+        })
+    }
+
+    /// How many characters of indent one step back takes off: a tab, or up to four spaces.
+    private func outdent(_ item: (line: NSRange, marker: NSRange, indent: Int)) -> Int? {
+        guard item.indent > 0 else { return nil }
+        let text = string as NSString
+        if text.character(at: item.line.location) == 9 { return 1 }
+        var count = 0
+        while count < min(4, item.indent), text.character(at: item.line.location + count) == 32 { count += 1 }
+        return count > 0 ? count : 1
+    }
+
+    /// Backspace just after a list item's bullet: a nested item steps back out; one at the left edge becomes a
+    /// plain line (the bullet goes, the words stay), as in any notes app.
+    override func deleteBackward(_ sender: Any?) {
+        let selection = selectedRange()
+        if selection.length == 0, hasMarkedText() == false, let item = listItem(at: selection.location),
+           selection.location == NSMaxRange(item.marker) {
+            if let count = outdent(item) {
+                edit([(NSRange(location: item.line.location, length: count), "")])
+            } else {
+                edit([(item.marker, "")])
+                setSelectedRange(NSRange(location: item.marker.location, length: 0))
+            }
+            return
+        }
+        super.deleteBackward(sender)
     }
 
     // Pictures pasted or dropped become files in the picture folder, linked as ![[name]] on their own line.

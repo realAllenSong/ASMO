@@ -113,7 +113,43 @@ public enum NoteMarkdown {
                 break
             }
         }
+        nest(&result, in: string)
         return result
+    }
+
+    /// A list item's depth is how many items above it are less indented, as Markdown reads it: each Tab (or any
+    /// deeper indent) is one level, however wide the indent is ("\t\t" and "    " under "  " are both one step).
+    private static func nest(_ lines: inout [Line], in string: NSString) {
+        var stack: [Int] = []
+        for index in lines.indices {
+            let line = lines[index]
+            let isTask: Bool
+            switch line.kind {
+            case .bullet: isTask = false
+            case .task: isTask = true
+            case .blank: continue
+            default: stack = []; continue
+            }
+            var width = 0
+            var at = line.range.location
+            while at < NSMaxRange(line.range) {
+                let character = string.character(at: at)
+                if character == 9 { width += 4 } else if character == 32 || character == 0xA0 { width += 1 } else { break }
+                at += 1
+            }
+            while let top = stack.last, top > width { stack.removeLast() }
+            if let top = stack.last, top == width {
+                // A sibling of the item above.
+            } else {
+                stack.append(width)
+            }
+            let depth = min(6, stack.count - 1)
+            switch line.kind {
+            case .bullet(_, let ordered): lines[index].kind = .bullet(depth: depth, ordered: ordered)
+            case .task(_, let done): lines[index].kind = isTask ? .task(depth: depth, done: done) : line.kind
+            default: break
+            }
+        }
     }
 
     private static func classify(_ raw: String, at start: Int, into line: inout Line) {

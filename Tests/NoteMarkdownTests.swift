@@ -22,6 +22,18 @@ struct NoteMarkdownTests {
         ])
     }
 
+    @Test func eachTabIsOneLevelOfAList() {
+        #expect(kinds("- a\n\t- b\n\t\t- c\n\t- d\n- e") == [
+            .bullet(depth: 0, ordered: false), .bullet(depth: 1, ordered: false), .bullet(depth: 2, ordered: false),
+            .bullet(depth: 1, ordered: false), .bullet(depth: 0, ordered: false),
+        ])
+        // Two-space and four-space indents read the same way, and a task nests like a bullet.
+        #expect(kinds("- a\n  - b\n    - [ ] c\n\n- d\n    - e") == [
+            .bullet(depth: 0, ordered: false), .bullet(depth: 1, ordered: false), .task(depth: 2, done: false),
+            .blank, .bullet(depth: 0, ordered: false), .bullet(depth: 1, ordered: false),
+        ])
+    }
+
     @Test func linesCoverTheTextExactly() {
         for text in ["", "a", "a\n", "a\n\nb", "a\r\nb\r\n", "# h\n- x\n"] {
             let lines = NoteMarkdown.lines(text)
