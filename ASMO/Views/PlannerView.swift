@@ -916,6 +916,37 @@ struct PlannerView: View {
             try? ((shown ? "shown" : "hidden") + (peek ? " peek\n" : "\n") + items.map { "\($0.title) | \($0.detail)" }.joined(separator: "\n"))
                 .write(to: out, atomically: true, encoding: .utf8)
             return
+        case "titlereturn":
+            // "titlereturn:NAME": the note's name field focused, NAME typed over the name and a real Return pressed
+            // in it; where the caret is then goes to asmo-ed.txt (after the name is saved).
+            guard let note = view as? NoteTextView, let header = note.header, let window = note.window else { return }
+            func field(in view: NSView) -> NSTextView? {
+                for child in view.subviews {
+                    if let found = child as? NSTextView { return found }
+                    if let field = child as? NSTextField, field.isEditable {
+                        window.makeFirstResponder(field)
+                        return field.currentEditor() as? NSTextView
+                    }
+                    if let found = field(in: child) { return found }
+                }
+                return nil
+            }
+            guard let editor = field(in: header) else { try? "no field".write(to: out, atomically: true, encoding: .utf8); return }
+            window.makeFirstResponder(editor)
+            editor.selectAll(nil)
+            editor.insertText(rest, replacementRange: editor.selectedRange())
+            if let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                            windowNumber: window.windowNumber, context: nil, characters: "\r",
+                                            charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36) {
+                editor.keyDown(with: event)
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                let responder = note.window?.firstResponder
+                let current = (self.pageController.textView as? NoteTextView) ?? note
+                try? "focus=\(responder === current ? "body" : responder.map { String(describing: type(of: $0)) } ?? "none") caret=\(current.selectedRange().location)"
+                    .write(to: out, atomically: true, encoding: .utf8)
+            }
+            return
         case "sel": if let range = find(rest) { view.setSelectedRange(range) }
         case "caret": if let range = find(rest) { view.setSelectedRange(NSRange(location: NSMaxRange(range), length: 0)) }
         case "line": if let range = find(rest) { view.setSelectedRange(string.paragraphRange(for: range)) }

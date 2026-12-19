@@ -412,7 +412,8 @@ struct NoteScreen: View {
             let column = min(760, geometry.size.width - 96)
             let margin = (geometry.size.width - column) / 2
             NoteEditorView(url: url, theme: theme, library: library, outline: outline, controller: controller, open: open,
-                           header: AnyView(NoteTitle(url: url, theme: theme, library: library, open: open)))
+                           header: AnyView(NoteTitle(url: url, theme: theme, library: library, open: open,
+                                                     enterBody: { [controller] in NoteTextView.enterBody(controller) })))
                 .overlay(alignment: .topLeading) {
                     if margin >= 190, outline.headings.count >= 2 {
                         NoteContents(outline: outline, theme: theme)
@@ -492,6 +493,8 @@ struct NoteTitle: View {
     let theme: PlannerTheme
     let library: NotesLibrary
     let open: (URL) -> Void
+    /// Return in the name goes on to the note's words.
+    var enterBody: () -> Void = {}
 
     @State private var title = ""
     @FocusState private var focused: Bool
@@ -509,11 +512,11 @@ struct NoteTitle: View {
                 .foregroundStyle(theme.ink)
                 .lineLimit(1...3)
                 .focused($focused)
-                .onSubmit { rename() }
+                .onSubmit { rename(); enterBody() }
                 .onChange(of: focused) { _, now in if !now { rename() } }
-                // Return ends the name (the field wraps long names, but a name is one line).
+                // Return ends the name (the field wraps long names, but a name is one line) and goes on to the words.
                 .onChange(of: title) { _, value in
-                    if value.contains("\n") { title = value.replacingOccurrences(of: "\n", with: ""); focused = false }
+                    if value.contains("\n") { title = value.replacingOccurrences(of: "\n", with: ""); enterBody(); focused = false }
                 }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

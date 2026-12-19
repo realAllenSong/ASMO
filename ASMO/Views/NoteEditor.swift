@@ -1297,6 +1297,20 @@ final class NoteTextView: NSTextView {
     var header: NSHostingView<AnyView>?
     private var pendingRestyle: DispatchWorkItem?
 
+    /// Return in the note's name goes on to the words: the caret at the start of the body (after any front matter),
+    /// as in any notes app. Asked for once the name is saved: a rename opens the note again in a new view, which
+    /// the page's controller then holds.
+    static func enterBody(_ controller: PageController) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            guard let note = controller.textView as? NoteTextView, let window = note.window else { return }
+            window.makeFirstResponder(note)
+            let lines = NoteMarkdown.lines(note.string)
+            let start = lines.first { if case .frontmatter = $0.kind { return false }; return true }?.range.location ?? 0
+            note.setSelectedRange(NSRange(location: min(start, (note.string as NSString).length), length: 0))
+            note.scrollRangeToVisible(note.selectedRange())
+        }
+    }
+
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
         layoutColumn()
