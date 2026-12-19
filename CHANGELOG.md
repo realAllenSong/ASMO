@@ -2,6 +2,13 @@
 
 Every release of ASMO (逐日), newest first. Downloads are on [GitHub Releases](https://github.com/realAllenSong/ASMO/releases). 中文版：[CHANGELOG.zh.md](CHANGELOG.zh.md)
 
+## 2.14.4 · 2026-12-19
+
+- Lists in notes behave like a notes app's: Tab and ⇧Tab nest or lift the line wherever the caret is, Backspace after a bullet lifts it or makes it plain text, and Return on an empty nested item steps out. Bullets and boxes stay drawn on the line you're writing.
+- Return in a note's name moves on to its first line of text.
+- Right-click a tab or a note for 「复制笔记 ID」: a permanent id saved in the note's properties. `asmo note <id>` finds the note even after it is renamed or moved, so you can hand it to an agent.
+- When an agent writes a note you have open, the tab shows the change at once, and if you are typing in it at that moment, both your words and the agent's are kept.
+
 ## 2.14.3 · 2026-12-15
 
 - The days are a plain bullet editor. Every line is an item the moment you write it, Tab and ⇧Tab nest it at any depth, and ⌘Z undoes like any editor. The only thing that moves on its own is time: timed items go first, and a timed sub-item stays under its parent. Nothing is merged, re-filed or deleted, and the organize undo bar is gone.

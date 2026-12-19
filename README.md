@@ -57,6 +57,7 @@ The `asmo` command is the other way in. Any agent that can run a shell command (
 - **2.14.1:** tables are edited right in the cell, and ⌘+ / ⌘- / ⌘0 zoom the page.
 - **2.14.2:** the logo is the focus switch, and callouts are quiet text instead of coloured boxes.
 - **2.14.3:** the days are a plain bullet editor where only times move things, and note search keeps up with your typing.
+- **2.14.4:** lists in notes nest with Tab like any notes app, notes get a permanent id to hand to agents, and an agent's edit to an open note shows at once without losing yours.
 
 2.13 brought focus writing, private notes and ⌘F find. All changes: [CHANGELOG](CHANGELOG.md) · [Releases](https://github.com/realAllenSong/ASMO/releases)
 
