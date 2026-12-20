@@ -615,7 +615,17 @@ final class DocTextView: NSTextView {
     override func resignFirstResponder() -> Bool {
         let ok = super.resignFirstResponder()
         hideHashMenu()
-        if ok { coordinator?.save() }
+        guard ok else { return ok }
+        // The cursor went into what's shown inside the page (长期目标 written in place): saved once its opening
+        // has played, so the motion doesn't stall on it. Anywhere else: saved now.
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            if let inner = self.window?.firstResponder as? NSView, inner.isDescendant(of: self) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in self?.coordinator?.save() }
+            } else {
+                self.coordinator?.save()
+            }
+        }
         return ok
     }
 
@@ -838,15 +848,50 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
         if let host = todayHost { host.rootView = root; return }
         let host = NSHostingView(rootView: root)
         host.sizingOptions = []
+        // Its room opens and closes like a drawer: what doesn't fit yet is hidden, not drawn over the days.
+        host.clipsToBounds = true
         host.isHidden = true
         view.addSubview(host)
         todayHost = host
     }
 
-    /// Today's room grows or shrinks with what's in it: only the heading's space above changes, not the text.
+    /// Where the room is going (the height last measured), and the animation taking it there.
+    var spaceTarget: CGFloat = 44
+    private var spaceTimer: Timer?
+    private var spaceMeasured = false
+
+    /// Today's room grows or shrinks with what's in it, the days below gliding with it (0.26 s, ease in and out),
+    /// the section revealed or put away as it goes. Only the heading's space above changes, not the text.
     func setTodaySpace(_ height: CGFloat) {
         let height = ceil(height)
-        guard height > 0, abs(height - todaySpace) > 0.5 else { return }
+        guard height > 0, abs(height - spaceTarget) > 0.5 || !spaceMeasured else { return }
+        spaceTarget = height
+        spaceTimer?.invalidate()
+        // The first measure (the page just drawn) and a page not on screen: straight there.
+        guard spaceMeasured, view?.window?.isVisible == true, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+            spaceMeasured = true
+            applyTodaySpace(height)
+            return
+        }
+        let from = todaySpace, started = CACurrentMediaTime(), duration = 0.26
+        let timer = Timer(timeInterval: 1.0 / 120, repeats: true) { [weak self] timer in
+            MainActor.assumeIsolated {
+                guard let self else { timer.invalidate(); return }
+                let t = min(1, (CACurrentMediaTime() - started) / duration)
+                let eased = t < 0.5 ? 4 * t * t * t : 1 - pow(-2 * t + 2, 3) / 2
+                self.applyTodaySpace(from + (height - from) * eased)
+                if t >= 1 { timer.invalidate(); self.spaceTimer = nil }
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        spaceTimer = timer
+    }
+
+    private func applyTodaySpace(_ height: CGFloat) {
+        #if DEBUG
+        let started = Date.now
+        defer { PerfLog.note("todaySpace", since: started) }
+        #endif
         todaySpace = height
         guard let view, let storage = view.textStorage, let range = view.todayHeading() else { return }
         let paragraph = ((storage.attribute(.paragraphStyle, at: range.location, effectiveRange: nil) as? NSParagraphStyle)?

@@ -22,9 +22,13 @@ struct GoalsSection: View {
     /// Being written, in place: the note's own editor, bullets and Tab as in the days.
     @State private var writing = false
     @State private var writingHeight: CGFloat = 120
+    /// The goals' height as shown: the editor starts there, so the switch doesn't jump.
+    @State private var shownHeight: CGFloat = 120
     @StateObject private var outline = NoteOutline()
 
     static let name = "长期目标"
+    /// One motion for every change of the section, matched by the days moving below it.
+    static let motion = Animation.timingCurve(0.65, 0, 0.35, 1, duration: 0.26)
     /// Start or finish writing the goals in place (as 编辑 / 完成 do).
     static let write = Notification.Name("asmo.goals.write")
 
@@ -41,10 +45,12 @@ struct GoalsSection: View {
                     if writing {
                         NoteEditorView(url: url, theme: theme, library: library, outline: outline, controller: nil,
                                        open: open, fits: { height in
-                                           if abs(height - writingHeight) > 0.5 { writingHeight = height }
+                                           guard abs(height - writingHeight) > 0.5 else { return }
+                                           withAnimation(Self.motion) { writingHeight = height }
                                        })
                         .frame(height: max(60, writingHeight))
                         .padding(.leading, DocScrollView.gutter - 2).padding(.trailing, 20).padding(.bottom, 12)
+                        .transition(.opacity)
                     } else if goals.isEmpty {
                         Button { edit(url) } label: {
                             Text("写下要长期推进的目标，和每个目标下一步要做的事。每一步都能一键放进今天。")
@@ -60,13 +66,14 @@ struct GoalsSection: View {
                         }
                         .padding(.leading, DocScrollView.gutter).padding(.trailing, 20)
                         .padding(.top, 4).padding(.bottom, 14)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { shownHeight = $0 }
+                        .transition(.opacity)
                     }
                 }
             }
             .background(theme.ink.opacity(opened ? 0.035 : 0), in: RoundedRectangle(cornerRadius: 10))
-            .animation(.easeInOut(duration: 0.18), value: opened)
             .onReceive(NotificationCenter.default.publisher(for: Self.write)) { _ in
-                if writing { writing = false } else { edit(url) }
+                if writing { finish() } else { edit(url) }
             }
         }
     }
@@ -74,7 +81,7 @@ struct GoalsSection: View {
     /// One line: the name in the date margin (opening and folding it), then each goal and when it last moved.
     private func header(_ goals: [Goal], url: URL) -> some View {
         HStack(spacing: 0) {
-            Button { writing = false; opened.toggle() } label: {
+            Button { withAnimation(Self.motion) { writing = false; opened.toggle() } } label: {
                 HStack(spacing: 5) {
                     Image(systemName: "scope").font(.system(size: 11.5, weight: .medium))
                     Text(Self.name).font(.system(size: 13, weight: .semibold))
@@ -91,7 +98,7 @@ struct GoalsSection: View {
                 Text(writing ? "顶格一行是目标，Tab 缩进写它的每一步" : goals.isEmpty ? "" : "每天从这里开始：挑一步放进今天，点文字直接改")
                     .font(.system(size: 12)).foregroundStyle(theme.quiet)
                 Spacer(minLength: 8)
-                Button { if writing { writing = false } else { edit(url) } } label: {
+                Button { if writing { finish() } else { edit(url) } } label: {
                     Group {
                         if writing { Text("完成").font(.system(size: 12, weight: .semibold)).foregroundStyle(theme.accent) }
                         else { Label("编辑", systemImage: "square.and.pencil").font(.system(size: 12)).labelStyle(.titleAndIcon)
@@ -118,7 +125,7 @@ struct GoalsSection: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .clipped()
                 .contentShape(Rectangle())
-                .onTapGesture { opened = true }
+                .onTapGesture { withAnimation(Self.motion) { opened = true } }
             }
         }
         .frame(height: 34)
@@ -132,13 +139,15 @@ struct GoalsSection: View {
                 lastMoved(goal)
             }
             .padding(.bottom, 3)
+            .contentShape(Rectangle())
+            .onTapGesture { startWriting(at: goal.name) }
             if goal.steps.isEmpty {
                 Text("还没有写下一步").font(.system(size: 12.5)).foregroundStyle(theme.quiet)
             }
             ForEach(goal.steps) { step in stepRow(step) }
         }
         .contentShape(Rectangle())
-        .onTapGesture { startWriting() }
+        .onTapGesture { startWriting(at: goal.steps.last?.text ?? goal.name) }
     }
 
     private func onToday(_ step: Step) -> Bool { pushed[Self.key(step.text)] == today || added.contains(step.id) }
@@ -187,6 +196,7 @@ struct GoalsSection: View {
         .padding(.leading, 4 + CGFloat(max(0, step.depth - 1)) * 12).padding(.trailing, 4).padding(.vertical, 3)
         .background(hovered == rowID ? theme.ink.opacity(0.04) : .clear, in: RoundedRectangle(cornerRadius: 6))
         .contentShape(Rectangle())
+        .onTapGesture { startWriting(at: step.text) }
         .onHover { hovered = $0 ? rowID : (hovered == rowID ? nil : hovered) }
     }
 
@@ -198,9 +208,18 @@ struct GoalsSection: View {
         startWriting()
     }
 
-    private func startWriting() {
-        opened = true
-        writing = true
+    /// Into the editor, the caret at the end of the words clicked (or the end of the plan).
+    private func startWriting(at words: String? = nil) {
+        outline.pendingFind = words
+        writingHeight = shownHeight
+        withAnimation(Self.motion) {
+            opened = true
+            writing = true
+        }
+    }
+
+    private func finish() {
+        withAnimation(Self.motion) { writing = false }
     }
 
     private func add(_ step: Step) {

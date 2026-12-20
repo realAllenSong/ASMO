@@ -263,6 +263,11 @@ struct NoteEditorView: NSViewRepresentable {
             guard let view else { return }
             let found = (view.string as NSString).range(of: words, options: [.caseInsensitive, .diacriticInsensitive])
             guard found.location != NSNotFound else { return }
+            if parent.fits != nil {
+                // Written in place (a click on a line to change it): the caret at the end of those words.
+                view.setSelectedRange(NSRange(location: NSMaxRange(found), length: 0))
+                return
+            }
             go(to: found)
             view.setSelectedRange(found)
             view.showFindIndicator(for: found)
