@@ -19,8 +19,14 @@ struct GoalsSection: View {
     @AppStorage("goalsTodayOpen") private var opened = false
     @State private var hovered: String?
     @State private var added: Set<String> = []
+    /// Being written, in place: the note's own editor, bullets and Tab as in the days.
+    @State private var writing = false
+    @State private var writingHeight: CGFloat = 120
+    @StateObject private var outline = NoteOutline()
 
     static let name = "长期目标"
+    /// Start or finish writing the goals in place (as 编辑 / 完成 do).
+    static let write = Notification.Name("asmo.goals.write")
 
     struct Step: Identifiable { let id: String; let text: String; let depth: Int; let done: Bool }
     struct Goal: Identifiable { let id: String; let name: String; let steps: [Step] }
@@ -32,7 +38,14 @@ struct GoalsSection: View {
             VStack(alignment: .leading, spacing: 0) {
                 header(goals, url: url)
                 if opened {
-                    if goals.isEmpty {
+                    if writing {
+                        NoteEditorView(url: url, theme: theme, library: library, outline: outline, controller: nil,
+                                       open: open, fits: { height in
+                                           if abs(height - writingHeight) > 0.5 { writingHeight = height }
+                                       })
+                        .frame(height: max(60, writingHeight))
+                        .padding(.leading, DocScrollView.gutter - 2).padding(.trailing, 20).padding(.bottom, 12)
+                    } else if goals.isEmpty {
                         Button { edit(url) } label: {
                             Text("写下要长期推进的目标，和每个目标下一步要做的事。每一步都能一键放进今天。")
                                 .font(.system(size: 13)).foregroundStyle(theme.quiet)
@@ -52,13 +65,16 @@ struct GoalsSection: View {
             }
             .background(theme.ink.opacity(opened ? 0.035 : 0), in: RoundedRectangle(cornerRadius: 10))
             .animation(.easeInOut(duration: 0.18), value: opened)
+            .onReceive(NotificationCenter.default.publisher(for: Self.write)) { _ in
+                if writing { writing = false } else { edit(url) }
+            }
         }
     }
 
     /// One line: the name in the date margin (opening and folding it), then each goal and when it last moved.
     private func header(_ goals: [Goal], url: URL) -> some View {
         HStack(spacing: 0) {
-            Button { opened.toggle() } label: {
+            Button { writing = false; opened.toggle() } label: {
                 HStack(spacing: 5) {
                     Image(systemName: "scope").font(.system(size: 11.5, weight: .medium))
                     Text(Self.name).font(.system(size: 13, weight: .semibold))
@@ -72,14 +88,18 @@ struct GoalsSection: View {
             .buttonStyle(.plain)
             .help(opened ? "收起长期目标" : "展开长期目标")
             if opened {
-                Text(goals.isEmpty ? "" : "每天从这里开始：挑一步放进今天")
+                Text(writing ? "顶格一行是目标，Tab 缩进写它的每一步" : goals.isEmpty ? "" : "每天从这里开始：挑一步放进今天，点文字直接改")
                     .font(.system(size: 12)).foregroundStyle(theme.quiet)
                 Spacer(minLength: 8)
-                Button { edit(url) } label: {
-                    Label("编辑", systemImage: "square.and.pencil").font(.system(size: 12)).labelStyle(.titleAndIcon)
-                        .foregroundStyle(theme.quiet).padding(.horizontal, 8).frame(height: 26).contentShape(Rectangle())
+                Button { if writing { writing = false } else { edit(url) } } label: {
+                    Group {
+                        if writing { Text("完成").font(.system(size: 12, weight: .semibold)).foregroundStyle(theme.accent) }
+                        else { Label("编辑", systemImage: "square.and.pencil").font(.system(size: 12)).labelStyle(.titleAndIcon)
+                            .foregroundStyle(theme.quiet) }
+                    }
+                    .padding(.horizontal, 8).frame(height: 26).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).help("在笔记里编辑「长期目标」")
+                .buttonStyle(.plain).help(writing ? "写完了，回到目标和每一步" : "直接在这里改长期目标")
                 .padding(.trailing, 12)
             } else {
                 HStack(spacing: 18) {
@@ -117,6 +137,8 @@ struct GoalsSection: View {
             }
             ForEach(goal.steps) { step in stepRow(step) }
         }
+        .contentShape(Rectangle())
+        .onTapGesture { startWriting() }
     }
 
     private func onToday(_ step: Step) -> Bool { pushed[Self.key(step.text)] == today || added.contains(step.id) }
@@ -170,9 +192,15 @@ struct GoalsSection: View {
 
     // MARK: Actions
 
+    /// Written in place, in today: the note is made first if there isn't one.
     private func edit(_ url: URL) {
         if !FileManager.default.fileExists(atPath: url.path) { try? library.write("- ", to: url) }
-        open(url)
+        startWriting()
+    }
+
+    private func startWriting() {
+        opened = true
+        writing = true
     }
 
     private func add(_ step: Step) {

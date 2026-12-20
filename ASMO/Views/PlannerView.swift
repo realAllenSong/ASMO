@@ -828,6 +828,9 @@ struct PlannerView: View {
             // The updater's state (and the version it found) to asmo-ed.txt.
             let updater = Updater.shared
             try? "\(updater.state) \(updater.available?.version ?? "-") \(updater.available?.zip.host ?? "-")".write(to: out, atomically: true, encoding: .utf8)
+        } else if command == "goals:write" {
+            // "goals:write": start or finish writing 长期目标 in place, as 编辑 / 完成 do.
+            NotificationCenter.default.post(name: GoalsSection.write, object: nil)
         } else if command == "goals:open" {
             // "goals:open": open or fold 长期目标 at the top of today, as clicking its name does.
             UserDefaults.standard.set(!UserDefaults.standard.bool(forKey: "goalsTodayOpen"), forKey: "goalsTodayOpen")
@@ -996,11 +999,13 @@ struct PlannerView: View {
             return
         // "type:TEXT": one character at a time, as keys would (so as-you-type rules run); "⏎" is Return.
         case "type":
+            // Into whatever has the cursor (长期目标 written in place, too).
+            let target = (view.window?.firstResponder as? NSTextView) ?? view
             for character in rest {
-                if character == "⏎" { view.doCommand(by: #selector(NSResponder.insertNewline(_:))); continue }
-                view.insertText(String(character), replacementRange: view.selectedRange())
+                if character == "⏎" { target.doCommand(by: #selector(NSResponder.insertNewline(_:))); continue }
+                target.insertText(String(character), replacementRange: target.selectedRange())
             }
-        case "key": view.doCommand(by: Selector(rest))
+        case "key": ((view.window?.firstResponder as? NSTextView) ?? view).doCommand(by: Selector(rest))
         case "zoom":
             // "zoom:in" / "zoom:out" / "zoom:reset", as ⌘+ / ⌘- / ⌘0.
             switch rest { case "in": PageZoom.zoomIn(); case "out": PageZoom.zoomOut(); default: PageZoom.reset() }

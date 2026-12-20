@@ -98,6 +98,9 @@ struct NoteEditorView: NSViewRepresentable {
     let open: (URL) -> Void
     /// Shown above the text, scrolling with it (the note's name).
     var header: AnyView?
+    /// Set when the note is written in place inside another page (长期目标 at the top of today): it doesn't scroll
+    /// (the page around it does), and its height is told here as it changes.
+    var fits: ((CGFloat) -> Void)?
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -137,6 +140,12 @@ struct NoteEditorView: NSViewRepresentable {
         view.textStorage?.delegate = context.coordinator
         view.coordinator = context.coordinator
         scroll.documentView = view
+        if fits != nil {
+            scroll.hasVerticalScroller = false
+            scroll.passesScroll = true
+            scroll.verticalScrollElasticity = .none
+            view.embedded = true
+        }
         if let header {
             let hosting = NSHostingView(rootView: header)
             view.addSubview(hosting)
@@ -158,7 +167,7 @@ struct NoteEditorView: NSViewRepresentable {
             MainActor.assumeIsolated { coordinator?.restyle() }
         }
         // ⌘+ / ⌘- / ⌘0: the whole note larger or smaller.
-        PageZoom.follow(scroll)
+        if fits == nil { PageZoom.follow(scroll) }
         DispatchQueue.main.async { view.window?.makeFirstResponder(view); view.layoutColumn() }
         return scroll
     }
@@ -242,7 +251,7 @@ struct NoteEditorView: NSViewRepresentable {
             view.undoManager?.removeAllActions()
             view.scroll(.zero)
             outlineNow()
-            library.noteOpened(parent.url)
+            if parent.fits == nil { library.noteOpened(parent.url) } else { reportHeight() }
             if let words = parent.outline.pendingFind {
                 parent.outline.pendingFind = nil
                 DispatchQueue.main.async { [weak self] in self?.show(words) }
@@ -1193,8 +1202,19 @@ struct NoteEditorView: NSViewRepresentable {
             }
         }
 
+        /// Written in place: the height the whole note takes, for the page around it.
+        func reportHeight() {
+            guard let fits = parent.fits else { return }
+            DispatchQueue.main.async { [weak self] in
+                guard let view = self?.view, let layout = view.layoutManager, let container = view.textContainer else { return }
+                layout.ensureLayout(for: container)
+                fits(ceil(layout.usedRect(for: container).height + view.textContainerInset.height * 2 + 4))
+            }
+        }
+
         func textDidChange(_ notification: Notification) {
             guard !styling else { return }
+            reportHeight()
             view?.updateSuggestions()
             scheduleSave()
             pendingOutline?.cancel()
@@ -1310,9 +1330,17 @@ struct LinkSuggestionList: View {
 
 /// The note's scroll view: its page as wide as what shows of it at any zoom; ⌘+ / ⌘- / ⌘0 zoom.
 final class NoteScrollView: NSScrollView {
+    /// Written in place inside another page: the wheel scrolls that page.
+    var passesScroll = false
+
     override func tile() {
         super.tile()
-        PageZoom.fitWidth(self)
+        if !passesScroll { PageZoom.fitWidth(self) }
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        if passesScroll, let outer = superview?.enclosingScrollView { outer.scrollWheel(with: event); return }
+        super.scrollWheel(with: event)
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
@@ -1377,9 +1405,25 @@ final class NoteTextView: NSTextView {
 
     /// A column of comfortable width, centred in the window, with the name above it; pictures are sized to the
     /// column, so a new width draws them again.
+    /// Written in place inside another page: the text fills the width it is given.
+    var embedded = false
+
     func layoutColumn() {
         let width = enclosingScrollView?.contentView.bounds.width ?? bounds.width
         guard width > 100 else { return }
+        if embedded {
+            if abs(textContainerInset.width - 2) > 0.5 || abs(textContainerInset.height - 4) > 0.5 {
+                textContainerInset = NSSize(width: 2, height: 4)
+            }
+            if abs(columnWidth - (width - 4)) > 1 {
+                columnWidth = width - 4
+                pendingRestyle?.cancel()
+                let work = DispatchWorkItem { [weak self] in self?.coordinator?.restyle(); self?.coordinator?.reportHeight() }
+                pendingRestyle = work
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: work)
+            }
+            return
+        }
         let column = max(200, min(760, width - 96))
         let side = max(48, (width - column) / 2)
         var top: CGFloat = 28
