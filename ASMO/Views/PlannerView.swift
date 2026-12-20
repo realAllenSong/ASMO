@@ -828,9 +828,9 @@ struct PlannerView: View {
             // The updater's state (and the version it found) to asmo-ed.txt.
             let updater = Updater.shared
             try? "\(updater.state) \(updater.available?.version ?? "-") \(updater.available?.zip.host ?? "-")".write(to: out, atomically: true, encoding: .utf8)
-        } else if command.hasPrefix("goals:") {
-            // "goals:fold" / "goals:open": the 长期目标 card above the days.
-            UserDefaults.standard.set(command == "goals:fold", forKey: "goalsFolded")
+        } else if command.hasPrefix("goals:add:") {
+            // "goals:add:TEXT": a 长期目标 step onto today, as its 「+ 今天」 does.
+            addGoalStepToday(String(command.dropFirst("goals:add:".count)))
         } else if command == "quit" {
             NSApp.terminate(nil)
         } else if command == "days" {
@@ -1576,8 +1576,13 @@ struct PlannerView: View {
                         .background(theme.sheet)
                         .transition(.opacity)
                 } else {
+                GeometryReader { size in
+                let wide = size.size.width >= 980
+                let goals = GoalsRail(theme: theme, library: noteLibrary, pushed: goalPushes, today: clock.today,
+                                      open: { openNote = $0 }, addToday: addGoalStepToday, compact: !wide)
                 VStack(spacing: 0) {
-                GoalsCard(theme: theme, library: noteLibrary, open: { openNote = $0 })
+                if !wide { goals }
+                HStack(spacing: 0) {
                 // Built only when the days show: a note being written redraws the window, not the days.
                 DayDocumentView(days: documentDays(paperDays), anchor: paperFocus ?? clock.today, jump: paperJump, theme: theme,
                                 actions: documentActions, controller: pageController, organizeRequest: organizeTick,
@@ -1586,6 +1591,9 @@ struct PlannerView: View {
                                     let month = PlanDate(year: day.year, month: day.month)
                                     if paperContentsModel.visible != month { paperContentsModel.visible = month }
                                 }, reachedEnd: { extendPaper() }, endsNear: clock.offset(days: paperAheadDays - 3))
+                if wide { goals }
+                }
+                }
                 }
                     // The light look: the page is white, edge to edge (the sidebar already is the contents; a
                     // margin either side would only take room from the writing).
@@ -3912,6 +3920,27 @@ struct PlannerView: View {
         }
         return DocDay(day: day, heading: heading, isToday: day == today, lines: lines, notes: index.pages[day.key],
                       pending: index.pending[day.key] ?? [], anchors: anchors)
+    }
+
+    /// For 长期目标: the last day (up to today) each to-do title was on, so a goal can say when it last moved.
+    private var goalPushes: [String: PlanDate] {
+        let today = clock.today
+        var last: [String: PlanDate] = [:]
+        for task in tasks {
+            guard let day = task.schedule?.dayOnly, day <= today else { continue }
+            let key = GoalsRail.key(task.title)
+            if key.isEmpty { continue }
+            if let seen = last[key], seen >= day { continue }
+            last[key] = day
+        }
+        return last
+    }
+
+    /// A 长期目标 step put onto today: an ordinary to-do, read like a line written on the page.
+    private func addGoalStepToday(_ text: String) {
+        let today = clock.today
+        // Shows on the page as any new to-do does (no rebuild: that would lose the place the days are scrolled to).
+        _ = commitWrittenLine(text, day: today, clock: pageClock(today), parent: nil, done: false)
     }
 
     private var documentActions: DocActions {
