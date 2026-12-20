@@ -101,6 +101,8 @@ struct NoteEditorView: NSViewRepresentable {
     /// Set when the note is written in place inside another page (长期目标 at the top of today): it doesn't scroll
     /// (the page around it does), and its height is told here as it changes.
     var fits: ((CGFloat) -> Void)?
+    /// Written in place: the writer left it (clicked outside it, or pressed esc).
+    var leave: (() -> Void)?
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -1890,12 +1892,27 @@ final class NoteTextView: NSTextView {
             default: break
             }
         }
+        // Written in place: esc is done.
+        if embedded, selector == #selector(cancelOperation(_:)), let leave = coordinator?.parent.leave {
+            leave(); return
+        }
         super.doCommand(by: selector)
     }
 
     override func resignFirstResponder() -> Bool {
         hideSuggestions()
-        return super.resignFirstResponder()
+        let ok = super.resignFirstResponder()
+        // Written in place: a click anywhere outside it (the days, another day, the sidebar's search) is done. Not
+        // when the cursor only went into a table's cell (the window going to the back keeps it).
+        if ok, embedded {
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let window = self.window else { return }
+                if let inner = window.firstResponder as? NSView, inner.isDescendant(of: self) { return }
+                if window.firstResponder === self { return }
+                self.coordinator?.parent.leave?()
+            }
+        }
+        return ok
     }
 
     override func insertNewline(_ sender: Any?) {

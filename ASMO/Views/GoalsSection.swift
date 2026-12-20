@@ -47,7 +47,7 @@ struct GoalsSection: View {
                                        open: open, fits: { height in
                                            guard abs(height - writingHeight) > 0.5 else { return }
                                            withAnimation(Self.motion) { writingHeight = height }
-                                       })
+                                       }, leave: { if writing { finish() } })
                         .frame(height: max(60, writingHeight))
                         .padding(.leading, DocScrollView.gutter - 2).padding(.trailing, 20).padding(.bottom, 12)
                         .transition(.opacity)
@@ -95,7 +95,7 @@ struct GoalsSection: View {
             .buttonStyle(.plain)
             .help(opened ? "收起长期目标" : "展开长期目标")
             if opened {
-                Text(writing ? "顶格一行是目标，Tab 缩进写它的每一步" : goals.isEmpty ? "" : "每天从这里开始：挑一步放进今天，点文字直接改")
+                Text(writing ? "顶格一行是目标，Tab 缩进写它的每一步；点外面或按 esc 就好" : goals.isEmpty ? "" : "每天从这里开始：挑一步放进今天，点文字直接改")
                     .font(.system(size: 12)).foregroundStyle(theme.quiet)
                 Spacer(minLength: 8)
                 Button { if writing { finish() } else { edit(url) } } label: {

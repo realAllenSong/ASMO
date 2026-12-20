@@ -1005,6 +1005,9 @@ struct PlannerView: View {
                 if character == "⏎" { target.doCommand(by: #selector(NSResponder.insertNewline(_:))); continue }
                 target.insertText(String(character), replacementRange: target.selectedRange())
             }
+        case "responder":
+            // "responder": what has the cursor, written to asmo-ed.txt.
+            try? String(describing: view.window?.firstResponder.map { type(of: $0) }).write(to: out, atomically: true, encoding: .utf8)
         case "key": ((view.window?.firstResponder as? NSTextView) ?? view).doCommand(by: Selector(rest))
         case "zoom":
             // "zoom:in" / "zoom:out" / "zoom:reset", as ⌘+ / ⌘- / ⌘0.
@@ -1021,6 +1024,8 @@ struct PlannerView: View {
                                                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 0) {
                     window.postEvent(up, atStart: false)
                 }
+                // As a real click does (a window in the back doesn't move the cursor on a sent mouse down).
+                window.makeFirstResponder(view)
                 view.mouseDown(with: down)
             }
         case "checkclick":
