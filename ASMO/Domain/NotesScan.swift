@@ -71,8 +71,12 @@ struct NotesScan: Equatable, Sendable {
         return full.hasPrefix(base + "/") ? String(full.dropFirst(base.count + 1)) : url.lastPathComponent
     }
 
+    /// Read from the file each time: a URL keeps resource values it was asked for, so the time of a file just written
+    /// would otherwise come back as it was before (and the write be taken for someone else's a moment later).
     static func modified(_ url: URL) -> Date {
-        (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+        var fresh = url
+        fresh.removeAllCachedResourceValues()
+        return (try? fresh.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
     }
 }
 
