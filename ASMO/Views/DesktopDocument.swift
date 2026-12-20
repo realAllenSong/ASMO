@@ -185,6 +185,8 @@ extension NSAttributedString.Key {
     static let asmoDay = NSAttributedString.Key("asmo.day")
     /// On a day's (hidden) heading in the journal layout: the date as drawn in the margin to its left.
     static let asmoGutter = NSAttributedString.Key("asmo.gutter")
+    /// On today's (hidden) heading in the journal layout: the room above it holds `DayDocumentView.topOfToday`.
+    static let asmoToday = NSAttributedString.Key("asmo.today")
     static let asmoLine = NSAttributedString.Key("asmo.line")
     static let asmoKind = NSAttributedString.Key("asmo.kind")
     static let asmoCheck = NSAttributedString.Key("asmo.check")
@@ -229,6 +231,9 @@ struct DayDocumentView: NSViewRepresentable {
     /// (more can be added below; what's further down are only the days and months with something planned).
     var reachedEnd: (() -> Void)?
     var endsNear: PlanDate?
+    /// Shown at the top of today, above its date and first line, in the days' column (the journal only): it
+    /// scrolls with the days and isn't part of the text. Its height makes room for it.
+    var topOfToday: AnyView?
 
     func makeCoordinator() -> DocCoordinator { DocCoordinator(self) }
 
@@ -297,6 +302,7 @@ struct DayDocumentView: NSViewRepresentable {
         }
         context.coordinator.autofocused = autofocus
         if autofocus || controller?.textView == nil { controller?.textView = view }
+        if scrolls, let top = topOfToday { context.coordinator.hostToday(top, in: view) }
         context.coordinator.build(days, anchor: anchor)
         if scrolls {
             context.coordinator.scrollObserver = NotificationCenter.default.addObserver(
@@ -330,6 +336,7 @@ struct DayDocumentView: NSViewRepresentable {
     func updateNSView(_ scroll: DocScrollView, context: Context) {
         guard let view = scroll.documentView as? DocTextView else { return }
         context.coordinator.parent = self
+        if scrolls, let top = topOfToday { context.coordinator.hostToday(top, in: view) }
         // Asked to take the cursor while already on screen (a day chosen in the rail or the calendar).
         if autofocus && !context.coordinator.autofocused {
             controller?.textView = view
@@ -458,6 +465,7 @@ final class DocTextView: NSTextView {
     override func drawBackground(in rect: NSRect) {
         super.drawBackground(in: rect)
         drawGutter(in: rect)
+        if coordinator?.todayHost != nil { DispatchQueue.main.async { [weak self] in self?.placeToday() } }
         guard let dayRule, let layout = layoutManager, let container = textContainer, let storage = textStorage,
               storage.length > 0 else { return }
         let origin = textContainerOrigin
@@ -476,6 +484,38 @@ final class DocTextView: NSTextView {
             NSRect(x: left, y: y - 0.5, width: width, height: 1).intersection(rect).fill()
         }
     }
+    private var todayIndex = 0
+
+    /// Today's heading (the one marked `.asmoToday`), found again only when the text before it changed.
+    func todayHeading() -> NSRange? {
+        guard let storage = textStorage, storage.length > 0 else { return nil }
+        if todayIndex < storage.length, storage.attribute(.asmoToday, at: todayIndex, effectiveRange: nil) != nil {
+            var range = NSRange()
+            _ = storage.attribute(.asmoToday, at: todayIndex, effectiveRange: &range)
+            if range.location == todayIndex { return range }
+        }
+        var found: NSRange?
+        storage.enumerateAttribute(.asmoToday, in: NSRange(location: 0, length: storage.length)) { value, range, stop in
+            if value != nil { found = range; stop.pointee = true }
+        }
+        if let found { todayIndex = found.location }
+        return found
+    }
+
+    /// The top of today sits in the room above today's heading, across the days' column (date margin included).
+    func placeToday() {
+        guard let host = coordinator?.todayHost, let layout = layoutManager, let range = todayHeading() else {
+            coordinator?.todayHost?.isHidden = true; return
+        }
+        let line = layout.lineFragmentRect(forGlyphAt: layout.glyphIndexForCharacter(at: range.location), effectiveRange: nil)
+        let origin = textContainerOrigin
+        let space = coordinator?.todaySpace ?? 0
+        let frame = NSRect(x: textContainerInset.width, y: (origin.y + line.minY + 10).rounded(),
+                           width: max(0, bounds.width - textContainerInset.width * 2), height: space).integral
+        if host.frame != frame { host.frame = frame }
+        if host.isHidden { host.isHidden = false }
+    }
+
     /// Each day's date, in the margin, level with the day's first line.
     private func drawGutter(in rect: NSRect) {
         guard gutter > 0, let layout = layoutManager, let container = textContainer, let storage = textStorage,
@@ -780,6 +820,45 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
     var edits = 0
     var measured: (width: CGFloat, edits: Int, min: CGFloat, height: CGFloat)?
     var scrollObserver: NSObjectProtocol?
+
+    // MARK: The top of today
+
+    /// What `topOfToday` shows, hosted in the text view and kept in the room above today's heading.
+    var todayHost: NSHostingView<AnyView>?
+    /// The room it takes (its measured height).
+    var todaySpace: CGFloat = 44
+
+    func hostToday(_ content: AnyView, in view: DocTextView) {
+        let root = AnyView(content
+            .fixedSize(horizontal: false, vertical: true)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { [weak self] height in
+                DispatchQueue.main.async { self?.setTodaySpace(height) }
+            }
+            .frame(maxHeight: .infinity, alignment: .top))
+        if let host = todayHost { host.rootView = root; return }
+        let host = NSHostingView(rootView: root)
+        host.sizingOptions = []
+        host.isHidden = true
+        view.addSubview(host)
+        todayHost = host
+    }
+
+    /// Today's room grows or shrinks with what's in it: only the heading's space above changes, not the text.
+    func setTodaySpace(_ height: CGFloat) {
+        let height = ceil(height)
+        guard height > 0, abs(height - todaySpace) > 0.5 else { return }
+        todaySpace = height
+        guard let view, let storage = view.textStorage, let range = view.todayHeading() else { return }
+        let paragraph = ((storage.attribute(.paragraphStyle, at: range.location, effectiveRange: nil) as? NSParagraphStyle)?
+            .mutableCopy() as? NSMutableParagraphStyle) ?? NSMutableParagraphStyle()
+        paragraph.paragraphSpacingBefore = 26 + height
+        let paragraphRange = (storage.string as NSString).paragraphRange(for: NSRange(location: range.location, length: 0))
+        storage.beginEditing()
+        storage.addAttribute(.paragraphStyle, value: paragraph, range: paragraphRange)
+        storage.endEditing()
+        view.placeToday()
+        view.needsDisplay = true
+    }
     /// The day last reported at the top of the window.
     private var shownDay: PlanDate?
 
@@ -1161,12 +1240,13 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
             let paragraph = NSMutableParagraphStyle()
             paragraph.maximumLineHeight = 1
             paragraph.minimumLineHeight = 1
-            paragraph.paragraphSpacingBefore = 16
+            let top = day.isToday && todayHost != nil
+            paragraph.paragraphSpacingBefore = 16 + (top ? todaySpace + 10 : 0)
             let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 1), .foregroundColor: NSColor.clear,
                                                              .paragraphStyle: paragraph]
-            let text = NSMutableAttributedString(string: day.heading, attributes: attributes.merging([
-                .asmoDay: day.day.key, .asmoGutter: gutterLabel(day),
-            ]) { $1 })
+            var marks: [NSAttributedString.Key: Any] = [.asmoDay: day.day.key, .asmoGutter: gutterLabel(day)]
+            if top { marks[.asmoToday] = true }
+            let text = NSMutableAttributedString(string: day.heading, attributes: attributes.merging(marks) { $1 })
             text.append(NSAttributedString(string: "\n", attributes: attributes))
             return text
         }
@@ -2961,7 +3041,12 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
             if let layout = view.layoutManager, let container = view.textContainer, let clip = view.enclosingScrollView?.contentView {
                 layout.ensureLayout(for: container)
                 let glyphs = layout.glyphRange(forCharacterRange: list[start].range, actualCharacterRange: nil)
-                let top = layout.boundingRect(forGlyphRange: glyphs, in: container).minY + view.textContainerInset.height
+                var top = layout.boundingRect(forGlyphRange: glyphs, in: container).minY + view.textContainerInset.height
+                // Today: from the top of what's shown above it (长期目标).
+                if todayHost != nil, list[start].range.length > 0,
+                   view.textStorage?.attribute(.asmoToday, at: list[start].range.location, effectiveRange: nil) != nil {
+                    top -= todaySpace + 16
+                }
                 if clip.bounds.height > 0, view.bounds.height > clip.bounds.height {
                     view.scrollToVisible(NSRect(x: 0, y: max(0, top - 14), width: 1, height: clip.bounds.height))
                 }

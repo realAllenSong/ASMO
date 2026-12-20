@@ -828,9 +828,9 @@ struct PlannerView: View {
             // The updater's state (and the version it found) to asmo-ed.txt.
             let updater = Updater.shared
             try? "\(updater.state) \(updater.available?.version ?? "-") \(updater.available?.zip.host ?? "-")".write(to: out, atomically: true, encoding: .utf8)
-        } else if command == "goals:fold" {
-            // "goals:fold": fold or unfold the 长期目标 band, as clicking its name does.
-            UserDefaults.standard.set(!UserDefaults.standard.bool(forKey: "goalsBandFolded"), forKey: "goalsBandFolded")
+        } else if command == "goals:open" {
+            // "goals:open": open or fold 长期目标 at the top of today, as clicking its name does.
+            UserDefaults.standard.set(!UserDefaults.standard.bool(forKey: "goalsTodayOpen"), forKey: "goalsTodayOpen")
         } else if command.hasPrefix("goals:add:") {
             // "goals:add:TEXT": a 长期目标 step onto today, as its 「+ 今天」 does.
             addGoalStepToday(String(command.dropFirst("goals:add:".count)))
@@ -1579,9 +1579,7 @@ struct PlannerView: View {
                         .background(theme.sheet)
                         .transition(.opacity)
                 } else {
-                VStack(spacing: 0) {
-                GoalsBand(theme: theme, library: noteLibrary, pushed: goalPushes, today: clock.today,
-                          open: { openNote = $0 }, addToday: addGoalStepToday)
+                Group {
                 // Built only when the days show: a note being written redraws the window, not the days.
                 DayDocumentView(days: documentDays(paperDays), anchor: paperFocus ?? clock.today, jump: paperJump, theme: theme,
                                 actions: documentActions, controller: pageController, organizeRequest: organizeTick,
@@ -1589,7 +1587,10 @@ struct PlannerView: View {
                                 scrolls: true, visibleDay: { [paperContentsModel] day in
                                     let month = PlanDate(year: day.year, month: day.month)
                                     if paperContentsModel.visible != month { paperContentsModel.visible = month }
-                                }, reachedEnd: { extendPaper() }, endsNear: clock.offset(days: paperAheadDays - 3))
+                                }, reachedEnd: { extendPaper() }, endsNear: clock.offset(days: paperAheadDays - 3),
+                                topOfToday: AnyView(GoalsSection(theme: theme, library: noteLibrary, pushed: goalPushes,
+                                                                 today: clock.today, open: { openNote = $0 },
+                                                                 addToday: addGoalStepToday)))
                 }
                     // The light look: the page is white, edge to edge (the sidebar already is the contents; a
                     // margin either side would only take room from the writing).
@@ -3924,7 +3925,7 @@ struct PlannerView: View {
         var last: [String: PlanDate] = [:]
         for task in tasks {
             guard let day = task.schedule?.dayOnly, day <= today else { continue }
-            let key = GoalsBand.key(task.title)
+            let key = GoalsSection.key(task.title)
             if key.isEmpty { continue }
             if let seen = last[key], seen >= day { continue }
             last[key] = day
