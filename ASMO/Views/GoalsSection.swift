@@ -3,32 +3,27 @@ import SwiftUI
 
 /// 「长期目标」 at the top of today: long-term goals and plans kept in one note (长期目标.md at the top of the notes
 /// folder, Markdown like the rest, read and changed by agents with `asmo note 长期目标`), shown in today's entry above
-/// its date and first line, so the day starts from them before its own to-dos. Folded, one line: each goal and when
-/// it last moved forward (a to-do with one of its steps' words, done or planned up to today; a week untouched shows
-/// in the accent). Opened, the whole plan: every goal with its steps, any step onto today with one click (an ordinary
-/// to-do from then on).
+/// its date and first line, so each day starts from them before its own to-dos. Folded, one line of the goals' names;
+/// opened, every goal with its steps; a click on any of it writes it in place (the note's own editor), and a click
+/// outside or esc is done.
+///
+/// Its height is told to the days, which move with it (DocCoordinator.setTodaySpace): so nothing here animates a size
+/// (SwiftUI would report every in-between height, and the days followed each one); what's new only fades in.
 struct GoalsSection: View {
     let theme: PlannerTheme
     @ObservedObject var library: NotesLibrary
-    /// The last day (up to today) a to-do had this title, by `GoalsSection.key`.
-    let pushed: [String: PlanDate]
-    let today: PlanDate
     let open: (URL) -> Void
-    let addToday: (String) -> Void
 
     @AppStorage("goalsTodayOpen") private var opened = false
-    @State private var hovered: String?
-    @State private var added: Set<String> = []
-    /// Being written, in place: the note's own editor, bullets and Tab as in the days.
+    /// Being written, in place: the note's own editor, bullets and Tab as in a note.
     @State private var writing = false
     @State private var writingHeight: CGFloat = 120
     /// The goals' height as shown: the editor starts there, so the switch doesn't jump.
     @State private var shownHeight: CGFloat = 120
+    @State private var width: CGFloat = 800
     @StateObject private var outline = NoteOutline()
 
     static let name = "长期目标"
-    /// One motion for every change of the section, matched by the days moving below it.
-    static let motion = Animation.timingCurve(0.65, 0, 0.35, 1, duration: 0.26)
     /// Start or finish writing the goals in place (as 编辑 / 完成 do).
     static let write = Notification.Name("asmo.goals.write")
 
@@ -42,51 +37,51 @@ struct GoalsSection: View {
             VStack(alignment: .leading, spacing: 0) {
                 header(goals, url: url)
                 if opened {
-                    if writing {
-                        NoteEditorView(url: url, theme: theme, library: library, outline: outline, controller: nil,
-                                       open: open, fits: { height in
-                                           guard abs(height - writingHeight) > 0.5 else { return }
-                                           withAnimation(Self.motion) { writingHeight = height }
-                                       }, leave: { if writing { finish() } })
-                        .frame(height: max(60, writingHeight))
-                        .padding(.leading, DocScrollView.gutter - 2).padding(.trailing, 20).padding(.bottom, 12)
-                        .transition(.opacity)
-                    } else if goals.isEmpty {
-                        Button { edit(url) } label: {
-                            Text("写下要长期推进的目标，和每个目标下一步要做的事。每一步都能一键放进今天。")
+                    Group {
+                        if writing {
+                            NoteEditorView(url: url, theme: theme, library: library, outline: outline, controller: nil,
+                                           open: open, fits: { height in
+                                               if abs(height - writingHeight) > 0.5 { writingHeight = height }
+                                           }, leave: { if writing { writing = false } })
+                            .frame(height: max(60, writingHeight))
+                            .padding(.leading, DocScrollView.gutter - 2).padding(.trailing, 20).padding(.bottom, 12)
+                            .modifier(FadeIn())
+                        } else if goals.isEmpty {
+                            Text("写下要长期推进的目标，和每个目标下一步要做的事")
                                 .font(.system(size: 13)).foregroundStyle(theme.quiet)
-                                .padding(.vertical, 8).contentShape(Rectangle())
+                                .padding(.vertical, 8).padding(.leading, DocScrollView.gutter)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(Rectangle())
+                                .onTapGesture { edit(url) }
+                                .modifier(FadeIn())
+                        } else {
+                            grid(goals)
+                                .padding(.leading, DocScrollView.gutter).padding(.trailing, 20)
+                                .padding(.top, 4).padding(.bottom, 14)
+                                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { shownHeight = $0 }
+                                .modifier(FadeIn())
                         }
-                        .buttonStyle(.plain)
-                        .padding(.leading, DocScrollView.gutter)
-                    } else {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 28, alignment: .top)],
-                                  alignment: .leading, spacing: 18) {
-                            ForEach(goals) { goal in goalView(goal) }
-                        }
-                        .padding(.leading, DocScrollView.gutter).padding(.trailing, 20)
-                        .padding(.top, 4).padding(.bottom, 14)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { shownHeight = $0 }
-                        .transition(.opacity)
                     }
                 }
             }
             .background(theme.ink.opacity(opened ? 0.035 : 0), in: RoundedRectangle(cornerRadius: 10))
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .onReceive(NotificationCenter.default.publisher(for: Self.write)) { _ in
-                if writing { finish() } else { edit(url) }
+                if writing { writing = false } else { edit(url) }
             }
         }
     }
 
-    /// One line: the name in the date margin (opening and folding it), then each goal and when it last moved.
+    /// One line: the name in the date margin (opening and folding it), then the goals' names.
     private func header(_ goals: [Goal], url: URL) -> some View {
         HStack(spacing: 0) {
-            Button { withAnimation(Self.motion) { writing = false; opened.toggle() } } label: {
+            Button { writing = false; opened.toggle() } label: {
                 HStack(spacing: 5) {
                     Image(systemName: "scope").font(.system(size: 11.5, weight: .medium))
                     Text(Self.name).font(.system(size: 13, weight: .semibold))
                     Image(systemName: "chevron.right").font(.system(size: 8.5, weight: .bold))
                         .rotationEffect(.degrees(opened ? 90 : 0))
+                        .animation(.easeInOut(duration: 0.2), value: opened)
                 }
                 .foregroundStyle(opened ? theme.accent : theme.quiet)
                 .padding(.leading, 2)
@@ -95,10 +90,8 @@ struct GoalsSection: View {
             .buttonStyle(.plain)
             .help(opened ? "收起长期目标" : "展开长期目标")
             if opened {
-                Text(writing ? "顶格一行是目标，Tab 缩进写它的每一步；点外面或按 esc 就好" : goals.isEmpty ? "" : "每天从这里开始：挑一步放进今天，点文字直接改")
-                    .font(.system(size: 12)).foregroundStyle(theme.quiet)
                 Spacer(minLength: 8)
-                Button { if writing { finish() } else { edit(url) } } label: {
+                Button { if writing { writing = false } else { edit(url) } } label: {
                     Group {
                         if writing { Text("完成").font(.system(size: 12, weight: .semibold)).foregroundStyle(theme.accent) }
                         else { Label("编辑", systemImage: "square.and.pencil").font(.system(size: 12)).labelStyle(.titleAndIcon)
@@ -106,80 +99,55 @@ struct GoalsSection: View {
                     }
                     .padding(.horizontal, 8).frame(height: 26).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).help(writing ? "写完了，回到目标和每一步" : "直接在这里改长期目标")
+                .buttonStyle(.plain).help(writing ? "写完了（也可以点外面或按 esc）" : "直接在这里改长期目标")
                 .padding(.trailing, 12)
             } else {
-                HStack(spacing: 18) {
+                HStack(spacing: 20) {
                     if goals.isEmpty {
                         Text("写下要长期推进的目标").font(.system(size: 12.5)).foregroundStyle(theme.quiet)
                     }
                     ForEach(goals) { goal in
-                        HStack(spacing: 5) {
-                            Text(goal.name).font(.system(size: 13, weight: .medium)).foregroundStyle(theme.ink.opacity(0.85))
-                                .lineLimit(1)
-                            lastMoved(goal)
-                        }
-                        .fixedSize()
+                        Text(goal.name).font(.system(size: 13, weight: .medium)).foregroundStyle(theme.ink.opacity(0.85))
+                            .lineLimit(1).fixedSize()
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .clipped()
                 .contentShape(Rectangle())
-                .onTapGesture { withAnimation(Self.motion) { opened = true } }
+                .onTapGesture { opened = true }
             }
         }
         .frame(height: 34)
     }
 
+    /// The goals side by side (two columns when there's room), each with its steps; laid out the same every time.
+    private func grid(_ goals: [Goal]) -> some View {
+        let columns = width - DocScrollView.gutter - 20 >= 560 ? 2 : 1
+        let rows = stride(from: 0, to: goals.count, by: columns).map { Array(goals[$0..<min($0 + columns, goals.count)]) }
+        return Grid(alignment: .topLeading, horizontalSpacing: 28, verticalSpacing: 18) {
+            ForEach(rows.indices, id: \.self) { index in
+                GridRow {
+                    ForEach(rows[index]) { goal in goalView(goal).frame(maxWidth: .infinity, alignment: .topLeading) }
+                    if rows[index].count < columns { Color.clear.gridCellUnsizedAxes([.horizontal, .vertical]) }
+                }
+            }
+        }
+    }
+
     private func goalView(_ goal: Goal) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            HStack(spacing: 6) {
-                Text(goal.name).font(.system(size: 14, weight: .semibold)).foregroundStyle(theme.ink).lineLimit(1)
-                Spacer(minLength: 4)
-                lastMoved(goal)
-            }
-            .padding(.bottom, 3)
-            .contentShape(Rectangle())
-            .onTapGesture { startWriting(at: goal.name) }
-            if goal.steps.isEmpty {
-                Text("还没有写下一步").font(.system(size: 12.5)).foregroundStyle(theme.quiet)
-            }
+        VStack(alignment: .leading, spacing: 4) {
+            Text(goal.name).font(.system(size: 14, weight: .semibold)).foregroundStyle(theme.ink).lineLimit(1)
+                .padding(.bottom, 1)
+                .contentShape(Rectangle())
+                .onTapGesture { startWriting(at: goal.name) }
             ForEach(goal.steps) { step in stepRow(step) }
         }
         .contentShape(Rectangle())
         .onTapGesture { startWriting(at: goal.steps.last?.text ?? goal.name) }
     }
 
-    private func onToday(_ step: Step) -> Bool { pushed[Self.key(step.text)] == today || added.contains(step.id) }
-
-    private func plusToday(_ step: Step) -> some View {
-        Button { add(step) } label: {
-            Text("+ 今天").font(.system(size: 10.5, weight: .semibold)).foregroundStyle(theme.accent)
-                .padding(.horizontal, 6).frame(height: 18).background(theme.accent.opacity(0.12), in: Capsule())
-        }
-        .buttonStyle(.plain)
-        .help("把这一步放进今天的待办")
-    }
-
-    /// "今天" / "3 天前" / "12 天没动" (a week or more, in the accent) / "还没开始".
-    @ViewBuilder private func lastMoved(_ goal: Goal) -> some View {
-        let days = goal.steps.compactMap { pushed[Self.key($0.text)] }.max().map { Self.daysBetween($0, today) }
-        let text: String = switch days {
-        case nil: String(localized: "还没开始")
-        case 0?: String(localized: "今天")
-        case let n?: n >= 7 ? String(localized: "\(n) 天没动") : String(localized: "\(n) 天前")
-        }
-        let stale = days == nil || (days ?? 0) >= 7
-        Text(text).font(.system(size: 10.5, weight: days == 0 ? .semibold : .regular))
-            .foregroundStyle(days == 0 || stale ? theme.accent : theme.quiet)
-            .lineLimit(1).fixedSize()
-            .help(days == nil ? "这个目标下的事还没有放进过哪一天" : "这个目标下的事最近一次在日程里")
-    }
-
     private func stepRow(_ step: Step) -> some View {
-        let today = onToday(step)
-        let rowID = "step:" + step.id
-        return HStack(alignment: .firstTextBaseline, spacing: 6) {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
             Circle().fill(step.done ? theme.quiet.opacity(0.5) : theme.accent.opacity(step.depth > 1 ? 0.5 : 0.85))
                 .frame(width: 4, height: 4).offset(y: -2)
             Text(step.text).font(.system(size: 12.5))
@@ -187,17 +155,10 @@ struct GoalsSection: View {
                 .strikethrough(step.done, color: theme.quiet)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            if today {
-                Text("今天").font(.system(size: 10.5, weight: .semibold)).foregroundStyle(theme.accent)
-            } else if !step.done, hovered == rowID {
-                plusToday(step)
-            }
         }
-        .padding(.leading, 4 + CGFloat(max(0, step.depth - 1)) * 12).padding(.trailing, 4).padding(.vertical, 3)
-        .background(hovered == rowID ? theme.ink.opacity(0.04) : .clear, in: RoundedRectangle(cornerRadius: 6))
+        .padding(.leading, 4 + CGFloat(max(0, step.depth - 1)) * 12)
         .contentShape(Rectangle())
         .onTapGesture { startWriting(at: step.text) }
-        .onHover { hovered = $0 ? rowID : (hovered == rowID ? nil : hovered) }
     }
 
     // MARK: Actions
@@ -208,29 +169,12 @@ struct GoalsSection: View {
         startWriting()
     }
 
-    /// Into the editor, the caret at the end of the words clicked (or the end of the plan).
+    /// Into the editor, the caret at the end of the words clicked (or where it was).
     private func startWriting(at words: String? = nil) {
         outline.pendingFind = words
         writingHeight = shownHeight
-        withAnimation(Self.motion) {
-            opened = true
-            writing = true
-        }
-    }
-
-    private func finish() {
-        withAnimation(Self.motion) { writing = false }
-    }
-
-    private func add(_ step: Step) {
-        added.insert(step.id)
-        addToday(step.text)
-    }
-
-    static func daysBetween(_ a: PlanDate, _ b: PlanDate) -> Int {
-        let calendar = Calendar(identifier: .gregorian)
-        guard let x = a.dayOnly.date(in: calendar), let y = b.dayOnly.date(in: calendar) else { return 0 }
-        return max(0, calendar.dateComponents([.day], from: x, to: y).day ?? 0)
+        opened = true
+        writing = true
     }
 
     // MARK: Reading the note
@@ -277,10 +221,13 @@ struct GoalsSection: View {
         return (s.trimmingCharacters(in: .whitespaces), done)
     }
 
-    /// How a step and a to-do's title are matched: case, spaces and punctuation don't count.
-    static func key(_ text: String) -> String {
-        String(clean(text).text.lowercased().unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) || $0.value > 0x2E80 }
-            .map(Character.init))
+}
+/// What's new in the section fades in (only its look: its size changes at once, for the days to follow).
+private struct FadeIn: ViewModifier {
+    @State private var shown = false
+    func body(content: Content) -> some View {
+        content.opacity(shown ? 1 : 0)
+            .onAppear { withAnimation(.easeOut(duration: 0.24)) { shown = true } }
     }
 }
 #endif

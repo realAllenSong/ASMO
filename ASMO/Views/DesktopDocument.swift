@@ -898,9 +898,20 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
             .mutableCopy() as? NSMutableParagraphStyle) ?? NSMutableParagraphStyle()
         paragraph.paragraphSpacingBefore = 26 + height
         let paragraphRange = (storage.string as NSString).paragraphRange(for: NSRange(location: range.location, length: 0))
+        // What's above the section stays where it is on screen: only what's below it moves (the text system
+        // otherwise kept the lines under the caret in place, and the section's top went off the window).
+        let clip = view.enclosingScrollView?.contentView
+        let kept = clip?.bounds.origin
         storage.beginEditing()
         storage.addAttribute(.paragraphStyle, value: paragraph, range: paragraphRange)
         storage.endEditing()
+        if let clip, let kept, let layout = view.layoutManager, let container = view.textContainer {
+            layout.ensureLayout(forBoundingRect: clip.bounds.insetBy(dx: 0, dy: -200), in: container)
+            if clip.bounds.origin != kept {
+                clip.scroll(to: kept)
+                view.enclosingScrollView?.reflectScrolledClipView(clip)
+            }
+        }
         view.placeToday()
         view.needsDisplay = true
     }
