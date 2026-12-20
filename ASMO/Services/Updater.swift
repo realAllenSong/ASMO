@@ -6,7 +6,8 @@ import SwiftUI
 /// Updates the way Claude and ChatGPT's Mac apps do: a quiet check shortly after launch and every few hours, the new
 /// version downloaded and checked in the background (same developer's signature, the mirror's checksum), then a small
 /// 「重启以更新」 at the top right that swaps it in and reopens at once. Not clicked, it goes in when 逐日 quits, so
-/// the next launch is the new version. Read from dl.entropinia.com first (fast in mainland China), GitHub otherwise.
+/// the next launch is the new version. Downloaded from where the network is: dl.entropinia.com in mainland China,
+/// GitHub elsewhere, each the other's fallback, always checked against the mirror's SHA-256.
 @MainActor
 @Observable
 final class Updater {
@@ -53,8 +54,18 @@ final class Updater {
     func check() async {
         guard state != .downloading, state != .installing, state != .ready else { return }
         state = .checking
-        var found = await Self.fromMirror()
-        if found == nil { found = await Self.fromGitHub() }
+        // Where the network shows up decides where to download from: mainland China → the mirror, elsewhere →
+        // GitHub (the other one if the first doesn't answer). The mirror's checksum is used either way.
+        let mirrored = await Self.fromMirror()
+        var found: Release?
+        if await Self.inMainlandChina() ?? true {
+            found = mirrored
+            if found == nil { found = await Self.fromGitHub() }
+        } else {
+            found = await Self.fromGitHub()
+            if var github = found, let mirrored, mirrored.version == github.version { github.sha256 = mirrored.sha256; found = github }
+            if found == nil { found = mirrored }
+        }
         guard let release = found else {
             state = .failed(String(localized: "暂时连不上更新服务器，稍后再试。"))
             return
@@ -66,6 +77,20 @@ final class Updater {
             available = nil
             state = .upToDate
         }
+    }
+
+    /// Where this network reaches the internet, as the mirror's CDN sees it (Cloudflare's trace on our own domain:
+    /// nothing goes anywhere else). nil when it can't be told; a proxy abroad counts as abroad, since that is the way
+    /// the download would take too.
+    static func inMainlandChina() async -> Bool? {
+        guard let url = URL(string: "https://dl.entropinia.com/cdn-cgi/trace") else { return nil }
+        var request = URLRequest(url: url, timeoutInterval: 6)
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        let loc = String(decoding: data, as: UTF8.self).split(separator: "\n")
+            .first { $0.hasPrefix("loc=") }.map { String($0.dropFirst(4)) }
+        return loc.map { $0 == "CN" }
     }
 
     private static func fromMirror() async -> Release? {
@@ -131,12 +156,14 @@ final class Updater {
                     let (download, _) = try await URLSession.shared.download(from: release.zip)
                     try FileManager.default.moveItem(at: download, to: zip)
                     if let sum = release.sha256, try Self.sha256(of: zip) != sum { throw Failure(String(localized: "下载的文件不完整。")) }
-                } catch where release.zip.host == "dl.entropinia.com" {
-                    // The mirror failed: the same version from GitHub.
-                    guard let fallback = await Self.fromGitHub(), fallback.version == release.version else { throw error }
+                } catch {
+                    // That source failed: the same version from the other one.
+                    let other = release.zip.host == "dl.entropinia.com" ? await Self.fromGitHub() : await Self.fromMirror()
+                    guard let other, other.version == release.version else { throw error }
                     try? FileManager.default.removeItem(at: zip)
-                    let (download, _) = try await URLSession.shared.download(from: fallback.zip)
+                    let (download, _) = try await URLSession.shared.download(from: other.zip)
                     try FileManager.default.moveItem(at: download, to: zip)
+                    if let sum = release.sha256 ?? other.sha256, try Self.sha256(of: zip) != sum { throw Failure(String(localized: "下载的文件不完整。")) }
                 }
                 try Self.run("/usr/bin/ditto", ["-x", "-k", zip.path, folder.path])
                 try? FileManager.default.removeItem(at: zip)
