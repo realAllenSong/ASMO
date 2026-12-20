@@ -238,6 +238,7 @@ struct NoteEditorView: NSViewRepresentable {
             view.engaged = false
             view.setSelectedRange(NSRange(location: 0, length: 0))
             restyle()
+            layOutAll()
             view.undoManager?.removeAllActions()
             view.scroll(.zero)
             outlineNow()
@@ -318,6 +319,20 @@ struct NoteEditorView: NSViewRepresentable {
             }
         }
 
+        /// The whole note laid out, just after it is drawn, so the page is as tall as the note: laid out only as far
+        /// as it was read, a long note's height is a guess and a fast swipe stops at the guessed end (and again further
+        /// down). Lines change and are laid out again as they are written, as before.
+        func layOutAll() {
+            DispatchQueue.main.async { [weak self] in
+                guard let view = self?.view, let layout = view.layoutManager, let container = view.textContainer else { return }
+                #if DEBUG
+                let started = Date.now
+                defer { PerfLog.note("noteLayout", since: started) }
+                #endif
+                layout.ensureLayout(for: container)
+            }
+        }
+
         /// Puts a merged version in the editor, keeping the caret in the line it was in (found again by its words,
         /// nearest where it was, since lines may have come in above it).
         private func adopt(_ text: String) {
@@ -341,6 +356,7 @@ struct NoteEditorView: NSViewRepresentable {
             view.string = text
             styling = false
             restyle()
+            layOutAll()
             view.setSelectedRange(NSRange(location: min(location + min(column, (after[target] as NSString).length), (text as NSString).length), length: 0))
             outlineNow()
         }
