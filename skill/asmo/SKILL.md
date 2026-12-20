@@ -152,6 +152,7 @@ asmo notes                         # every note, by path inside the folder
 asmo notes 个人                    # the notes in one folder
 asmo note 账号                     # a note's Markdown, by name or by path ("个人/账号")
 asmo note k7m29qxa4d               # …or by the permanent id the user copied (「复制笔记 ID」; `id:` in its properties)
+asmo note 长期目标                  # the user's long-term goals and plans, shown above the days every day (not to-dos)
 asmo note write 个人/想法 --new <<'MD'
 ## 一个想法
 - [ ] 先做这个

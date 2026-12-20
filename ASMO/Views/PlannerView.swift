@@ -828,6 +828,9 @@ struct PlannerView: View {
             // The updater's state (and the version it found) to asmo-ed.txt.
             let updater = Updater.shared
             try? "\(updater.state) \(updater.available?.version ?? "-") \(updater.available?.zip.host ?? "-")".write(to: out, atomically: true, encoding: .utf8)
+        } else if command.hasPrefix("goals:") {
+            // "goals:fold" / "goals:open": the 长期目标 card above the days.
+            UserDefaults.standard.set(command == "goals:fold", forKey: "goalsFolded")
         } else if command == "quit" {
             NSApp.terminate(nil)
         } else if command == "days" {
@@ -1573,6 +1576,8 @@ struct PlannerView: View {
                         .background(theme.sheet)
                         .transition(.opacity)
                 } else {
+                VStack(spacing: 0) {
+                GoalsCard(theme: theme, library: noteLibrary, open: { openNote = $0 })
                 // Built only when the days show: a note being written redraws the window, not the days.
                 DayDocumentView(days: documentDays(paperDays), anchor: paperFocus ?? clock.today, jump: paperJump, theme: theme,
                                 actions: documentActions, controller: pageController, organizeRequest: organizeTick,
@@ -1581,6 +1586,7 @@ struct PlannerView: View {
                                     let month = PlanDate(year: day.year, month: day.month)
                                     if paperContentsModel.visible != month { paperContentsModel.visible = month }
                                 }, reachedEnd: { extendPaper() }, endsNear: clock.offset(days: paperAheadDays - 3))
+                }
                     // The light look: the page is white, edge to edge (the sidebar already is the contents; a
                     // margin either side would only take room from the writing).
                     .background(theme.sheet)
