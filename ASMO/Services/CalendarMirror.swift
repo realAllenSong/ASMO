@@ -433,6 +433,16 @@ final class CalendarMirror {
             let task = TaskRecord(title: item.plainTitle.trimmed, note: item.notes.trimmed,
                                   schedule: PlanDate(year: item.year, month: item.month, day: item.day))
             apply(item, to: task)
+            // Written in Reminders the way it would be on the page ("2-3点 开会", "明天 交材料"): read the same way, so
+            // it gets its time (and becomes an event at it on the next pass) and the words without it.
+            if item.kind == .reminder, let day = task.schedule, day.hour == nil {
+                let read = PageLineRead.read(task.title, clock: PageLineRead.clock(CaptureClock(), page: day), day: day)
+                if !read.title.trimmed.isEmpty, read.title != task.title {
+                    task.title = read.title
+                    task.schedule = read.schedule
+                    task.endMinute = read.endMinute
+                }
+            }
             context.insert(task)
             object.url = URL(string: "asmo://mirror/\(task.id.uuidString)")
             try save(object)

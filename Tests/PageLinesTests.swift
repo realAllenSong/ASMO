@@ -142,6 +142,18 @@ struct PageLinesTests {
         #expect(read.title == "交材料")
     }
 
+    // A to-do written in Reminders reads as it would on the page: its time from the start of the words.
+    @Test func aReminderTitleWithATimeRangeReadsAsOnThePage() {
+        let page = PlanDate(year: 2026, month: 12, day: 20)
+        let local = PageLineRead.clock(clock, page: page)
+        let range = PageLineRead.read("2-3点 开会", clock: local, day: page)
+        #expect(range.title == "开会")
+        #expect(range.schedule.minuteOfDay == 14 * 60 && range.schedule.dayOnly == page)
+        #expect(range.endMinute == 15 * 60)
+        let plain = PageLineRead.read("买牛奶", clock: local, day: page)
+        #expect(plain.title == "买牛奶" && plain.schedule == page)
+    }
+
     // Finding 5: the lines under a line that moves to another day.
     @Test func theBlockUnderALineIsItsDeeperLinesUpToTheNextLineAtItsLevel() {
         typealias L = PageLineShape
