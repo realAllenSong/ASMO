@@ -952,6 +952,21 @@ struct PlannerView: View {
             }
             return
         case "sel": if let range = find(rest) { view.setSelectedRange(range) }
+        case "height":
+            // The page's height as laid out so far, then after laying out all of it, and where the scroll is.
+            let shown = view.frame.height
+            if let layout = view.layoutManager, let container = view.textContainer { layout.ensureLayout(for: container) }
+            let clip = view.enclosingScrollView?.contentView.bounds
+            try? "shown=\(Int(shown)) full=\(Int(view.frame.height)) scrollY=\(Int(clip?.minY ?? -1)) visible=\(Int(clip?.height ?? -1))".write(to: out, atomically: true, encoding: .utf8)
+            return
+        case "scrollbottom":
+            // A fast swipe to the end, as far as the page says it goes.
+            if let scroll = view.enclosingScrollView {
+                scroll.contentView.scroll(to: NSPoint(x: 0, y: max(0, view.frame.height - scroll.contentView.bounds.height)))
+                scroll.reflectScrolledClipView(scroll.contentView)
+            }
+            try? "y=\(Int(view.enclosingScrollView?.contentView.bounds.minY ?? -1)) height=\(Int(view.frame.height))".write(to: out, atomically: true, encoding: .utf8)
+            return
         case "caret": if let range = find(rest) { view.setSelectedRange(NSRange(location: NSMaxRange(range), length: 0)) }
         case "line": if let range = find(rest) { view.setSelectedRange(string.paragraphRange(for: range)) }
         case "end": view.setSelectedRange(NSRange(location: storage.length, length: 0))
@@ -1512,7 +1527,6 @@ struct PlannerView: View {
             .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 4)
             Rectangle().fill(theme.line.opacity(0.6)).frame(height: 1)
                 .frame(height: 2, alignment: .top)
-            let days = documentDays(paperDays)
             HStack(spacing: 0) {
                 if !writingFocused {
                     paperRail
@@ -1552,7 +1566,8 @@ struct PlannerView: View {
                         .background(theme.sheet)
                         .transition(.opacity)
                 } else {
-                DayDocumentView(days: days, anchor: paperFocus ?? clock.today, jump: paperJump, theme: theme,
+                // Built only when the days show: a note being written redraws the window, not the days.
+                DayDocumentView(days: documentDays(paperDays), anchor: paperFocus ?? clock.today, jump: paperJump, theme: theme,
                                 actions: documentActions, controller: pageController, organizeRequest: organizeTick,
                                 rebuildRequest: pageRebuild, autofocus: true, minHeight: 600,
                                 scrolls: true, visibleDay: { [paperContentsModel] day in
@@ -1578,8 +1593,13 @@ struct PlannerView: View {
             }
         }
         // Events in the person's own calendars (holidays, flights, invitations), on their days, read only.
-        .task(id: AgendaCalendarRequest(first: paperDays.first, last: paperDays.last, timeZone: clock.calendar.timeZone,
-                                        revision: system.calendarRevision, linkedAnchors: [:])) {
+        // Asked only while the days show (working out the days costs a redraw of every note keystroke otherwise);
+        // the events read last stay meanwhile.
+        .task(id: openNote == nil && !notesHome && !agentsOpen
+                ? AgendaCalendarRequest(first: paperDays.first, last: paperDays.last, timeZone: clock.calendar.timeZone,
+                                        revision: system.calendarRevision, linkedAnchors: [:])
+                : nil) {
+            guard openNote == nil, !notesHome, !agentsOpen else { return }
             if system.calendars.isEmpty, system.canReadEvents { system.refreshCalendars() }
             let result = await system.agendaEvents(on: paperDays, calendar: clock.calendar, linkedAnchors: [:])
             if !Task.isCancelled { journalEvents = result }
