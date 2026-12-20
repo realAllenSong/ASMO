@@ -55,6 +55,7 @@ struct GoalsCard: View {
                     if FileManager.default.fileExists(atPath: url.path) {
                         NoteEditorView(url: url, theme: theme, library: library, outline: outline, controller: nil, open: open)
                             .frame(height: Self.height(for: text))
+                            .clipped()
                     } else {
                         Button { try? library.write("- ", to: url) } label: {
                             Text("写下要每天看到的长期目标和计划：研究、创业、在养成的习惯…")
@@ -67,6 +68,7 @@ struct GoalsCard: View {
                 }
             }
             .background(theme.sidebar.opacity(0.55), in: RoundedRectangle(cornerRadius: 10))
+            .clipShape(RoundedRectangle(cornerRadius: 10))
             .overlay(RoundedRectangle(cornerRadius: 10).stroke(theme.line.opacity(0.8)))
             .frame(maxWidth: 820)
             .padding(.horizontal, 24).padding(.top, 12).padding(.bottom, 4)
