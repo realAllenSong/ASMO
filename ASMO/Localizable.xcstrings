@@ -3749,6 +3749,76 @@
         }
       }
     },
+    "重启以更新" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restart to Update"
+          }
+        }
+      }
+    },
+    "正在更新…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Updating…"
+          }
+        }
+      }
+    },
+    "逐日 %@ 已下载好：重启就是新版本，你的数据不受影响" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ASMO %@ is downloaded: restart to use it. Your data stays as it is."
+          }
+        }
+      }
+    },
+    "暂时连不上更新服务器，稍后再试。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can't reach the update server right now. Try again later."
+          }
+        }
+      }
+    },
+    "下载的文件不完整。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The download is incomplete."
+          }
+        }
+      }
+    },
+    "重启以更新到 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restart to Update to %@"
+          }
+        }
+      }
+    },
+    "%@ 已下载好，重启或退出逐日时装上。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is downloaded and goes in when you restart or quit ASMO."
+          }
+        }
+      }
+    },
     "复制笔记 ID" : {
       "localizations" : {
         "en" : {
