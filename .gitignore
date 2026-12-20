@@ -8,3 +8,7 @@ dist/
 .vscode/
 .codex/
 local.md
+
+# Cloudflare staging (cloudflare/stage.sh)
+.cf-site/
+.wrangler/
