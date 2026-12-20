@@ -824,6 +824,12 @@ struct PlannerView: View {
             // 「复制笔记 ID」 on a note; what was copied goes to asmo-ed.txt.
             noteLibrary.copyID(of: root.appendingPathComponent(String(command.dropFirst(7))))
             try? (NSPasteboard.general.string(forType: .string) ?? "").write(to: out, atomically: true, encoding: .utf8)
+        } else if command == "update" {
+            // The updater's state (and the version it found) to asmo-ed.txt.
+            let updater = Updater.shared
+            try? "\(updater.state) \(updater.available?.version ?? "-") \(updater.available?.zip.host ?? "-")".write(to: out, atomically: true, encoding: .utf8)
+        } else if command == "quit" {
+            NSApp.terminate(nil)
         } else if command == "days" {
             openNote = nil
             sidebarMode = "days"
@@ -1481,6 +1487,7 @@ struct PlannerView: View {
                 HStack(spacing: 8) {
                     homeLeading
                     Spacer()
+                    UpdateBadge(theme: theme)
                     // Find: notes and days (⌘P), top right with the page's other actions, never in the rail.
                     Button { findingNote = true } label: {
                         Image(systemName: "magnifyingglass").font(.system(size: 13, weight: .medium))

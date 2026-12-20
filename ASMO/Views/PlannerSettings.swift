@@ -91,7 +91,8 @@ struct PlannerSettings: View {
                         Text(String(localized: "当前版本 \(Updater.currentVersion)")).font(.subheadline)
                         Spacer()
                         if let release = updater.available {
-                            Button(String(localized: "更新到 \(release.version)")) { updater.install() }
+                            Button(updater.state == .ready ? String(localized: "重启以更新到 \(release.version)")
+                                                            : String(localized: "更新到 \(release.version)")) { updater.install() }
                                 .buttonStyle(PlannerActionStyle(theme: theme))
                         } else {
                             Button("检查更新") { Task { await updater.check() } }
@@ -289,6 +290,7 @@ struct PlannerSettings: View {
         case .upToDate: String(localized: "已经是最新版本。")
         case .downloading: String(localized: "正在下载新版本…")
         case .installing: String(localized: "正在安装，逐日会重新打开。")
+        case .ready: updater.available.map { String(localized: "\($0.version) 已下载好，重启或退出逐日时装上。") }
         case .failed(let reason): reason
         case .idle: updater.available.map { String(localized: "新版本 \($0.version) 可以安装。") }
         }

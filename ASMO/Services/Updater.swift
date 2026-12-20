@@ -3,9 +3,10 @@ import AppKit
 import Observation
 import SwiftUI
 
-/// Updates from GitHub Releases, like ThunderTalk: a check shortly after launch, a prompt when a newer version is
-/// out, and "Update now" downloads the zip, checks it is signed by the same developer, swaps the app in place and
-/// reopens it.
+/// Updates the way Claude and ChatGPT's Mac apps do: a quiet check shortly after launch and every few hours, the new
+/// version downloaded and checked in the background (same developer's signature, the mirror's checksum), then a small
+/// 「重启以更新」 at the top right that swaps it in and reopens at once. Not clicked, it goes in when 逐日 quits, so
+/// the next launch is the new version. Read from dl.entropinia.com first (fast in mainland China), GitHub otherwise.
 @MainActor
 @Observable
 final class Updater {
@@ -14,40 +15,78 @@ final class Updater {
         var zip: URL
         var page: URL
         var notes: String
+        /// The mirror says what the zip's SHA-256 is; GitHub doesn't.
+        var sha256: String?
     }
 
     enum State: Equatable {
         case idle, checking, upToDate, downloading, installing
+        /// Downloaded and checked: one click (or quitting) puts it in.
+        case ready
         case failed(String)
     }
 
     static let shared = Updater()
     static let releasesAPI = URL(string: "https://api.github.com/repos/realAllenSong/ASMO/releases/latest")!
+    static let mirror = URL(string: "https://dl.entropinia.com/asmo/latest.json")!
 
     var available: Release?
     var state: State = .idle
-    /// The prompt for this release was answered "Later" (until the next launch).
-    var postponed = false
+    /// The new app, downloaded and checked, waiting to be put in.
+    private var staged: URL?
+    private var swapping = false
 
     static var currentVersion: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0" }
 
-    /// Shortly after launch, then once a day while the app stays open.
+    /// Shortly after launch, then every four hours while the app stays open. A newer version downloads on its own.
     func checkInBackground() {
         Task {
             try? await Task.sleep(for: .seconds(8))
             while !Task.isCancelled {
                 await check()
-                // Test runs only (`--args -asmoInstallUpdate YES`): install without the prompt.
-                if available != nil, UserDefaults.standard.bool(forKey: "asmoInstallUpdate") { install() }
-                try? await Task.sleep(for: .seconds(24 * 3600))
+                if available != nil, staged == nil { prepare() }
+                try? await Task.sleep(for: .seconds(4 * 3600))
             }
         }
     }
 
     func check() async {
-        guard state != .downloading, state != .installing else { return }
+        guard state != .downloading, state != .installing, state != .ready else { return }
         state = .checking
-        var request = URLRequest(url: Self.releasesAPI, timeoutInterval: 15)
+        var found = await Self.fromMirror()
+        if found == nil { found = await Self.fromGitHub() }
+        guard let release = found else {
+            state = .failed(String(localized: "暂时连不上更新服务器，稍后再试。"))
+            return
+        }
+        if Self.isNewer(release.version, than: Self.currentVersion) {
+            available = release
+            state = .idle
+        } else {
+            available = nil
+            state = .upToDate
+        }
+    }
+
+    private static func fromMirror() async -> Release? {
+        var request = URLRequest(url: mirror, timeoutInterval: 15)
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let body = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let version = body["version"] as? String,
+              let assets = body["assets"] as? [String: [String: Any]],
+              let asset = assets.first(where: { $0.key.hasSuffix("-macOS.zip") })?.value,
+              let zip = (asset["url"] as? String).flatMap(URL.init(string:)),
+              zip.host == "dl.entropinia.com" else { return nil }
+        let page = (body["html_url"] as? String).flatMap(URL.init(string:))
+            ?? URL(string: "https://github.com/realAllenSong/ASMO/releases/latest")!
+        let sum = (asset["sha256"] as? String).flatMap { $0.count == 64 ? $0.lowercased() : nil }
+        return Release(version: version, zip: zip, page: page, notes: "", sha256: sum)
+    }
+
+    private static func fromGitHub() async -> Release? {
+        var request = URLRequest(url: releasesAPI, timeoutInterval: 15)
         request.setValue("ASMO-Updater", forHTTPHeaderField: "User-Agent")
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         guard let (data, response) = try? await URLSession.shared.data(for: request),
@@ -57,18 +96,9 @@ final class Updater {
               let assets = body["assets"] as? [[String: Any]],
               let zip = assets.compactMap({ ($0["browser_download_url"] as? String).flatMap(URL.init(string:)) })
                   .first(where: { $0.lastPathComponent.hasSuffix("-macOS.zip") }),
-              let page = (body["html_url"] as? String).flatMap(URL.init(string:)) else {
-            state = .failed(String(localized: "暂时连不上 GitHub，稍后再试。"))
-            return
-        }
-        let version = tag.trimmingCharacters(in: CharacterSet(charactersIn: "vV"))
-        if Self.isNewer(version, than: Self.currentVersion) {
-            available = Release(version: version, zip: zip, page: page, notes: body["body"] as? String ?? "")
-            state = .idle
-        } else {
-            available = nil
-            state = .upToDate
-        }
+              let page = (body["html_url"] as? String).flatMap(URL.init(string:)) else { return nil }
+        return Release(version: tag.trimmingCharacters(in: CharacterSet(charactersIn: "vV")), zip: zip, page: page,
+                       notes: body["body"] as? String ?? "", sha256: nil)
     }
 
     static func isNewer(_ remote: String, than local: String) -> Bool {
@@ -80,40 +110,81 @@ final class Updater {
         return false
     }
 
-    /// Downloads, checks and installs the release, then quits so the new version can open.
-    func install() {
-        guard let release = available else { return }
-        // A build from source (no developer signature) can't be swapped safely: show the release instead.
-        guard let team = Self.teamIdentifier(of: Bundle.main.bundleURL) else {
-            NSWorkspace.shared.open(release.page)
-            return
-        }
-        let target = Bundle.main.bundleURL
-        guard FileManager.default.isWritableFile(atPath: target.deletingLastPathComponent().path) else {
-            NSWorkspace.shared.open(release.page)
-            return
-        }
+    /// Where it can be put in by itself: a build signed by the developer, in a folder 逐日 may write to.
+    private var canSwap: Bool {
+        Self.teamIdentifier(of: Bundle.main.bundleURL) != nil
+            && FileManager.default.isWritableFile(atPath: Bundle.main.bundleURL.deletingLastPathComponent().path)
+    }
+
+    /// Downloads and checks the release in the background; when it's done, 「重启以更新」 shows.
+    func prepare() {
+        guard let release = available, staged == nil, state != .downloading else { return }
+        guard let team = Self.teamIdentifier(of: Bundle.main.bundleURL), canSwap else { return }
         state = .downloading
         Task {
             do {
                 let folder = AppPaths.caches.appendingPathComponent("updates/\(release.version)", isDirectory: true)
                 try? FileManager.default.removeItem(at: folder)
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                let (download, _) = try await URLSession.shared.download(from: release.zip)
                 let zip = folder.appendingPathComponent("ASMO.zip")
-                try FileManager.default.moveItem(at: download, to: zip)
+                do {
+                    let (download, _) = try await URLSession.shared.download(from: release.zip)
+                    try FileManager.default.moveItem(at: download, to: zip)
+                    if let sum = release.sha256, try Self.sha256(of: zip) != sum { throw Failure(String(localized: "下载的文件不完整。")) }
+                } catch where release.zip.host == "dl.entropinia.com" {
+                    // The mirror failed: the same version from GitHub.
+                    guard let fallback = await Self.fromGitHub(), fallback.version == release.version else { throw error }
+                    try? FileManager.default.removeItem(at: zip)
+                    let (download, _) = try await URLSession.shared.download(from: fallback.zip)
+                    try FileManager.default.moveItem(at: download, to: zip)
+                }
                 try Self.run("/usr/bin/ditto", ["-x", "-k", zip.path, folder.path])
+                try? FileManager.default.removeItem(at: zip)
                 let fresh = folder.appendingPathComponent("ASMO.app")
                 guard FileManager.default.fileExists(atPath: fresh.path) else { throw Failure(String(localized: "下载的文件里没有 逐日。")) }
                 try Self.run("/usr/bin/codesign", ["--verify", "--deep", "--strict", fresh.path])
                 guard Self.teamIdentifier(of: fresh) == team else { throw Failure(String(localized: "新版本的签名和当前的不一致，已停止更新。")) }
-                state = .installing
-                try Self.swapAndReopen(target: target, fresh: fresh)
-                NSApp.terminate(nil)
+                staged = fresh
+                state = .ready
             } catch {
                 state = .failed((error as? Failure)?.message ?? error.localizedDescription)
             }
         }
+    }
+
+    /// 「重启以更新」: the downloaded version goes in and opens now. Before it's downloaded (Settings), it downloads
+    /// first; a build that can't be swapped opens the release page.
+    func install() {
+        guard let release = available else { return }
+        guard canSwap else { NSWorkspace.shared.open(release.page); return }
+        guard let staged else { prepare(); return }
+        state = .installing
+        do {
+            try Self.swap(target: Bundle.main.bundleURL, fresh: staged, reopen: true)
+            swapping = true
+            NSApp.terminate(nil)
+        } catch {
+            state = .failed(error.localizedDescription)
+        }
+    }
+
+    /// 逐日 is quitting with a downloaded version waiting: it goes in now, and the next launch is the new version.
+    func installOnQuit() {
+        guard !swapping, let staged else { return }
+        swapping = true
+        try? Self.swap(target: Bundle.main.bundleURL, fresh: staged, reopen: false)
+    }
+
+    private static func sha256(of file: URL) throws -> String {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/shasum")
+        process.arguments = ["-a", "256", file.path]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        try process.run()
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        return String(decoding: data, as: UTF8.self).split(separator: " ").first.map(String.init)?.lowercased() ?? ""
     }
 
     private struct Failure: Error {
@@ -122,8 +193,8 @@ final class Updater {
     }
 
     /// A small script waits for this app to quit, moves the new one into place (the old one comes back if that
-    /// fails), clears the download quarantine and opens it.
-    private static func swapAndReopen(target: URL, fresh: URL) throws {
+    /// fails), clears the download quarantine and, for 「重启以更新」, opens it.
+    private static func swap(target: URL, fresh: URL, reopen: Bool) throws {
         let quote = { (path: String) in "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'" }
         let old = target.path + ".old"
         let script = """
@@ -136,7 +207,7 @@ final class Updater {
         fi
         /usr/bin/xattr -dr com.apple.quarantine \(quote(target.path)) 2>/dev/null
         /bin/rm -rf \(quote(fresh.deletingLastPathComponent().path))
-        /usr/bin/open \(quote(target.path))
+        \(reopen ? "/usr/bin/open " + quote(target.path) : "")
         """
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/bash")
@@ -166,18 +237,28 @@ final class Updater {
     }
 }
 
-/// The prompt shown when a newer version is out.
-struct UpdatePrompt: ViewModifier {
+/// 「重启以更新」, top right, once a new version is downloaded and checked: a click puts it in and reopens 逐日.
+struct UpdateBadge: View {
+    let theme: PlannerTheme
     @State private var updater = Updater.shared
 
-    func body(content: Content) -> some View {
-        content.alert(String(localized: "逐日 \(updater.available?.version ?? "") 已发布"),
-                      isPresented: Binding(get: { updater.available != nil && !updater.postponed && updater.state == .idle },
-                                           set: { if !$0 { updater.postponed = true } })) {
-            Button(String(localized: "立即更新")) { updater.install() }
-            Button(String(localized: "稍后"), role: .cancel) { updater.postponed = true }
-        } message: {
-            Text(String(localized: "更新会下载新版本、替换当前的 逐日 并重新打开。你的数据不受影响。"))
+    var body: some View {
+        if updater.state == .ready || updater.state == .installing, let release = updater.available {
+            Button { updater.install() } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "arrow.down.circle.fill").font(.system(size: 12, weight: .semibold))
+                    Text(updater.state == .installing ? String(localized: "正在更新…") : String(localized: "重启以更新"))
+                        .font(.system(size: 12, weight: .medium))
+                }
+                .foregroundStyle(theme.accent)
+                .padding(.horizontal, 10).frame(height: 26)
+                .background(theme.accent.opacity(0.12), in: Capsule())
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .disabled(updater.state == .installing)
+            .help(String(localized: "逐日 \(release.version) 已下载好：重启就是新版本，你的数据不受影响"))
+            .transition(.opacity)
         }
     }
 }

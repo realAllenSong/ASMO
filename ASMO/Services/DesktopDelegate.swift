@@ -11,6 +11,11 @@ final class DesktopDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { true }
 
+    /// A downloaded update goes in as 逐日 quits; the next launch is the new version.
+    func applicationWillTerminate(_ notification: Notification) {
+        MainActor.assumeIsolated { Updater.shared.installOnQuit() }
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         if let iconName = Bundle.main.object(forInfoDictionaryKey: "CFBundleIconFile") as? String,
            let url = Bundle.main.url(forResource: iconName, withExtension: "icns"),

@@ -74,7 +74,6 @@ struct ASMOApp: App {
                     .preferredColorScheme(look)
                     #if os(macOS)
                     .frame(minWidth: 720, minHeight: 540)
-                    .modifier(UpdatePrompt())
                     #endif
             case .failure(let error):
                 ContentUnavailableView("无法打开待办", systemImage: "externaldrive.badge.exclamationmark",
