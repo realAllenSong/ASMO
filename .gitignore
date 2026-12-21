@@ -12,3 +12,4 @@ local.md
 # Cloudflare staging (cloudflare/stage.sh)
 .cf-site/
 .wrangler/
+__pycache__/

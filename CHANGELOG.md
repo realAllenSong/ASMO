@@ -2,6 +2,10 @@
 
 Every release of ASMO (逐日), newest first. Downloads are on [GitHub Releases](https://github.com/realAllenSong/ASMO/releases). 中文版：[CHANGELOG.zh.md](CHANGELOG.zh.md)
 
+## 2.15.1 · 2026-12-21
+
+- Updates in mainland China come from ModelScope first, then the China mirror, then GitHub; everywhere else GitHub first. All three are asked and the newest version any of them has wins, and every download is still checked against its SHA-256 and the developer's signature.
+
 ## 2.15 · 2026-12-21
 
 - 长期目标 (long-term goals) sit at the top of today, above its date. Folded, they're one line of names; opened, each goal with its steps, in two even columns (three on a wide window), with a long goal folding past ten steps. Click any of it to write it right there, with bullets and Tab; click outside or press esc when done. They're kept in one note, 长期目标.md, which agents can read and change with `asmo note 长期目标`.

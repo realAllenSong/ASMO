@@ -2,6 +2,10 @@
 
 逐日（ASMO）的每个版本，新的在前。下载在 [GitHub Releases](https://github.com/realAllenSong/ASMO/releases)。English: [CHANGELOG.md](CHANGELOG.md)
 
+## 2.15.1 · 2026-12-21
+
+- 中国大陆的更新先从魔搭（ModelScope）下载，再到国内镜像，最后 GitHub；其他地方先走 GitHub。三处都会问，取其中最新的版本；每次下载照样核对 SHA-256 和开发者签名。
+
 ## 2.15 · 2026-12-21
 
 - 长期目标放在今天的最上面、日期之上。收起时是一行目标名；展开后每个目标带着它的每一步，分两栏排得一样高（窗口很宽时三栏），超过十步的目标会把后面的收起来。点任何一处就直接在那里改，圆点和 Tab 都能用；点外面或按 esc 就好。它们存在一篇笔记 长期目标.md 里，agent 用 `asmo note 长期目标` 就能读和改。
