@@ -120,18 +120,65 @@ struct GoalsSection: View {
         .frame(height: 34)
     }
 
-    /// The goals side by side (two columns when there's room), each with its steps; laid out the same every time.
+    /// The goals in two columns when there's room, packed like a page of notes: the columns come out as even as
+    /// they can (by how tall each goal's title and steps are at the column's width), each keeping the goals' order,
+    /// so a long goal beside short ones leaves no hole, however much is written under any of them.
     private func grid(_ goals: [Goal]) -> some View {
-        let columns = width - DocScrollView.gutter - 20 >= 560 ? 2 : 1
-        let rows = stride(from: 0, to: goals.count, by: columns).map { Array(goals[$0..<min($0 + columns, goals.count)]) }
-        return Grid(alignment: .topLeading, horizontalSpacing: 28, verticalSpacing: 18) {
-            ForEach(rows.indices, id: \.self) { index in
-                GridRow {
-                    ForEach(rows[index]) { goal in goalView(goal).frame(maxWidth: .infinity, alignment: .topLeading) }
-                    if rows[index].count < columns { Color.clear.gridCellUnsizedAxes([.horizontal, .vertical]) }
+        let room = width - DocScrollView.gutter - 20
+        let columns = room >= 560 ? 2 : 1
+        let columnWidth = (room - CGFloat(columns - 1) * 28) / CGFloat(columns)
+        let placed = Self.columns(goals, count: columns) { Self.estimatedHeight($0, width: columnWidth) }
+        return HStack(alignment: .top, spacing: 28) {
+            ForEach(placed.indices, id: \.self) { column in
+                VStack(alignment: .leading, spacing: 18) {
+                    ForEach(placed[column]) { goal in goalView(goal) }
                 }
+                .frame(maxWidth: .infinity, alignment: .topLeading)
             }
         }
+    }
+
+    /// Splits the goals into columns, each in the goals' order: two columns as even as possible (every split tried
+    /// up to 14 goals; ties go to the one reading most like the list, left first), more or many goals by putting
+    /// each under the shortest column so far.
+    static func columns(_ goals: [Goal], count: Int, height: (Goal) -> CGFloat) -> [[Goal]] {
+        guard count > 1, !goals.isEmpty else { return [goals] }
+        let heights = goals.map(height)
+        if count == 2, goals.count <= 14 {
+            var best: (tallest: CGFloat, order: Int, mask: Int) = (.infinity, .max, 0)
+            for mask in 0..<(1 << goals.count) where mask & 1 == 0 {
+                var left: CGFloat = 0, right: CGFloat = 0, order = 0
+                for index in goals.indices {
+                    if mask & (1 << index) == 0 { left += heights[index] } else { right += heights[index]; order += index }
+                }
+                let tallest = max(left, right)
+                if tallest < best.tallest - 0.5 || (abs(tallest - best.tallest) <= 0.5 && order < best.order) {
+                    best = (tallest, order, mask)
+                }
+            }
+            return [goals.indices.filter { best.mask & (1 << $0) == 0 }.map { goals[$0] },
+                    goals.indices.filter { best.mask & (1 << $0) != 0 }.map { goals[$0] }]
+        }
+        var placed: [[Goal]] = Array(repeating: [], count: count)
+        var sums = Array(repeating: CGFloat(0), count: count)
+        for (index, goal) in goals.enumerated() {
+            let shortest = sums.indices.min { sums[$0] < sums[$1] } ?? 0
+            placed[shortest].append(goal)
+            sums[shortest] += heights[index]
+        }
+        return placed
+    }
+
+    /// About how tall a goal comes out at a width: its title, then each step's lines (a CJK character about one
+    /// em, other characters about half), and the space after it.
+    static func estimatedHeight(_ goal: Goal, width: CGFloat) -> CGFloat {
+        var height: CGFloat = 22 + 18
+        for step in goal.steps {
+            let room = max(80, width - 16 - CGFloat(max(0, step.depth - 1)) * 12)
+            let ems = step.text.unicodeScalars.reduce(CGFloat(0)) { $0 + ($1.value > 0x2E80 ? 1 : 0.55) }
+            height += max(1, ceil(ems * 12.5 / room)) * 17 + 4
+        }
+        return height
     }
 
     private func goalView(_ goal: Goal) -> some View {
