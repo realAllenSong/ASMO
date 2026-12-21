@@ -75,7 +75,7 @@
 - **`asmo` 命令：** 以上全部都可以从命令行完成，返回 JSON，也能一次导入几年的页面（`asmo page import`）。agent 操作时，打开的窗口会实时更新。
 - **Markdown 页面：** agent 用 Markdown 写笔记：标题、强调、链接、列表、勾选框、引用、表格、代码块、图片（本地路径或网址），以及 mermaid 图表，由 app 自带的 mermaid 绘制。
 - **撤销：** `asmo undo` 撤回 agent 的上一次修改，可以连续撤回，直到 app 重启为止。
-- **自动更新：** 新版本点一下就装好：逐日检查 GitHub Releases，并原地替换自己。
+- **自动更新：** 新版本点一下就装好：逐日在国内检查我们的镜像，其他地区检查 GitHub Releases，然后原地替换自己。
 - **中文和英文：** 界面跟随系统，也可以在设置里选语言。你写的内容不会被翻译。
 - **隐私：** 数据是你 Mac 上的一个本地文件。逐日没有服务器，也没有账号；到其他设备的内容走的是你自己 iCloud 里的日历和提醒事项。
 
@@ -93,14 +93,14 @@ brew install --cask realallensong/tap/asmo
 
 或者手动：
 
-1. 从 [Releases](https://github.com/realAllenSong/ASMO/releases/latest) 下载 `ASMO-v….zip`，解压后把 **逐日** 拖进「应用程序」。它用 Developer ID 签名，并经过 Apple 公证。
+1. 从[官网](https://asmo.entropinia.com/?lang=zh)（国内走魔搭，其他地区走 dl.entropinia.com）或 [Releases](https://github.com/realAllenSong/ASMO/releases/latest) 下载 `ASMO-v….zip`，解压后把 **逐日** 拖进「应用程序」。它用 Developer ID 签名，并经过 Apple 公证。
 2. 打开它。就这样。
 
 打开时，逐日会自己连好这台 Mac 上的助手：把 `asmo` 命令放到 `~/.local/bin`，给 Claude Code 和 Codex 装上 skill（已安装时），并把 MCP 服务注册到 Claude 桌面版（已安装时；重启一次 Claude 桌面版即可加载）。**设置 ▸ AI 助手** 里能看到哪些已经连上。
 
 ## 更新
 
-逐日打开后不久、以及之后每四小时检查一次新版本：中国大陆从国内镜像，其他地方从 GitHub Releases，互为备用。有新版本时在后台下载并校验（和公布的 SHA-256 一致，并且由同一位开发者签名），然后右上角出现 **重启以更新**：点一下马上换成新版本，或者继续用，退出时自动装上。**设置 ▸ 更新** 里也有 **检查更新**。你的数据保存在 `~/Library/Application Support/ASMO`，更新不会动它。
+逐日打开后不久、以及之后每四小时检查一次新版本：中国大陆从国内镜像（魔搭，其次 dl.entropinia.com），其他地方从 GitHub Releases，互为备用。有新版本时在后台下载并校验（和公布的 SHA-256 一致，并且由同一位开发者签名），然后右上角出现 **重启以更新**：点一下马上换成新版本，或者继续用，退出时自动装上。**设置 ▸ 更新** 里也有 **检查更新**。你的数据保存在 `~/Library/Application Support/ASMO`，更新不会动它。
 
 ### 从源码构建
 
@@ -246,7 +246,7 @@ JSON 格式（除 `sessions` 和每个会话的 `id` 外都可以省略）：
 
 ## 隐私
 
-逐日自己只发起两种网络请求：向 GitHub Releases 检查更新，以及你粘贴链接时加载预览。日历和提醒事项的同步由 macOS（EventKit）完成，去往存放「逐日」日历和列表的账户，通常是你的 iCloud；可以用 `asmo mirror off` 关掉。页面里用网址引用的图片，由 `asmo` 命令在你的 Mac 上下载。你的 agent 把什么内容发给它的服务商，是你和那个 agent 之间的事；逐日只接收命令。
+逐日自己只发起两种网络请求：检查更新（GitHub Releases，以及我们的镜像 dl.entropinia.com 和 modelscope.cn），以及你粘贴链接时加载预览。日历和提醒事项的同步由 macOS（EventKit）完成，去往存放「逐日」日历和列表的账户，通常是你的 iCloud；可以用 `asmo mirror off` 关掉。页面里用网址引用的图片，由 `asmo` 命令在你的 Mac 上下载。你的 agent 把什么内容发给它的服务商，是你和那个 agent 之间的事；逐日只接收命令。
 
 ## 常见问题
 

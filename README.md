@@ -75,7 +75,7 @@ The `asmo` command is the other way in. Any agent that can run a shell command (
 - **The `asmo` command:** everything above from the command line, with JSON answers, including importing years of pages at once (`asmo page import`). Open windows update while the agent works.
 - **Markdown pages:** agents write notes as Markdown: headings, emphasis, links, lists, checkboxes, quotes, tables, code blocks, pictures by file path or URL, and mermaid diagrams drawn by a copy of mermaid that ships in the app.
 - **Undo:** `asmo undo` takes back the last change an agent made, and the one before it, until the app is restarted.
-- **Updates itself:** a new version is one click: ASMO checks GitHub Releases and swaps itself in place.
+- **Updates itself:** a new version is one click: ASMO checks our mirrors in mainland China and GitHub Releases elsewhere, then swaps itself in place.
 - **English and Chinese:** the interface follows your Mac, or pick a language in Settings. What you write is never translated.
 - **Private:** your data is a local file on your Mac. ASMO has no server or account; what reaches your other devices goes through your own iCloud Calendar and Reminders.
 
@@ -93,14 +93,14 @@ brew install --cask realallensong/tap/asmo
 
 Or by hand:
 
-1. Download `ASMO-v….zip` from [Releases](https://github.com/realAllenSong/ASMO/releases/latest), unzip it and move **ASMO** to Applications. It is signed with a Developer ID and notarized by Apple.
+1. Download `ASMO-v….zip` from the [website](https://asmo.entropinia.com/) (ModelScope in mainland China, dl.entropinia.com elsewhere) or [Releases](https://github.com/realAllenSong/ASMO/releases/latest), unzip it and move **ASMO** to Applications. It is signed with a Developer ID and notarized by Apple.
 2. Open it. That's all.
 
 When it opens, ASMO connects the assistants on your Mac by itself: it puts the `asmo` command in `~/.local/bin`, gives Claude Code and Codex the skill (when they are installed), and registers its MCP server with the Claude desktop app (when it is installed; restart that app once to load it). **Settings ▸ AI assistants** shows what is connected.
 
 ## Updates
 
-ASMO checks for a new version shortly after it opens and every four hours, from the mirror in mainland China and from GitHub Releases elsewhere (each the other's fallback). A newer version is downloaded in the background and checked: the same SHA-256 as published, and signed by the same developer. Then **重启以更新** (Restart to Update) appears at the top right; click it to restart into the new version now, or just keep working and it is installed when you quit. **Settings ▸ Updates** has **Check for Updates**. Your data stays in `~/Library/Application Support/ASMO` and is not touched by an update.
+ASMO checks for a new version shortly after it opens and every four hours, from our mirrors in mainland China (ModelScope, then dl.entropinia.com) and from GitHub Releases elsewhere (each the other's fallback). A newer version is downloaded in the background and checked: the same SHA-256 as published, and signed by the same developer. Then **重启以更新** (Restart to Update) appears at the top right; click it to restart into the new version now, or just keep working and it is installed when you quit. **Settings ▸ Updates** has **Check for Updates**. Your data stays in `~/Library/Application Support/ASMO` and is not touched by an update.
 
 ### Build from source
 
@@ -246,7 +246,7 @@ The JSON (every field but `sessions` and each session's `id` may be left out):
 
 ## Privacy
 
-ASMO makes two kinds of network requests of its own: the update check to GitHub Releases, and a preview when you paste a link. Calendar and Reminders sync goes through macOS (EventKit) to whatever account holds the 逐日 calendar and list, normally your iCloud; you can turn it off with `asmo mirror off`. Pictures referenced by URL in a page are downloaded by the `asmo` command on your Mac. Whatever your agent sends to its own provider is between you and that agent; ASMO only receives the commands.
+ASMO makes two kinds of network requests of its own: the update check (GitHub Releases and our mirrors dl.entropinia.com and modelscope.cn), and a preview when you paste a link. Calendar and Reminders sync goes through macOS (EventKit) to whatever account holds the 逐日 calendar and list, normally your iCloud; you can turn it off with `asmo mirror off`. Pictures referenced by URL in a page are downloaded by the `asmo` command on your Mac. Whatever your agent sends to its own provider is between you and that agent; ASMO only receives the commands.
 
 ## Troubleshooting
 
