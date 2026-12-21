@@ -858,6 +858,15 @@ struct PlannerView: View {
             sidebarMode = "days"
         } else if command.hasPrefix("find:") {
             noteOutline.find?(String(command.dropFirst(5)))
+        } else if command.hasPrefix("swapscript:") {
+            // "swapscript:<target>|<fresh>|<updates>|<pid>|<reopen 0/1>": the update's swap script, for testing on fakes.
+            let p = String(command.dropFirst(11)).components(separatedBy: "|")
+            if p.count == 5 {
+                let script = Updater.swapScript(waitFor: Int32(p[3]) ?? 0, target: URL(fileURLWithPath: p[0]),
+                                                fresh: URL(fileURLWithPath: p[1]), reopen: p[4] == "1",
+                                                updates: URL(fileURLWithPath: p[2]))
+                try? script.write(to: AppPaths.caches.appendingPathComponent("asmo-swap.sh"), atomically: true, encoding: .utf8)
+            }
         } else if command == "whatsnew-close" {
             closePanel()
         } else if command == "whatsnew-settings" {

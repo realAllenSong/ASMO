@@ -10,6 +10,7 @@ Every release of ASMO (逐日), newest first. Downloads are on [GitHub Releases]
 
 ### Changes
 - The first launch of a newer version shows a small 「Updated to 2.16」 with the release's highlights, a link to the full changelog and one OK button. It waits while you're writing in focus mode or typing, shows once, and skipped versions are combined, newest first. A fresh install shows nothing. The lines are in the app's language and come with the app, so they show offline.
+- An update keeps the version before it. If the new one doesn't start, the old one goes back by itself, says so in Settings, and that version isn't offered again (the next one is).
 
 ## 2.15.1 · 2026-12-21
 

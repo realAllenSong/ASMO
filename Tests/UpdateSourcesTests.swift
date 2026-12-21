@@ -130,4 +130,11 @@ struct UpdateSourcesTests {
         #expect(!UpdateSources.inMainlandChina(traceCountry: nil, timeZone: "Asia/Hong_Kong"))
         #expect(!UpdateSources.inMainlandChina(traceCountry: nil, timeZone: "America/New_York"))
     }
+
+    @Test func aVersionThatWasRolledBackIsNotOfferedAgainButTheNextOneIs() {
+        #expect(UpdateSources.shouldOffer("2.16", current: "2.15.1", rolledBack: nil))
+        #expect(!UpdateSources.shouldOffer("2.16", current: "2.15.1", rolledBack: "2.16"))
+        #expect(UpdateSources.shouldOffer("2.16.1", current: "2.15.1", rolledBack: "2.16"))
+        #expect(!UpdateSources.shouldOffer("2.15.1", current: "2.15.1", rolledBack: nil))
+    }
 }

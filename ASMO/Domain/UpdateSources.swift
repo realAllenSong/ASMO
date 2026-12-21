@@ -148,6 +148,14 @@ public enum UpdateSources {
             downloads: ordered.map { .init(source: $0.source, zip: $0.zip, sha256: $0.sha256 ?? shared) })
     }
 
+    /// Whether to offer `version`: newer than what runs, and newer than a version that was rolled back because it
+    /// didn't start (that one isn't offered again; the next release is).
+    public static func shouldOffer(_ version: String, current: String, rolledBack: String?) -> Bool {
+        guard isNewer(version, than: current) else { return false }
+        guard let rolledBack else { return true }
+        return isNewer(version, than: rolledBack)
+    }
+
     /// Whether `remote` (e.g. "2.15") is a later version than `local` ("2.9" is older; "2.15.0" equals "2.15").
     public static func isNewer(_ remote: String, than local: String) -> Bool {
         let a = remote.split(separator: ".").map { Int($0) ?? 0 }, b = local.split(separator: ".").map { Int($0) ?? 0 }

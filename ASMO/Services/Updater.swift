@@ -66,7 +66,7 @@ final class Updater {
             state = .failed(String(localized: "暂时连不上更新服务器，稍后再试。"))
             return
         }
-        if Self.isNewer(pick.version, than: Self.currentVersion) {
+        if UpdateSources.shouldOffer(pick.version, current: Self.currentVersion, rolledBack: Self.rolledBackVersion) {
             available = Release(version: pick.version, page: pick.page, notes: pick.notes, downloads: pick.downloads)
             state = .idle
         } else {
@@ -195,27 +195,98 @@ final class Updater {
         init(_ message: String) { self.message = message }
     }
 
-    /// A small script waits for this app to quit, moves the new one into place (the old one comes back if that
-    /// fails), clears the download quarantine and, for 「重启以更新」, opens it.
+    // MARK: Rollback
+
+    /// Where the version before an update is kept, and the notes the swap and the new version leave each other.
+    static var updatesFolder: URL { AppPaths.support.appendingPathComponent("Updates", isDirectory: true) }
+    static var previousApp: URL { updatesFolder.appendingPathComponent("previous/ASMO.app", isDirectory: true) }
+    static func startedFile(_ version: String) -> URL { updatesFolder.appendingPathComponent("started-\(version)") }
+    static var rolledBackFile: URL { updatesFolder.appendingPathComponent("rolled-back") }
+    static let rolledBackKey = "updateRolledBack"
+
+    /// A version that was put back because it didn't start: not offered again (a later one is).
+    static var rolledBackVersion: String? { UserDefaults.standard.string(forKey: rolledBackKey) }
+
+    /// Called once 逐日 is up: the update that brought this version worked, so the swap stops waiting to put the old
+    /// one back. A note left by a rollback is read here too (this is then the old version, back again).
+    static func launched() {
+        try? FileManager.default.createDirectory(at: updatesFolder, withIntermediateDirectories: true)
+        let mine = startedFile(currentVersion)
+        for old in (try? FileManager.default.contentsOfDirectory(at: updatesFolder, includingPropertiesForKeys: nil)) ?? []
+        where old.lastPathComponent.hasPrefix("started-") && old != mine { try? FileManager.default.removeItem(at: old) }
+        try? Data().write(to: mine)
+        if let note = try? String(contentsOf: rolledBackFile, encoding: .utf8) {
+            let version = note.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !version.isEmpty { UserDefaults.standard.set(version, forKey: rolledBackKey) }
+            try? FileManager.default.removeItem(at: rolledBackFile)
+            if !version.isEmpty { shared.state = .failed(String(localized: "\(version) 没能正常打开，已经退回到 \(currentVersion)。")) }
+        }
+    }
+
+    /// `--asmo-selfcheck`: the swap runs the new app this way before trusting it. Reaching here means it loaded
+    /// (signature, libraries, the Swift runtime); its resources must be there too. Exits before any window or data.
+    static func selfCheckIfAsked() {
+        guard CommandLine.arguments.contains("--asmo-selfcheck") else { return }
+        let needed = ["WhatsNew.json", "Excalidraw.bundle"]
+        let ok = needed.allSatisfy { Bundle.main.url(forResource: $0, withExtension: nil) != nil }
+            && Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") != nil
+        exit(ok ? 0 : 3)
+    }
+
+    /// A small script waits for this app to quit and puts the new one in, keeping this one as the previous version.
+    /// The new one must pass `--asmo-selfcheck`; for 「重启以更新」 it is opened and must also say it started
+    /// (`launched()`) within 90 s, or die trying. If either fails, the previous version goes back (and is opened
+    /// again if the new one was to be), with a note so it doesn't offer that version again.
     private static func swap(target: URL, fresh: URL, reopen: Bool) throws {
-        let quote = { (path: String) in "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'" }
-        let old = target.path + ".old"
-        let script = """
-        while /bin/kill -0 \(ProcessInfo.processInfo.processIdentifier) 2>/dev/null; do /bin/sleep 0.2; done
-        /bin/rm -rf \(quote(old))
-        if /bin/mv \(quote(target.path)) \(quote(old)) && /bin/mv \(quote(fresh.path)) \(quote(target.path)); then
-            /bin/rm -rf \(quote(old))
-        else
-            [ -e \(quote(target.path)) ] || /bin/mv \(quote(old)) \(quote(target.path))
-        fi
-        /usr/bin/xattr -dr com.apple.quarantine \(quote(target.path)) 2>/dev/null
-        /bin/rm -rf \(quote(fresh.deletingLastPathComponent().path))
-        \(reopen ? "/usr/bin/open " + quote(target.path) : "")
-        """
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/bash")
-        process.arguments = ["-c", script]
+        process.arguments = ["-c", swapScript(waitFor: ProcessInfo.processInfo.processIdentifier, target: target,
+                                              fresh: fresh, reopen: reopen, updates: updatesFolder)]
         try process.run()
+    }
+
+    static func swapScript(waitFor pid: Int32, target: URL, fresh: URL, reopen: Bool, updates: URL) -> String {
+        let previousApp = updates.appendingPathComponent("previous/ASMO.app", isDirectory: true)
+        let rolledBackFile = updates.appendingPathComponent("rolled-back")
+        func startedFile(_ version: String) -> URL { updates.appendingPathComponent("started-\(version)") }
+        let quote = { (path: String) in "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'" }
+        let version = Bundle(url: fresh)?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        let app = quote(target.path), new = quote(fresh.path), previous = quote(previousApp.path)
+        let started = quote(startedFile(version).path), note = quote(rolledBackFile.path)
+        let binary = quote(target.appendingPathComponent("Contents/MacOS/ASMO").path)
+        let script = """
+        while /bin/kill -0 \(pid) 2>/dev/null; do /bin/sleep 0.2; done
+        /bin/mkdir -p \(quote(previousApp.deletingLastPathComponent().path))
+        /bin/rm -rf \(previous) \(started)
+        back() {
+            /bin/rm -rf \(app) \(quote(fresh.deletingLastPathComponent().path))
+            /bin/mv \(previous) \(app)
+            /bin/echo \(quote(version)) > \(note)
+            \(reopen ? "/usr/bin/open " + app : ":")
+            exit 1
+        }
+        if /bin/mv \(app) \(previous) && /bin/mv \(new) \(app); then
+            /usr/bin/xattr -dr com.apple.quarantine \(app) 2>/dev/null
+            /usr/bin/perl -e 'alarm 30; exec @ARGV' \(binary) --asmo-selfcheck >/dev/null 2>&1 || back
+        else
+            [ -e \(app) ] || /bin/mv \(previous) \(app)
+            exit 1
+        fi
+        /bin/rm -rf \(quote(fresh.deletingLastPathComponent().path))
+        \(reopen ? """
+        /usr/bin/open \(app)
+        for i in $(/usr/bin/seq 1 90); do
+            [ -e \(started) ] && exit 0
+            /bin/sleep 1
+            if [ $i -ge 10 ] && ! /bin/ps -axo comm= | /usr/bin/grep -qxF \(binary); then
+                [ -e \(started) ] && exit 0
+                back
+            fi
+        done
+        """ : "")
+        exit 0
+        """
+        return script
     }
 
     private static func run(_ tool: String, _ arguments: [String]) throws {

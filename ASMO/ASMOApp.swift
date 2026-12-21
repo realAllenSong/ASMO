@@ -3,6 +3,10 @@ import SwiftUI
 
 @main
 struct ASMOApp: App {
+    #if os(macOS)
+    /// First, before the store opens: the update's `--asmo-selfcheck` exits here (see Updater.swap).
+    private let selfCheck: Void = Updater.selfCheckIfAsked()
+    #endif
     private let storage = Result { try ASMOStore.open() }
     @State private var system = SystemPlanner()
     #if os(macOS)
@@ -62,6 +66,11 @@ struct ASMOApp: App {
         }
         Task.detached(priority: .utility) { AgentSetup.run() }
         Updater.shared.checkInBackground()
+        // Up and running: an update that brought this version worked (the swap stops waiting to put the old one back).
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(3))
+            Updater.launched()
+        }
         #endif
     }
 
