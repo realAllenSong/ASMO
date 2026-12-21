@@ -200,6 +200,12 @@ extension NSAttributedString.Key {
     static let asmoHeld = NSAttributedString.Key("asmo.held")
 }
 
+extension NSPasteboard.PasteboardType {
+    /// Lines copied from the days as the list they are ("- " items, a tab for each level), for pasting into a
+    /// note (长期目标 written in place) as a list, not as bare words.
+    static let asmoOutline = NSPasteboard.PasteboardType("com.realallensong.asmo.outline")
+}
+
 // MARK: View
 
 /// The whole planner as one document: each day a heading, items as checklist lines, notes as text.
@@ -486,6 +492,12 @@ final class DocTextView: NSTextView {
     }
     private var todayIndex = 0
 
+    /// The cursor is in something shown inside the page (长期目标 written in place).
+    var holdsInnerFocus: Bool {
+        guard let inner = window?.firstResponder as? NSView, inner !== self else { return false }
+        return inner.isDescendant(of: self)
+    }
+
     /// Today's heading (the one marked `.asmoToday`), found again only when the text before it changed.
     func todayHeading() -> NSRange? {
         guard let storage = textStorage, storage.length > 0 else { return nil }
@@ -580,6 +592,16 @@ final class DocTextView: NSTextView {
             if event.keyCode == 40 { coordinator?.parent.controller?.link(); return true }
         }
         return super.performKeyEquivalent(with: event)
+    }
+
+    /// Copying lines also puts them on the clipboard as the list they are (see `.asmoOutline`).
+    override func writeSelection(to pboard: NSPasteboard, types: [NSPasteboard.PasteboardType]) -> Bool {
+        let ok = super.writeSelection(to: pboard, types: types)
+        if ok, let outline = coordinator?.outline(of: selectedRange()) {
+            pboard.addTypes([.asmoOutline], owner: nil)
+            pboard.setString(outline, forType: .asmoOutline)
+        }
+        return ok
     }
 
     // Pasting and dropping: links become cards, pictures and videos are shown, Markdown is drawn (DocPaste).
@@ -1158,7 +1180,7 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
             clip.scroll(to: NSPoint(x: clip.bounds.minX, y: max(0, y + view.textContainerInset.height + topLine.offset)))
             view.enclosingScrollView?.reflectScrolledClipView(clip)
         }
-        if hadFocus { view.window?.makeFirstResponder(view) }
+        if hadFocus, !view.holdsInnerFocus { view.window?.makeFirstResponder(view) }
     }
 
     func build(_ days: [DocDay], anchor: PlanDate, scrolls: Bool = true) {
@@ -1274,7 +1296,8 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
             self.scroll(to: anchor)
             // Opening the card means starting to write: the cursor is ready on the empty line.
-            if focus { view.window?.makeFirstResponder(view) }
+            // Not from what's written inside the page (长期目标 in place): the redraw isn't a reason to leave it.
+            if focus, !view.holdsInnerFocus { view.window?.makeFirstResponder(view) }
             view.invalidateIntrinsicContentSize()
         }
     }
@@ -1485,6 +1508,20 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
     /// The page read back line by line. Reading the whole page costs real time and happens on every pause and
     /// cursor move, so the result is kept until the text changes.
     private var paragraphCache: (edits: Int, list: [Paragraph])?
+
+    /// The lines a selection covers as a Markdown list: "- " each, a tab for each level below the shallowest. None
+    /// for words inside one line (those are just words).
+    func outline(of range: NSRange) -> String? {
+        guard range.length > 0 else { return nil }
+        let lines = paragraphs().filter {
+            !$0.isHeading && NSIntersectionRange($0.range, range).length > 0
+                && !$0.text.trimmingCharacters(in: .whitespaces).isEmpty
+        }
+        guard let first = lines.first else { return nil }
+        if lines.count == 1, range.length < (first.text as NSString).length { return nil }
+        let base = lines.map(\.depth).min() ?? 0
+        return lines.map { String(repeating: "\t", count: $0.depth - base) + "- " + $0.text }.joined(separator: "\n")
+    }
 
     func paragraphs() -> [Paragraph] {
         if let cached = paragraphCache, cached.edits == edits { return cached.list }

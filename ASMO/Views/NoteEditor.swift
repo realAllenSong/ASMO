@@ -1415,6 +1415,25 @@ final class NoteTextView: NSTextView {
     /// Written in place inside another page: the text fills the width it is given.
     var embedded = false
 
+    /// Its own undo history: written in place inside the days, ⌘Z otherwise went on up to the days' page and
+    /// undid what was written there.
+    private let ownUndo = UndoManager()
+    override var undoManager: UndoManager? { embedded ? ownUndo : super.undoManager }
+
+    @objc func undo(_ sender: Any?) {
+        if let undo = undoManager, undo.canUndo { undo.undo() } else { NSSound.beep() }
+    }
+
+    @objc func redo(_ sender: Any?) {
+        if let undo = undoManager, undo.canRedo { undo.redo() } else { NSSound.beep() }
+    }
+
+    override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+        if item.action == #selector(undo(_:)) { return undoManager?.canUndo ?? false }
+        if item.action == #selector(redo(_:)) { return undoManager?.canRedo ?? false }
+        return super.validateUserInterfaceItem(item)
+    }
+
     func layoutColumn() {
         let width = enclosingScrollView?.contentView.bounds.width ?? bounds.width
         guard width > 100 else { return }
@@ -2043,7 +2062,29 @@ final class NoteTextView: NSTextView {
     // Pictures pasted or dropped become files in the picture folder, linked as ![[name]] on their own line.
     override func paste(_ sender: Any?) {
         if insertPictures(from: .general) { return }
+        if let outline = NSPasteboard.general.string(forType: .asmoOutline) { pasteOutline(outline); return }
         pasteAsPlainText(sender)
+    }
+
+    /// Lines copied from the days come in as the list they were (bullets, nesting), under the line being written:
+    /// on an empty item they take its place at its depth, anywhere else they follow the line, one level in from it
+    /// only when they already were.
+    func pasteOutline(_ outline: String) {
+        let text = string as NSString
+        let caret = selectedRange()
+        let line = text.paragraphRange(for: NSRange(location: caret.location, length: 0))
+        let content = text.substring(with: line).trimmingCharacters(in: .newlines)
+        let indent = String(content.prefix { $0 == "\t" || $0 == " " })
+        let rest = String(content.dropFirst(indent.count))
+        let emptyItem = rest.range(of: #"^(([-*+]|\d{1,3}[.)])\s*)?$"#, options: .regularExpression) != nil
+        let lines = outline.components(separatedBy: "\n").map { indent + $0 }.joined(separator: "\n")
+        if caret.length > 0 {
+            insertText(String(lines.dropFirst(indent.count)), replacementRange: caret)
+        } else if emptyItem {
+            insertText(lines, replacementRange: NSRange(location: line.location, length: (content as NSString).length))
+        } else {
+            insertText("\n" + lines, replacementRange: NSRange(location: line.location + (content as NSString).length, length: 0))
+        }
     }
 
     override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
