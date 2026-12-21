@@ -2,7 +2,7 @@
 
 Every release of ASMO (逐日), newest first. Downloads are on [GitHub Releases](https://github.com/realAllenSong/ASMO/releases). 中文版：[CHANGELOG.zh.md](CHANGELOG.zh.md)
 
-## 2.16 · 2026-12-21
+## 2.16 · 2026-12-22
 
 ### Highlights
 - After an update, ASMO tells you once what's new, in a few lines, when you're not in the middle of writing.

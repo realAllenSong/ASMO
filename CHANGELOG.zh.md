@@ -2,7 +2,7 @@
 
 逐日（ASMO）的每个版本，新的在前。下载在 [GitHub Releases](https://github.com/realAllenSong/ASMO/releases)。English: [CHANGELOG.md](CHANGELOG.md)
 
-## 2.16 · 2026-12-21
+## 2.16 · 2026-12-22
 
 ### 亮点
 - 更新之后，逐日会在你没在写东西的时候，用几行字告诉你这次有什么新变化，只说一次。
