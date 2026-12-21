@@ -18,7 +18,7 @@
 <script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "Article", "headline": "能让 Claude Code 帮你排日程的日历", "description": "想让 Claude Code 或 Codex 帮你安排一天？逐日是免费开源的 Mac 日历和待办，自带命令行和 MCP，agent 能直接读写你的日程，每一步都能撤回。", "inLanguage": "zh-CN", "datePublished": "2026-11-22", "dateModified": "2026-11-22", "author": {"@type": "Person", "name": "realAllenSong", "url": "https://github.com/realAllenSong"}, "mainEntityOfPage": "https://asmo.entropinia.com/zh/guides/claude-code-calendar/", "about": {"@type": "SoftwareApplication", "name": "ASMO", "operatingSystem": "macOS", "url": "https://asmo.entropinia.com/", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}, "publisher": {"@type": "Organization", "name": "ASMO", "url": "https://asmo.entropinia.com/"}}, {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Claude Code 能管理我的日历吗？", "acceptedAnswer": {"@type": "Answer", "text": "能。装好逐日之后，Claude Code 通过 asmo 命令和技能读写你的日程；Claude 桌面版通过逐日的 MCP。"}}, {"@type": "Question", "name": "Codex 也能用吗？", "acceptedAnswer": {"@type": "Answer", "text": "能。逐日给 Codex 装了同样的技能，任何能运行命令行的 agent 都能用 asmo。"}}, {"@type": "Question", "name": "逐日里有 AI 模型吗？", "acceptedAnswer": {"@type": "Answer", "text": "没有。应用本身不运行任何模型，思考交给你已经在用的 agent，逐日只按它说的记下来。"}}, {"@type": "Question", "name": "数据会上传吗？", "acceptedAnswer": {"@type": "Answer", "text": "不会。数据是你 Mac 上的一个本地文件，只有你自己的 iCloud 日历和提醒事项会同步到其他设备。"}}]}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "ASMO", "item": "https://asmo.entropinia.com/"}, {"@type": "ListItem", "position": 2, "name": "指南", "item": "https://asmo.entropinia.com/zh/guides/"}, {"@type": "ListItem", "position": 3, "name": "能让 Claude Code 帮你排日程的日历", "item": "https://asmo.entropinia.com/zh/guides/claude-code-calendar/"}]}]}</script>
 </head>
 <body>
-<header class="top"><a class="brand" href="/"><img src="/assets/icon.png" alt="" width="22" height="22" />ASMO</a><nav><a href="/zh/guides/">指南</a><a href="https://github.com/realAllenSong/ASMO/releases/latest" rel="noopener">下载</a></nav></header>
+<header class="top"><a class="brand" href="/"><img src="/assets/icon.png" alt="" width="22" height="22" />ASMO</a><nav><a href="/zh/guides/">指南</a><a href="https://github.com/realAllenSong/ASMO/releases/latest" rel="noopener" data-dl>下载</a></nav></header>
 <main>
 <div class="kicker">给 agent 用的日历</div>
 <h1>能让 Claude Code 帮你排日程的日历</h1>
@@ -39,10 +39,11 @@
 <li>问你的 agent："我这周有什么安排？"或者"按这张清单帮我排明天。"</li>
 <li>也可以自己用命令：<code>asmo add "跑步" --day today --time 21:00 --end 22:00</code>。</li></ol>
 <section class="faq"><h2>常见问题</h2><details><summary>Claude Code 能管理我的日历吗？</summary><p>能。装好逐日之后，Claude Code 通过 asmo 命令和技能读写你的日程；Claude 桌面版通过逐日的 MCP。</p></details><details><summary>Codex 也能用吗？</summary><p>能。逐日给 Codex 装了同样的技能，任何能运行命令行的 agent 都能用 asmo。</p></details><details><summary>逐日里有 AI 模型吗？</summary><p>没有。应用本身不运行任何模型，思考交给你已经在用的 agent，逐日只按它说的记下来。</p></details><details><summary>数据会上传吗？</summary><p>不会。数据是你 Mac 上的一个本地文件，只有你自己的 iCloud 日历和提醒事项会同步到其他设备。</p></details></section>
-<div class="cta"><strong>免费试试逐日</strong><p>需要 Apple 芯片的 Mac 和 macOS 15 或更高版本。不用注册，没有服务器，不用订阅。</p><a class="btn" href="https://github.com/realAllenSong/ASMO/releases/latest" rel="noopener">下载 macOS 版</a></div>
+<div class="cta"><strong>免费试试逐日</strong><p>需要 Apple 芯片的 Mac 和 macOS 15 或更高版本。不用注册，没有服务器，不用订阅。</p><a class="btn" href="https://github.com/realAllenSong/ASMO/releases/latest" rel="noopener" data-dl>下载 macOS 版</a></div>
 <p class="more">相关指南: <a href="/zh/guides/obsidian-planner/">Obsidian 用户的日程方案</a></p>
 <section class="src"><h2>资料来源</h2><ol><li><a href="https://github.com/realAllenSong/ASMO" rel="noopener">ASMO README</a></li><li><a href="https://asmo.entropinia.com/" rel="noopener">ASMO website</a></li><li><a href="https://developers.google.com/workspace/calendar/api/guides/configure-mcp-server" rel="noopener">Google：配置日历 MCP 服务</a></li></ol></section>
 </main>
 <footer><a href="/">ASMO</a> · <a href="https://github.com/realAllenSong/ASMO" rel="noopener">GitHub</a></footer>
+<script src="/assets/dl.js" defer></script>
 </body>
 </html>
