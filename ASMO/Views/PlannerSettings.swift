@@ -6,6 +6,7 @@ struct PlannerSettings: View {
     var openArchive: (() -> Void)? = nil
     var openImportant: (() -> Void)? = nil
     var openOnboarding: (() -> Void)? = nil
+    var openWhatsNew: (() -> Void)? = nil
     @Environment(\.closePlannerPanel) private var closePanel
     @Environment(\.colorScheme) private var scheme
     @AppStorage("voiceLocale") private var voiceLocale = "zh-Hans-CN"
@@ -90,6 +91,9 @@ struct PlannerSettings: View {
                     HStack(spacing: 10) {
                         Text(String(localized: "当前版本 \(Updater.currentVersion)")).font(.subheadline)
                         Spacer()
+                        if let openWhatsNew, !WhatsNewCenter.current.isEmpty {
+                            Button("新功能", action: openWhatsNew).buttonStyle(PlannerActionStyle(theme: theme))
+                        }
                         if let release = updater.available {
                             Button(updater.state == .ready ? String(localized: "重启以更新到 \(release.version)")
                                                             : String(localized: "更新到 \(release.version)")) { updater.install() }

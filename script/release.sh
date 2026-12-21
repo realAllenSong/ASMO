@@ -16,6 +16,10 @@ derived="$PWD/DerivedData/distribution"
 app="$derived/Build/Products/Release/ASMO.app"
 zip="dist/ASMO-v$version-macOS.zip"
 
+# The lines 「已更新到」 shows after an update come from the changelogs' Highlights; the built app must carry them.
+python3 script/whats-new.py >/dev/null
+git diff --quiet -- ASMO/Resources/WhatsNew.json || { echo "ASMO/Resources/WhatsNew.json was behind the changelogs: commit it first." >&2; exit 1; }
+
 echo "Building ASMO $version for $identity"
 xcodebuild -project ASMO.xcodeproj -scheme ASMO -configuration Release -destination 'generic/platform=macOS' \
     -derivedDataPath "$derived" ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \

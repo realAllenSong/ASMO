@@ -1,0 +1,37 @@
+[
+  {
+    "version": "2.16",
+    "en": [
+      "After an update, ASMO tells you once what's new, in a few lines, when you're not in the middle of writing.",
+      "Settings ▸ Updates ▸ What's New shows them again any time."
+    ],
+    "zh": [
+      "更新之后，逐日会在你没在写东西的时候，用几行字告诉你这次有什么新变化，只说一次。",
+      "想再看，随时在 设置 ▸ 更新 ▸ 新功能 里打开。"
+    ]
+  },
+  {
+    "version": "2.15.1",
+    "en": [
+      "In mainland China, updates now come from ModelScope first, so they download faster."
+    ],
+    "zh": [
+      "在中国大陆，更新改为优先从魔搭（ModelScope）下载，更快。"
+    ]
+  },
+  {
+    "version": "2.15",
+    "en": [
+      "Long-term goals (长期目标) sit at the top of today: open them with one click and edit right there.",
+      "Updates download quietly in the background; click Restart to Update at the top right, or they install when you quit.",
+      "To-dos added in Reminders have their times read the same way as lines written on the page.",
+      "Long notes scroll smoothly to the end."
+    ],
+    "zh": [
+      "长期目标放在今天的最上面：点一下展开，直接在那里改。",
+      "更新在后台悄悄下好；点右上角「重启以更新」，或者退出时自动装上。",
+      "在「提醒事项」里加的待办，能读懂「2-3点 开会」这样的时间。",
+      "长笔记滑到底更顺。"
+    ]
+  }
+]

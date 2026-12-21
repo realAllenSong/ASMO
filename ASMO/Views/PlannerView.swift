@@ -19,7 +19,7 @@ enum PlannerPage: String, CaseIterable {
 
 private enum PlannerSheet: String, Identifiable {
     case jump, archive, settings, editor, important, birthdayGreeting, onboarding
-    case captureReview
+    case captureReview, whatsNew
     var id: Self { self }
 }
 
@@ -202,6 +202,11 @@ struct PlannerView: View {
     @State private var openNote: URL?
     /// The welcome's step, and whether closing 重要日期 goes back to it.
     @State private var onboardingStep = 0
+    #if os(macOS)
+    /// 「已更新到」 after an update, once, at a quiet moment; or opened from Settings.
+    @State private var whatsNew = WhatsNewCenter.shared
+    @State private var whatsNewFromSettings = false
+    #endif
     @State private var resumeOnboarding = false
     @State private var findingNote = false
     @StateObject private var noteOutline = NoteOutline()
@@ -444,11 +449,17 @@ struct PlannerView: View {
                                        openImportant: { resumeOnboarding = true; self.sheet = .important },
                                        finish: { self.sheet = nil }, step: $onboardingStep)
                         #endif
+                    case .whatsNew:
+                        #if os(macOS)
+                        WhatsNewView(entries: whatsNewFromSettings ? WhatsNewCenter.current : whatsNew.pending,
+                                     fromSettings: whatsNewFromSettings, done: closePanel)
+                        #endif
                     case .settings:
                         #if os(macOS)
                         PlannerSettings(system: system, openArchive: { self.sheet = .archive },
                                         openImportant: { self.sheet = .important },
-                                        openOnboarding: { onboardingStep = 0; self.sheet = .onboarding })
+                                        openOnboarding: { onboardingStep = 0; self.sheet = .onboarding },
+                                        openWhatsNew: { whatsNewFromSettings = true; self.sheet = .whatsNew })
                         #else
                         PlannerSettings(system: system)
                         #endif
@@ -460,6 +471,12 @@ struct PlannerView: View {
     }
 
     private func closePanel() {
+        #if os(macOS)
+        if sheet == .whatsNew {
+            if !whatsNewFromSettings { whatsNew.seen() }
+            whatsNewFromSettings = false
+        }
+        #endif
         #if os(macOS)
         if sheet == .archive { archiveSource = nil; archiveDay = nil; archiveUnplaced = false }
         #endif
@@ -841,6 +858,15 @@ struct PlannerView: View {
             sidebarMode = "days"
         } else if command.hasPrefix("find:") {
             noteOutline.find?(String(command.dropFirst(5)))
+        } else if command == "whatsnew-close" {
+            closePanel()
+        } else if command == "whatsnew-settings" {
+            whatsNewFromSettings = true
+            sheet = .whatsNew
+        } else if command.hasPrefix("whatsnew:") {
+            // "whatsnew:2.14": as if the last version seen was 2.14 ("whatsnew:none": never recorded).
+            let seen = String(command.dropFirst(9))
+            whatsNew.debugRestart(lastSeen: seen == "none" ? nil : seen)
         } else if command.hasPrefix("onboard:") {
             onboardingStep = Int(command.dropFirst(8)) ?? 0
             sheet = .onboarding
@@ -1605,6 +1631,19 @@ struct PlannerView: View {
                 }
             }
         }
+        #if os(macOS)
+        // After an update: what's new, once, when the person isn't busy (checked every 2 s until shown).
+        .task {
+            whatsNew.start(usedBefore: Onboarding.done)
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(2))
+                if whatsNew.canShow(otherSheetOpen: sheet != nil) {
+                    whatsNewFromSettings = false
+                    sheet = .whatsNew
+                }
+            }
+        }
+        #endif
         // Someone new: the welcome, once.
         .task {
             if !Onboarding.done, sheet == nil {

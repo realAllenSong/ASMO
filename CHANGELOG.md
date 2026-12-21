@@ -2,12 +2,32 @@
 
 Every release of ASMO (逐日), newest first. Downloads are on [GitHub Releases](https://github.com/realAllenSong/ASMO/releases). 中文版：[CHANGELOG.zh.md](CHANGELOG.zh.md)
 
+## 2.16 · 2026-12-21
+
+### Highlights
+- After an update, ASMO tells you once what's new, in a few lines, when you're not in the middle of writing.
+- Settings ▸ Updates ▸ What's New shows them again any time.
+
+### Changes
+- The first launch of a newer version shows a small 「Updated to 2.16」 with the release's highlights, a link to the full changelog and one OK button. It waits while you're writing in focus mode or typing, shows once, and skipped versions are combined, newest first. A fresh install shows nothing. The lines are in the app's language and come with the app, so they show offline.
+
 ## 2.15.1 · 2026-12-21
 
+### Highlights
+- In mainland China, updates now come from ModelScope first, so they download faster.
+
+### Changes
 - Updates in mainland China come from ModelScope first, then the China mirror, then GitHub; everywhere else GitHub first. All three are asked and the newest version any of them has wins, and every download is still checked against its SHA-256 and the developer's signature.
 
 ## 2.15 · 2026-12-21
 
+### Highlights
+- Long-term goals (长期目标) sit at the top of today: open them with one click and edit right there.
+- Updates download quietly in the background; click Restart to Update at the top right, or they install when you quit.
+- To-dos added in Reminders have their times read the same way as lines written on the page.
+- Long notes scroll smoothly to the end.
+
+### Changes
 - 长期目标 (long-term goals) sit at the top of today, above its date. Folded, they're one line of names; opened, each goal with its steps, in two even columns (three on a wide window), with a long goal folding past ten steps. Click any of it to write it right there, with bullets and Tab; click outside or press esc when done. They're kept in one note, 长期目标.md, which agents can read and change with `asmo note 长期目标`.
 - Updates come like Claude's Mac app: a quiet check at launch and every four hours, the new version downloaded and checked in the background, then a 「重启以更新」 button at the top right. If you don't click it, it installs when you quit. The download comes from the China mirror in mainland China and from GitHub elsewhere, each the other's fallback, and is checked against the same SHA-256 either way.
 - A to-do added in Reminders is read like a line written on the page, so 「2-3点 开会」 becomes 开会 from 14:00 to 15:00.

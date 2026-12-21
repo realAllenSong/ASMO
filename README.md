@@ -49,11 +49,12 @@ The `asmo` command is the other way in. Any agent that can run a shell command (
   <br/><sub>A note: tables, callouts, formulas and diagrams drawn in place, all of it plain Markdown that Obsidian opens too.</sub>
 </p>
 
-## What's new in 2.15
+## What's new in 2.16
 
-- **长期目标 at the top of today:** your long-term goals and their steps above each day's to-dos, folded to one line or opened in even columns, written in place with a click.
-- **Updates like Claude's Mac app:** downloaded and checked in the background, then 「重启以更新」 at the top right, or installed when you quit; from the China mirror in mainland China and GitHub elsewhere.
-- **Reminders read like the page:** 「2-3点 开会」 added in Reminders becomes 开会 from 14:00 to 15:00.
+- **What's new, once:** after an update, a small note says what changed, when you're not in the middle of writing; Settings ▸ Updates ▸ What's New shows it again.
+- **长期目标 at the top of today (2.15):** your long-term goals and their steps above each day's to-dos, folded to one line or opened in even columns, written in place with a click.
+- **Updates like Claude's Mac app (2.15):** downloaded and checked in the background, then Restart to Update at the top right, or installed when you quit; in mainland China from ModelScope first.
+- **Reminders read like the page (2.15):** 「2-3点 开会」 added in Reminders becomes 开会 from 14:00 to 15:00.
 
 2.14 brought planner backups, restore on a new Mac and note tabs; 2.13 focus writing, private notes and ⌘F find. All changes: [CHANGELOG](CHANGELOG.md) · [Releases](https://github.com/realAllenSong/ASMO/releases)
 
