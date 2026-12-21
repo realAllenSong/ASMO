@@ -1,0 +1,14 @@
+# Release gate for this app: `rosetta ship check` before tagging, `rosetta ship verify` after.
+# The Rosetta skill ship-app explains each field.
+version_file: Config/Base.xcconfig
+open_source: true
+checks:            # every command must exit 0; the release needs N/N
+  - ~/.rosetta/bin/rosetta guard run -- swift test; s=$?; rm -rf .build; exit $s
+artifact: dist/ASMO-v*-macOS.zip   # built app/dmg/zip, audited by release-hardening's release_check.py
+updater: ASMO/Services/Updater.swift
+mirror_feed: https://dl.entropinia.com/asmo/latest.json
+brew_cask: realAllenSong/homebrew-tap/Casks/asmo.rb
+site_urls: []
+llms_txt: docs/llms.txt
+allow_paths: []    # globs of tracked files allowed to contain /Users/<you>/ paths
+waive: {}          # id: "why, who decided, date" — only with the user's decision
