@@ -4,20 +4,23 @@ import Observation
 import SwiftUI
 
 /// Updates the way Claude and ChatGPT's Mac apps do: a quiet check shortly after launch and every few hours, the new
-/// version downloaded and checked in the background (same developer's signature, the mirror's checksum), then a small
+/// version downloaded and checked in the background (same developer's signature, a mirror's checksum), then a small
 /// 「重启以更新」 at the top right that swaps it in and reopens at once. Not clicked, it goes in when 逐日 quits, so
-/// the next launch is the new version. Downloaded from where the network is: dl.entropinia.com in mainland China,
-/// GitHub elsewhere, each the other's fallback, always checked against the mirror's SHA-256.
+/// the next launch is the new version. Downloaded from where the network is: in mainland China ModelScope (a CDN
+/// inside China), then dl.entropinia.com, then GitHub; elsewhere GitHub, then dl.entropinia.com, then ModelScope.
+/// The rules live in `UpdateSources` (ASMO/Domain), where the tests can reach them.
 @MainActor
 @Observable
 final class Updater {
     struct Release: Equatable {
         var version: String
-        var zip: URL
         var page: URL
         var notes: String
-        /// The mirror says what the zip's SHA-256 is; GitHub doesn't.
-        var sha256: String?
+        /// Every place that has this version, best first, each with the SHA-256 to hold the zip to (from a mirror's
+        /// manifest; nil only when no mirror lists this version yet).
+        var downloads: [UpdatePick.Download]
+        /// The first place it will be downloaded from.
+        var zip: URL { downloads[0].zip }
     }
 
     enum State: Equatable {
@@ -28,8 +31,6 @@ final class Updater {
     }
 
     static let shared = Updater()
-    static let releasesAPI = URL(string: "https://api.github.com/repos/realAllenSong/ASMO/releases/latest")!
-    static let mirror = URL(string: "https://dl.entropinia.com/asmo/latest.json")!
 
     var available: Release?
     var state: State = .idle
@@ -54,24 +55,19 @@ final class Updater {
     func check() async {
         guard state != .downloading, state != .installing, state != .ready else { return }
         state = .checking
-        // Where the network shows up decides where to download from: mainland China → the mirror, elsewhere →
-        // GitHub (the other one if the first doesn't answer). The mirror's checksum is used either way.
-        let mirrored = await Self.fromMirror()
-        var found: Release?
-        if await Self.inMainlandChina() ?? true {
-            found = mirrored
-            if found == nil { found = await Self.fromGitHub() }
-        } else {
-            found = await Self.fromGitHub()
-            if var github = found, let mirrored, mirrored.version == github.version { github.sha256 = mirrored.sha256; found = github }
-            if found == nil { found = mirrored }
-        }
-        guard let release = found else {
+        // All three sources are asked at once and the newest version any of them lists wins, so a mirror that is
+        // behind never hides a newer release; where the Mac is only decides which one it is downloaded from first.
+        async let china = Self.inMainlandChina()
+        async let github = Self.listing(UpdateSources.githubAPI, read: UpdateSources.github)
+        async let r2 = Self.listing(UpdateSources.r2Manifest, read: UpdateSources.r2)
+        async let modelscope = Self.listing(UpdateSources.modelscopeManifest, read: UpdateSources.modelscope)
+        let listings = [await github, await r2, await modelscope].compactMap { $0 }
+        guard let pick = UpdateSources.pick(listings, inMainlandChina: await china), !pick.downloads.isEmpty else {
             state = .failed(String(localized: "暂时连不上更新服务器，稍后再试。"))
             return
         }
-        if Self.isNewer(release.version, than: Self.currentVersion) {
-            available = release
+        if Self.isNewer(pick.version, than: Self.currentVersion) {
+            available = Release(version: pick.version, page: pick.page, notes: pick.notes, downloads: pick.downloads)
             state = .idle
         } else {
             available = nil
@@ -80,59 +76,34 @@ final class Updater {
     }
 
     /// Where this network reaches the internet, as the mirror's CDN sees it (Cloudflare's trace on our own domain:
-    /// nothing goes anywhere else). nil when it can't be told; a proxy abroad counts as abroad, since that is the way
-    /// the download would take too.
-    static func inMainlandChina() async -> Bool? {
-        guard let url = URL(string: "https://dl.entropinia.com/cdn-cgi/trace") else { return nil }
-        var request = URLRequest(url: url, timeoutInterval: 6)
+    /// nothing goes anywhere else); a proxy abroad counts as abroad, since that is the way the download would take
+    /// too. When the trace doesn't answer, a Mac set to a mainland China time zone counts as in China.
+    static func inMainlandChina() async -> Bool {
+        var country: String?
+        if let url = URL(string: "https://dl.entropinia.com/cdn-cgi/trace") {
+            var request = URLRequest(url: url, timeoutInterval: 6)
+            request.cachePolicy = .reloadIgnoringLocalCacheData
+            if let (data, response) = try? await URLSession.shared.data(for: request),
+               (response as? HTTPURLResponse)?.statusCode == 200 {
+                country = UpdateSources.traceCountry(String(decoding: data, as: UTF8.self))
+            }
+        }
+        return UpdateSources.inMainlandChina(traceCountry: country, timeZone: TimeZone.current.identifier)
+    }
+
+    /// One source's idea of the latest release; nil if it doesn't answer in time or answers with something else.
+    private static func listing(_ url: URL, read: (Data) -> UpdateListing?) async -> UpdateListing? {
+        var request = URLRequest(url: url, timeoutInterval: 15)
         request.cachePolicy = .reloadIgnoringLocalCacheData
+        request.setValue("ASMO-Updater", forHTTPHeaderField: "User-Agent")
+        if url.host == "api.github.com" { request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept") }
         guard let (data, response) = try? await URLSession.shared.data(for: request),
               (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
-        let loc = String(decoding: data, as: UTF8.self).split(separator: "\n")
-            .first { $0.hasPrefix("loc=") }.map { String($0.dropFirst(4)) }
-        return loc.map { $0 == "CN" }
-    }
-
-    private static func fromMirror() async -> Release? {
-        var request = URLRequest(url: mirror, timeoutInterval: 15)
-        request.cachePolicy = .reloadIgnoringLocalCacheData
-        guard let (data, response) = try? await URLSession.shared.data(for: request),
-              (response as? HTTPURLResponse)?.statusCode == 200,
-              let body = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let version = body["version"] as? String,
-              let assets = body["assets"] as? [String: [String: Any]],
-              let asset = assets.first(where: { $0.key.hasSuffix("-macOS.zip") })?.value,
-              let zip = (asset["url"] as? String).flatMap(URL.init(string:)),
-              zip.host == "dl.entropinia.com" else { return nil }
-        let page = (body["html_url"] as? String).flatMap(URL.init(string:))
-            ?? URL(string: "https://github.com/realAllenSong/ASMO/releases/latest")!
-        let sum = (asset["sha256"] as? String).flatMap { $0.count == 64 ? $0.lowercased() : nil }
-        return Release(version: version, zip: zip, page: page, notes: "", sha256: sum)
-    }
-
-    private static func fromGitHub() async -> Release? {
-        var request = URLRequest(url: releasesAPI, timeoutInterval: 15)
-        request.setValue("ASMO-Updater", forHTTPHeaderField: "User-Agent")
-        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        guard let (data, response) = try? await URLSession.shared.data(for: request),
-              (response as? HTTPURLResponse)?.statusCode == 200,
-              let body = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let tag = body["tag_name"] as? String,
-              let assets = body["assets"] as? [[String: Any]],
-              let zip = assets.compactMap({ ($0["browser_download_url"] as? String).flatMap(URL.init(string:)) })
-                  .first(where: { $0.lastPathComponent.hasSuffix("-macOS.zip") }),
-              let page = (body["html_url"] as? String).flatMap(URL.init(string:)) else { return nil }
-        return Release(version: tag.trimmingCharacters(in: CharacterSet(charactersIn: "vV")), zip: zip, page: page,
-                       notes: body["body"] as? String ?? "", sha256: nil)
+        return read(data)
     }
 
     static func isNewer(_ remote: String, than local: String) -> Bool {
-        let a = remote.split(separator: ".").map { Int($0) ?? 0 }, b = local.split(separator: ".").map { Int($0) ?? 0 }
-        for index in 0..<max(a.count, b.count) {
-            let x = index < a.count ? a[index] : 0, y = index < b.count ? b[index] : 0
-            if x != y { return x > y }
-        }
-        return false
+        UpdateSources.isNewer(remote, than: local)
     }
 
     /// Where it can be put in by itself: a build signed by the developer, in a folder 逐日 may write to.
@@ -152,19 +123,24 @@ final class Updater {
                 try? FileManager.default.removeItem(at: folder)
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                 let zip = folder.appendingPathComponent("ASMO.zip")
-                do {
-                    let (download, _) = try await URLSession.shared.download(from: release.zip)
-                    try FileManager.default.moveItem(at: download, to: zip)
-                    if let sum = release.sha256, try Self.sha256(of: zip) != sum { throw Failure(String(localized: "下载的文件不完整。")) }
-                } catch {
-                    // That source failed: the same version from the other one.
-                    let other = release.zip.host == "dl.entropinia.com" ? await Self.fromGitHub() : await Self.fromMirror()
-                    guard let other, other.version == release.version else { throw error }
-                    try? FileManager.default.removeItem(at: zip)
-                    let (download, _) = try await URLSession.shared.download(from: other.zip)
-                    try FileManager.default.moveItem(at: download, to: zip)
-                    if let sum = release.sha256 ?? other.sha256, try Self.sha256(of: zip) != sum { throw Failure(String(localized: "下载的文件不完整。")) }
+                // Each place in turn until one gives a zip that matches its checksum.
+                var lastError: Error = Failure(String(localized: "暂时连不上更新服务器，稍后再试。"))
+                var got = false
+                for source in release.downloads {
+                    do {
+                        try? FileManager.default.removeItem(at: zip)
+                        let (download, _) = try await URLSession.shared.download(from: source.zip)
+                        try FileManager.default.moveItem(at: download, to: zip)
+                        if let sum = source.sha256, try Self.sha256(of: zip) != sum {
+                            throw Failure(String(localized: "下载的文件不完整。"))
+                        }
+                        got = true
+                        break
+                    } catch {
+                        lastError = error
+                    }
                 }
+                guard got else { throw lastError }
                 try Self.run("/usr/bin/ditto", ["-x", "-k", zip.path, folder.path])
                 try? FileManager.default.removeItem(at: zip)
                 let fresh = folder.appendingPathComponent("ASMO.app")
