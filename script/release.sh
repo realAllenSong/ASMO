@@ -25,6 +25,7 @@ xcodebuild -project ASMO.xcodeproj -scheme ASMO -configuration Release -destinat
     -derivedDataPath "$derived" ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
     CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="$identity" DEVELOPMENT_TEAM="$team" PROVISIONING_PROFILE_SPECIFIER= \
     ENABLE_HARDENED_RUNTIME=YES OTHER_CODE_SIGN_FLAGS="--timestamp" CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO \
+    DEPLOYMENT_POSTPROCESSING=YES STRIP_INSTALLED_PRODUCT=YES STRIP_STYLE=all \
     -skipMacroValidation -skipPackagePluginValidation build > "$derived.log" 2>&1 || true
 grep -q "BUILD SUCCEEDED" "$derived.log" || { grep -E "error:" "$derived.log" | sort -u | head -10; exit 1; }
 
@@ -33,6 +34,8 @@ swift build -c release --product asmo --arch arm64 > /dev/null
 mkdir -p "$app/Contents/Helpers"
 cp "$(swift build -c release --product asmo --arch arm64 --show-bin-path)/asmo" "$app/Contents/Helpers/asmo"
 cp skill/asmo/SKILL.md "$app/Contents/Resources/asmo-skill.md"
+# No debug map: it lists this Mac's build paths (the home folder among them).
+strip -S -x "$app/Contents/Helpers/asmo"
 codesign --force --timestamp --options runtime --sign "$identity" "$app/Contents/Helpers/asmo"
 # Re-seal the app around the added files, keeping its entitlements.
 codesign -d --entitlements :- "$app" > "$derived/entitlements.plist" 2>/dev/null
