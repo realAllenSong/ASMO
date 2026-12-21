@@ -49,17 +49,13 @@ The `asmo` command is the other way in. Any agent that can run a shell command (
   <br/><sub>A note: tables, callouts, formulas and diagrams drawn in place, all of it plain Markdown that Obsidian opens too.</sub>
 </p>
 
-## What's new in 2.14
+## What's new in 2.15
 
-- **Planner backup:** the planner is backed up into the notes folder's `.asmo` and, when your notes sync with Git, to your private repo with them.
-- **Restore on a new Mac:** the welcome's "restore from GitHub" clones your notes and puts the planner back before any window opens.
-- **Note tabs:** notes open as tabs (⌘W, ⌘⇧[ ]), and the notes' home lists recent notes with where and when.
-- **2.14.1:** tables are edited right in the cell, and ⌘+ / ⌘- / ⌘0 zoom the page.
-- **2.14.2:** the logo is the focus switch, and callouts are quiet text instead of coloured boxes.
-- **2.14.3:** the days are a plain bullet editor where only times move things, and note search keeps up with your typing.
-- **2.14.4:** lists in notes nest with Tab like any notes app, notes get a permanent id to hand to agents, and an agent's edit to an open note shows at once without losing yours.
+- **长期目标 at the top of today:** your long-term goals and their steps above each day's to-dos, folded to one line or opened in even columns, written in place with a click.
+- **Updates like Claude's Mac app:** downloaded and checked in the background, then 「重启以更新」 at the top right, or installed when you quit; from the China mirror in mainland China and GitHub elsewhere.
+- **Reminders read like the page:** 「2-3点 开会」 added in Reminders becomes 开会 from 14:00 to 15:00.
 
-2.13 brought focus writing, private notes and ⌘F find. All changes: [CHANGELOG](CHANGELOG.md) · [Releases](https://github.com/realAllenSong/ASMO/releases)
+2.14 brought planner backups, restore on a new Mac and note tabs; 2.13 focus writing, private notes and ⌘F find. All changes: [CHANGELOG](CHANGELOG.md) · [Releases](https://github.com/realAllenSong/ASMO/releases)
 
 ## Features
 
@@ -104,7 +100,7 @@ When it opens, ASMO connects the assistants on your Mac by itself: it puts the `
 
 ## Updates
 
-ASMO checks GitHub Releases shortly after it opens and once a day. When a newer version is out, it asks. **Update Now** downloads it, checks that it is signed by the same developer, replaces the app and reopens it; **Later** asks again next time. **Settings ▸ Updates** has **Check for Updates**. Your data stays in `~/Library/Application Support/ASMO` and is not touched by an update.
+ASMO checks for a new version shortly after it opens and every four hours, from the mirror in mainland China and from GitHub Releases elsewhere (each the other's fallback). A newer version is downloaded in the background and checked: the same SHA-256 as published, and signed by the same developer. Then **重启以更新** (Restart to Update) appears at the top right; click it to restart into the new version now, or just keep working and it is installed when you quit. **Settings ▸ Updates** has **Check for Updates**. Your data stays in `~/Library/Application Support/ASMO` and is not touched by an update.
 
 ### Build from source
 

@@ -2,6 +2,13 @@
 
 Every release of ASMO (逐日), newest first. Downloads are on [GitHub Releases](https://github.com/realAllenSong/ASMO/releases). 中文版：[CHANGELOG.zh.md](CHANGELOG.zh.md)
 
+## 2.15 · 2026-12-21
+
+- 长期目标 (long-term goals) sit at the top of today, above its date. Folded, they're one line of names; opened, each goal with its steps, in two even columns (three on a wide window), with a long goal folding past ten steps. Click any of it to write it right there, with bullets and Tab; click outside or press esc when done. They're kept in one note, 长期目标.md, which agents can read and change with `asmo note 长期目标`.
+- Updates come like Claude's Mac app: a quiet check at launch and every four hours, the new version downloaded and checked in the background, then a 「重启以更新」 button at the top right. If you don't click it, it installs when you quit. The download comes from the China mirror in mainland China and from GitHub elsewhere, each the other's fallback, and is checked against the same SHA-256 either way.
+- A to-do added in Reminders is read like a line written on the page, so 「2-3点 开会」 becomes 开会 from 14:00 to 15:00.
+- Long notes scroll to the end in one fast swipe, and writing in a note no longer redraws the days on every save.
+
 ## 2.14.4 · 2026-12-19
 
 - Lists in notes behave like a notes app's: Tab and ⇧Tab nest or lift the line wherever the caret is, Backspace after a bullet lifts it or makes it plain text, and Return on an empty nested item steps out. Bullets and boxes stay drawn on the line you're writing.
