@@ -179,6 +179,10 @@ struct OnboardingView: View {
         Onboarding.finish()
         CalendarMirror.shared.schedule(after: 0.5)
         finish()
+        // The first thing seen is today, at the top, whatever the window did meanwhile (the page has just got its lines).
+        if !again {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { NotificationCenter.default.post(name: .asmoToday, object: nil) }
+        }
     }
 
     // MARK: The column

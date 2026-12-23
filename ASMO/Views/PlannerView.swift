@@ -1466,6 +1466,18 @@ struct PlannerView: View {
     }
 
     @AppStorage("paperContents") private var paperContents = true
+    /// The window's room: `tight` turns the top bar's words into icons, `narrow` (half of a 13" or 14" screen) also
+    /// folds the months away so the page keeps its width. They come back with the room, or when asked for.
+    private enum Room { case wide, tight, narrow }
+    @State private var room = Room.wide
+    @State private var monthsAskedFor = false
+    private var sidebarShown: Bool { paperContents && (room != .narrow || monthsAskedFor || sidebarMode == "notes") }
+
+    private func toggleMonths() {
+        guard room == .narrow else { paperContents.toggle(); return }
+        monthsAskedFor = !sidebarShown
+        if monthsAskedFor { paperContents = true }
+    }
     /// The 「Agents」 view is showing in place of the days or the notes (not kept between launches).
     @State private var agentsOpen = false
     /// Writing with nothing around the page: no rail, no sidebar, only the toolbar and the page (a note's contents
@@ -1493,13 +1505,14 @@ struct PlannerView: View {
             Button { jump(to: clock.today) } label: {
                 HStack(spacing: 5) {
                     Image(systemName: "arrow.uturn.backward").font(.system(size: 11, weight: .semibold))
-                    Text("本月").font(.system(size: 12, weight: .medium))
+                    if room == .wide { Text("本月").font(.system(size: 12, weight: .medium)) }
                 }
                 .foregroundStyle(theme.quiet)
                 .padding(.horizontal, 10).frame(height: 28).contentShape(Rectangle())
             }
             .buttonStyle(DesktopButtonStyle(theme: theme))
             .help("回到这个月（今天） ⇧⌘T")
+            .accessibilityLabel(Text("本月"))
             .opacity(onDays ? 1 : 0)
             .allowsHitTesting(onDays)
             .accessibilityHidden(!onDays)
@@ -1531,14 +1544,25 @@ struct PlannerView: View {
     /// or Markdown.
     private var paperHome: some View {
         VStack(spacing: 0) {
+            let bar = !notesHome && !agentsOpen && !(openNote.map { ExcalidrawFile.isDrawing($0.lastPathComponent) } ?? false)
             ZStack {
-                if !notesHome, !agentsOpen, !(openNote.map { ExcalidrawFile.isDrawing($0.lastPathComponent) } ?? false) {
+                if bar, room != .narrow {
                     PageToolbar(controller: pageController, theme: theme, noteMode: openNote != nil).fixedSize()
                         .transition(.opacity)
                 }
                 HStack(spacing: 8) {
                     homeLeading
-                    Spacer()
+                    if bar, room == .narrow {
+                        // Between the buttons, never over them: it scrolls when there isn't room for all of it.
+                        let tools = PageToolbar(controller: pageController, theme: theme, noteMode: openNote != nil).fixedSize()
+                        ViewThatFits(in: .horizontal) {
+                            tools
+                            ScrollView(.horizontal) { tools }.scrollIndicators(.never)
+                        }
+                        .frame(maxWidth: .infinity)
+                    } else {
+                        Spacer()
+                    }
                     UpdateBadge(theme: theme)
                     // Find: notes and days (⌘P), top right with the page's other actions, never in the rail.
                     Button { findingNote = true } label: {
@@ -1571,11 +1595,15 @@ struct PlannerView: View {
                         NSPasteboard.general.setString(markdown, forType: .string)
                         announce(String(localized: "整份文档已复制为 Markdown"))
                     } label: {
-                        Text("复制 Markdown").font(.system(size: 12, weight: .medium)).foregroundStyle(theme.quiet)
-                            .padding(.horizontal, 10).frame(height: 28).contentShape(Rectangle())
+                        Group {
+                            if room == .wide { Text("复制 Markdown").font(.system(size: 12, weight: .medium)).padding(.horizontal, 10) }
+                            else { Image(systemName: "doc.on.doc").font(.system(size: 12.5, weight: .medium)).frame(width: 28) }
+                        }
+                        .foregroundStyle(theme.quiet).frame(height: 28).contentShape(Rectangle())
                     }
                     .buttonStyle(DesktopButtonStyle(theme: theme))
                     .help("把整份文档复制成 Markdown，可以直接贴给 AI")
+                    .accessibilityLabel(Text("复制 Markdown"))
                     .transition(.opacity)
                     }
                 }
@@ -1593,7 +1621,7 @@ struct PlannerView: View {
                     Rectangle().fill(theme.line.opacity(0.6)).frame(width: 1)
                 }
                 // The sidebar stays where it is when Agents opens: the page beside it keeps its width.
-                if paperContents, !writingFocused {
+                if sidebarShown, !writingFocused {
                     paperSidebar
                         .transition(.move(edge: .leading).combined(with: .opacity))
                     Rectangle().fill(theme.line.opacity(0.6)).frame(width: 1)
@@ -1701,6 +1729,10 @@ struct PlannerView: View {
             }
         }
         // Another page (a note opened, back to the days): the find bar goes with what it searched.
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+            let now: Room = width < 920 ? .narrow : (width < 1140 ? .tight : .wide)
+            if now != room { room = now; monthsAskedFor = false }
+        }
         .onChange(of: openNote) { _, _ in if finder.shown { finder.close() } }
         .onChange(of: agentsOpen) { _, open in if open, finder.shown { finder.close() } }
         // A note opened from anywhere (⌘P, a link, an agent) brings the notes into the sidebar.
@@ -1908,7 +1940,7 @@ struct PlannerView: View {
     private func showDays() {
         switching {
             if agentsOpen { agentsOpen = false; sidebarMode = "days"; return }
-            if sidebarMode == "days", openNote == nil { paperContents.toggle(); return }
+            if sidebarMode == "days", openNote == nil { toggleMonths(); return }
             sidebarMode = "days"
             paperContents = true
             if let openNote { lastNote = openNote.path }
@@ -1958,7 +1990,7 @@ struct PlannerView: View {
                 PaperContentsSidebar(model: paperContentsModel, theme: theme, thisYear: clock.today.year,
                                      today: PlanDate(year: clock.today.year, month: clock.today.month), reduceMotion: reduceMotion,
                                      showingDays: openNote == nil, showDays: { openNote = nil },
-                                     pick: { openNote = nil; jump(toMonth: $0) }, close: { paperContents = false })
+                                     pick: { openNote = nil; jump(toMonth: $0) }, close: { toggleMonths() })
             }
         }
         .frame(width: 210)
