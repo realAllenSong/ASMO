@@ -14554,16 +14554,6 @@
         }
       }
     },
-    "好朋友" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Best friend"
-          }
-        }
-      }
-    },
     "妈妈" : {
       "localizations" : {
         "en" : {

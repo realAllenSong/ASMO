@@ -622,7 +622,7 @@ struct OnboardingView: View {
 
     private var names: [String] {
         [String(localized: "妈妈"), String(localized: "爸爸"), String(localized: "另一半"), String(localized: "孩子"),
-         String(localized: "奶奶"), String(localized: "爷爷"), String(localized: "外婆"), String(localized: "外公"), String(localized: "好朋友")]
+         String(localized: "奶奶"), String(localized: "爷爷"), String(localized: "外婆"), String(localized: "外公")]
     }
 
     private var people: some View {
