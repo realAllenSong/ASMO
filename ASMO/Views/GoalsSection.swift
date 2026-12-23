@@ -82,7 +82,7 @@ struct GoalsSection: View {
             Button { writing = false; opened.toggle() } label: {
                 HStack(spacing: 5) {
                     Image(systemName: "scope").font(.system(size: 11.5, weight: .medium))
-                    Text(Self.name).font(.system(size: 13, weight: .semibold))
+                    Text("长期目标").font(.system(size: 13, weight: .semibold))
                     Image(systemName: "chevron.right").font(.system(size: 8.5, weight: .bold))
                         .rotationEffect(.degrees(opened ? 90 : 0))
                         .animation(.easeInOut(duration: 0.2), value: opened)

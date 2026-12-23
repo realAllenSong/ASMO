@@ -198,7 +198,7 @@ private struct InstallView: View {
         VStack(spacing: 0) {
             Image(nsImage: NSWorkspace.shared.icon(forFile: Bundle.main.bundlePath)).resizable().frame(width: 104, height: 104)
                 .padding(.top, 34)
-            Text("逐日").font(.system(size: 24, weight: .semibold)).foregroundStyle(theme.ink).padding(.top, 10)
+            Text(verbatim: Bundle.main.preferredLocalizations.first?.hasPrefix("en") == true ? "ASMO" : "逐日").font(.system(size: 24, weight: .semibold)).foregroundStyle(theme.ink).padding(.top, 10)
             Text(line).font(.system(size: 13)).foregroundStyle(failed ? .orange : theme.quiet)
                 .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 6).padding(.horizontal, 34)

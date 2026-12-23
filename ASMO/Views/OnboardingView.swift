@@ -4,338 +4,340 @@ import EventKit
 import SwiftData
 import SwiftUI
 
-/// The welcome a new user goes through once (and can open again from Settings): what 逐日 is, Calendar and
-/// Reminders (asked for here, saying why, and which of their own calendars to show), where the notes are (their
-/// Obsidian vault as it is, another folder or a new one), birthdays and anniversaries, and the few keys worth knowing.
+/// The welcome a new user goes through once (and can open again from Settings), over the whole window. One thing a
+/// screen and one button: what 逐日 is, the calendars, where the notes are, a few people's birthdays. Doing the thing
+/// goes on to the next screen by itself. Beside it a day fills in with what was just set up; the last button opens
+/// the real one, with an example on it to try everything on (ExamplePage).
+///
+/// Nobody skips by accident, and nobody is stuck: a step macOS or the person said no to offers to go on without it.
 struct OnboardingView: View {
     @Bindable var system: SystemPlanner
     @ObservedObject var library: NotesLibrary
-    let openImportant: () -> Void
-    let finish: () -> Void
     @Binding var step: Int
+    let finish: () -> Void
 
-    @Query private var dates: [ImportantDateRecord]
+    enum Step: Int, CaseIterable { case welcome, connect, calendars, notes, people }
+
+    @Query(sort: \ImportantDateRecord.month) private var dates: [ImportantDateRecord]
+    @Environment(\.modelContext) private var context
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// Asked macOS, and it said no (or half of it).
+    @State private var refused = false
     @State private var asking = false
-    @State private var problem: String?
-    @State private var vaults: [(url: URL, count: Int)] = []
-    @State private var defaults: CalendarMirror.Defaults?
-    @State private var importing: NotesImporter.Source?
-    @State private var imported: String?
+    @State private var vaults: [URL] = []
+    @State private var picked: URL?
     /// Debug runs can open it already (ASMO_RESTORE_OPEN=1), for screenshots.
     @State private var restoring = ProcessInfo.processInfo.environment["ASMO_RESTORE_OPEN"] != nil
-    @State private var restored: String?
     @State private var restoredSaid: String? = UserDefaults.standard.string(forKey: PlannerBackup.saidKey)
+    @State private var adding: Person?
+    @State private var goingOn: Task<Void, Never>?
+    /// Gone through before (opened again from Settings): it can be closed, and leaves the days alone.
+    @State private var again = Onboarding.done
 
     private var theme: PlannerTheme { PlannerTheme(dark: scheme == .dark) }
-    private let steps = 5
+    private var now: Step { Step(rawValue: step) ?? .welcome }
+    private var connected: Bool { system.canReadEvents && system.canReadReminders }
 
     var body: some View {
-        PlannerPanel(title: String(localized: "欢迎使用逐日"), width: 600, height: 600, close: finishNow) {
-            VStack(alignment: .leading, spacing: 18) {
-                progress
-                // Just restored from a backup (逐日 reopened to do it): said once.
-                if let said = restoredSaid {
-                    Label(said, systemImage: "checkmark.circle.fill")
-                        .font(.system(size: 12.5, weight: .semibold)).foregroundStyle(.green).fixedSize(horizontal: false, vertical: true)
+        GeometryReader { space in
+            let wide = space.size.width >= 1000
+            HStack(spacing: 0) {
+                column(height: space.size.height)
+                    .frame(width: wide ? max(500, space.size.width * 0.46) : space.size.width)
+                if wide {
+                    DayPreview(system: system, theme: theme, step: now, connected: connected, folder: library.root?.lastPathComponent, dates: dates)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(theme.surface.opacity(theme.dark ? 0.5 : 0.75))
                 }
-                switch step {
-                case 0: welcome
-                case 1: calendars
-                case 2: notes
-                case 3: occasions
-                default: ready
-                }
-            }
-        } footer: {
-            if step > 0 {
-                Button("上一步") { step -= 1 }.buttonStyle(PlannerActionStyle(theme: theme))
-            }
-            if step < steps - 1 {
-                Button("跳过") { step += 1 }.buttonStyle(PlannerActionStyle(theme: theme))
-                Button(step == 0 ? "开始设置" : "下一步") { step += 1 }
-                    .buttonStyle(PlannerActionStyle(theme: theme, primary: true))
-                    .keyboardShortcut(.defaultAction)
-            } else {
-                Button("开始使用") { finishNow() }
-                    .buttonStyle(PlannerActionStyle(theme: theme, primary: true))
-                    .keyboardShortcut(.defaultAction)
             }
         }
-        .task { loadVaults() }
-        .onChange(of: step) { _, now in if now == 1 { checkDefaults() } }
-        // Back from Reminders' or Calendar's settings: look again.
+        .background(theme.paper)
+        .ignoresSafeArea()
+        .foregroundStyle(theme.ink)
+        .tint(theme.accent)
+        .accessibilityAddTraits(.isModal)
+        .overlay(alignment: .topTrailing) {
+            if again {
+                Button { close() } label: {
+                    Image(systemName: "xmark").font(.system(size: 12, weight: .semibold)).foregroundStyle(theme.quiet)
+                        .frame(width: 30, height: 30).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).keyboardShortcut(.cancelAction).accessibilityLabel("关闭").padding(14)
+            }
+        }
+        .onAppear { picked = library.root }
+        // Allowed in System Settings meanwhile: on by itself.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            if step == 1 { checkDefaults() }
+            guard now == .connect, refused, connected else { return }
+            system.refreshCalendars()
+            connectedNow()
+        }
+        .onDisappear { goingOn?.cancel() }
+        #if DEBUG
+        .onReceive(NotificationCenter.default.publisher(for: Self.press)) { note in debugPress(note.object as? String ?? "") }
+        #endif
+    }
+
+    #if DEBUG
+    /// "note:onboard-press:…" (Debug): the welcome's buttons, for test runs that don't move the real mouse.
+    static let press = Notification.Name("asmo.onboard.press")
+
+    private func debugPress(_ what: String) {
+        let parts = what.components(separatedBy: "|")
+        switch parts[0] {
+        case "main": forward()
+        case "back": if let previous { go(previous) }
+        case "ask": ask()
+        case "new":
+            try? FileManager.default.createDirectory(at: newFolder, withIntermediateDirectories: true)
+            choose(newFolder)
+        case "chip": withAnimation { adding = Person(name: parts[1], typed: parts[1].isEmpty) }
+        case "date": adding?.month = Int(parts[1]) ?? 1; adding?.day = Int(parts[2]) ?? 1; adding?.lunar = parts.count > 3
+        case "add": add()
+        case "hide": shown(parts[1]).wrappedValue = false
+        default: break
+        }
+    }
+    #endif
+
+    // MARK: Going on
+
+    private func go(_ next: Step) {
+        goingOn?.cancel()
+        goingOn = nil
+        withAnimation(reduceMotion ? nil : .smooth(duration: 0.4)) { step = next.rawValue }
+    }
+
+    /// The step after this one that has something to say.
+    private var following: Step? {
+        switch now {
+        case .welcome: .connect
+        case .connect: connected && !system.calendars.isEmpty ? .calendars : .notes
+        case .calendars: .notes
+        case .notes: .people
+        case .people: nil
         }
     }
 
-    private func checkDefaults() {
-        defaults = CalendarMirror.shared.defaults()
-    }
-
-    /// Where a to-do made on the phone without choosing a list goes: only 逐日's own list comes in here.
-    @ViewBuilder private var defaultLists: some View {
-        if let defaults {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("新建的待办和日程默认进哪里").font(.system(size: 13, weight: .medium)).foregroundStyle(theme.ink.opacity(0.8))
-                defaultRow(ok: defaults.listIsOurs, String(localized: "提醒事项"), defaults.list,
-                           mac: String(localized: "提醒事项 › 设置 › 默认列表"), phone: String(localized: "设置 › App › 提醒事项 › 默认列表"),
-                           app: "com.apple.reminders")
-                defaultRow(ok: defaults.calendarIsOurs, String(localized: "日历"), defaults.calendar,
-                           mac: String(localized: "日历 › 设置 › 通用 › 默认日历"), phone: String(localized: "设置 › App › 日历 › 默认日历"),
-                           app: "com.apple.iCal")
-            }
+    private var previous: Step? {
+        switch now {
+        case .welcome: nil
+        case .connect: .welcome
+        case .calendars: .connect
+        case .notes: connected && !system.calendars.isEmpty ? .calendars : .connect
+        case .people: .notes
         }
     }
 
-    private func defaultRow(ok: Bool, _ kind: String, _ current: String, mac: String, phone: String, app: String) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Label(ok ? String(localized: "\(kind)：默认就是「逐日」") : String(localized: "\(kind)：默认是「\(current)」"),
-                  systemImage: ok ? "checkmark.circle.fill" : "exclamationmark.triangle")
-                .font(.system(size: 12.5, weight: .medium)).foregroundStyle(ok ? Color.green : Color.orange)
-            if !ok {
-                Text("在手机或 Mac 上没选列表就新建的，会进「\(current)」，逐日看不到。把默认改成「逐日」：Mac 上 \(mac)，iPhone 上 \(phone)。")
-                    .font(.system(size: 12)).foregroundStyle(theme.quiet).fixedSize(horizontal: false, vertical: true)
-                Button(String(localized: "打开\(kind)")) {
-                    if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: app) { NSWorkspace.shared.open(url) }
+    private func forward() { if let following { go(following) } else { close() } }
+
+    /// Done with this screen: the check is seen for a moment, then the next one comes.
+    private func goOnSoon() {
+        let from = now
+        goingOn?.cancel()
+        goingOn = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(0.9))
+            if !Task.isCancelled, now == from { forward() }
+        }
+    }
+
+    private func close() {
+        goingOn?.cancel()
+        UserDefaults.standard.removeObject(forKey: PlannerBackup.saidKey)
+        if !again { ExamplePage.write(context, day: CaptureClock().today, calendar: connected) }
+        Onboarding.finish()
+        CalendarMirror.shared.schedule(after: 0.5)
+        finish()
+    }
+
+    // MARK: The column
+
+    private func column(height: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                if let previous {
+                    Button { go(previous) } label: {
+                        Image(systemName: "chevron.left").font(.system(size: 13, weight: .semibold)).foregroundStyle(theme.quiet)
+                            .frame(width: 28, height: 28).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).accessibilityLabel("上一步").offset(x: -9)
                 }
-                .buttonStyle(PlannerActionStyle(theme: theme))
             }
+            .frame(height: 28)
+            ScrollView {
+                Group {
+                    switch now {
+                    case .welcome: welcome
+                    case .connect: connect
+                    case .calendars: calendars
+                    case .notes: notes
+                    case .people: people
+                    }
+                }
+                .frame(maxWidth: 430, alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: max(300, height - 190), alignment: .leading)
+                .id(now)
+                .transition(reduceMotion ? .opacity : .asymmetric(insertion: .opacity.combined(with: .offset(y: 14)), removal: .opacity))
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollIndicators(.never)
+            dots
+        }
+        .padding(.horizontal, 64).padding(.top, 52).padding(.bottom, 40)
+    }
+
+    private var dots: some View {
+        // The two calendar screens are one step to the person.
+        let position = [Step.welcome: 0, .connect: 1, .calendars: 1, .notes: 2, .people: 3][now] ?? 0
+        return HStack(spacing: 7) {
+            ForEach(0..<4, id: \.self) { index in
+                Capsule().fill(index == position ? theme.accent : theme.ink.opacity(0.14)).frame(width: index == position ? 18 : 6, height: 6)
+            }
+        }
+        .frame(height: 20)
+        .accessibilityElement()
+        .accessibilityLabel(String(localized: "第 \(position + 1) 步，共 \(4) 步"))
+    }
+
+    private func head(_ title: LocalizedStringKey, _ detail: LocalizedStringKey) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title).font(.system(size: 28, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            Text(detail).font(.system(size: 14.5)).foregroundStyle(theme.quiet).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
         }
     }
 
-    // MARK: Steps
-
-    private var progress: some View {
-        HStack(spacing: 6) {
-            ForEach(0..<steps, id: \.self) { index in
-                Capsule().fill(index <= step ? theme.accent : theme.line).frame(height: 3)
+    /// The one button of a screen.
+    private func main(_ title: LocalizedStringKey, busy: Bool = false, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                if busy { ProgressView().controlSize(.small) }
+                Text(title).font(.system(size: 14.5, weight: .semibold))
             }
+            .foregroundStyle(theme.onAccent)
+            .padding(.horizontal, 26).frame(minWidth: 132, minHeight: 42)
+            .background(theme.accent.opacity(busy ? 0.6 : 1), in: Capsule())
+            .contentShape(Capsule())
         }
-        .accessibilityLabel(String(localized: "第 \(step + 1) 步，共 \(steps) 步"))
+        .buttonStyle(.plain).disabled(busy).keyboardShortcut(.defaultAction)
     }
+
+    private func link(_ title: LocalizedStringKey, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) { Text(title).font(.system(size: 13.5, weight: .medium)).foregroundStyle(theme.quiet).contentShape(Rectangle()) }
+            .buttonStyle(.plain)
+    }
+
+    private func done(_ text: String) -> some View {
+        Label(text, systemImage: "checkmark.circle.fill").font(.system(size: 14.5, weight: .semibold)).foregroundStyle(theme.accent)
+            .frame(height: 42).transition(.opacity)
+    }
+
+    // MARK: Welcome
 
     private var welcome: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("逐日是一份按天往下写的文档，旁边放着你的笔记。")
-                .font(.system(size: 17, weight: .semibold)).foregroundStyle(theme.ink)
-            point("text.alignleft", "像写文档一样写每一天", "写下的行会自己整理：带时间的进日程，其余是待办，按时间排好。")
-            point("doc.text", "笔记就在旁边", "直接用你现在的 Obsidian 笔记库，文件原样不动；也可以新建一个。")
-            point("iphone", "手机上不用装 App", "待办和日程同步到 Apple 的提醒事项和日历，iPhone 和手表会准时提醒。")
-            point("sparkles", "AI 助手可以直接帮你安排", "Claude Code、Codex 等已经自动连好，让它们加事项、写笔记就行。")
-            Rectangle().fill(theme.line).frame(height: 1).padding(.top, 2)
-            restoreBlock
-        }
-    }
-
-    /// Someone moving to a new Mac: their notes repository brings everything back (notes and the planner).
-    private var restoreBlock: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if restoring || restored != nil {
-                Text("从 GitHub 恢复").font(.system(size: 13.5, weight: .semibold)).foregroundStyle(theme.ink)
-                Text("填你的笔记仓库。逐日把它下载到这台 Mac、设成笔记文件夹，再把里面备份的日程（待办、每天的页面、例行、生日）放回来。")
-                    .font(.system(size: 12)).foregroundStyle(theme.quiet).fixedSize(horizontal: false, vertical: true)
-                GitHubRestore(library: library, theme: theme, done: { said in restored = said }, resumeWelcome: 1)
-            } else {
-                Button {
-                    withAnimation(.easeOut(duration: 0.18)) { restoring = true }
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "arrow.down.circle").foregroundStyle(theme.accent)
-                        Text("在别的 Mac 上用过逐日？从 GitHub 恢复").font(.system(size: 13, weight: .medium)).foregroundStyle(theme.ink.opacity(0.85))
-                        Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(theme.quiet)
-                    }
-                    .contentShape(Rectangle())
+        VStack(alignment: .leading, spacing: 26) {
+            Image("BrandMark").resizable().interpolation(.high).scaledToFit().frame(width: 64, height: 60)
+            head("今天的事，写在今天这一页", "待办、日程和笔记都在一份文档里，一天接着一天往下写。花一分钟设好，就可以开始写了。")
+            if restoring {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("填你的笔记仓库。逐日把它下载到这台 Mac、设成笔记文件夹，再把里面备份的日程（待办、每天的页面、例行、生日）放回来。")
+                        .font(.system(size: 13)).foregroundStyle(theme.quiet).fixedSize(horizontal: false, vertical: true)
+                    GitHubRestore(library: library, theme: theme, done: { _ in goOnSoon() }, resumeWelcome: Step.connect.rawValue)
+                    link("我是第一次用") { withAnimation(.smooth(duration: 0.25)) { restoring = false } }.padding(.top, 4)
                 }
-                .buttonStyle(.plain)
+            } else {
+                main("开始") { forward() }
+                link("在别的 Mac 上用过？从 GitHub 恢复") { withAnimation(.smooth(duration: 0.25)) { restoring = true } }
             }
         }
     }
+
+    // MARK: Calendar and Reminders
+
+    private var connect: some View {
+        VStack(alignment: .leading, spacing: 26) {
+            // Just restored from a backup (逐日 reopened to do it): said once.
+            if let restoredSaid { Text(restoredSaid).font(.system(size: 13, weight: .medium)).foregroundStyle(theme.accent).fixedSize(horizontal: false, vertical: true) }
+            head("手机上也能收到提醒", "逐日用你 Mac 自带的「日历」和「提醒事项」同步。iPhone 和手表到点会响，在手机上打勾，这边也跟着完成。手机上不用装 App。")
+            if connected {
+                if goingOn != nil { done(String(localized: "已连上")) } else {
+                    VStack(alignment: .leading, spacing: 14) {
+                        done(String(localized: "已连上"))
+                        main("继续") { forward() }
+                    }
+                }
+            } else if refused {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("macOS 还没放行。在打开的设置里，把「日历」和「提醒事项」里的「逐日」都打开，回来会自动继续。")
+                        .font(.system(size: 13)).foregroundStyle(theme.ink.opacity(0.8)).fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 20) {
+                        main("打开系统设置") { openPrivacy() }
+                        link("先不连，继续") { forward() }
+                    }
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 14) {
+                    main("连上日历和提醒事项", busy: asking) { ask() }
+                    Text("macOS 会问两次，都点「允许完全访问」。").font(.system(size: 12.5)).foregroundStyle(theme.quiet)
+                }
+            }
+        }
+    }
+
+    private func ask() {
+        asking = true
+        Task { @MainActor in
+            defer { asking = false }
+            do {
+                try await system.authorizeEvents()
+                try await system.authorizeReminders()
+                connectedNow()
+            } catch {
+                withAnimation(.smooth(duration: 0.25)) { refused = true }
+            }
+        }
+    }
+
+    private func connectedNow() {
+        refused = false
+        goOnSoon()
+        // The 逐日 calendar and list are made now, so they are on the phone by the end of the welcome.
+        CalendarMirror.shared.schedule(after: 0.5)
+    }
+
+    private func openPrivacy() {
+        let page = system.canReadEvents ? "Privacy_Reminders" : "Privacy_Calendars"
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(page)") { NSWorkspace.shared.open(url) }
+    }
+
+    // MARK: Which calendars
 
     private var calendars: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("连上 Apple 日历和提醒事项").font(.system(size: 17, weight: .semibold)).foregroundStyle(theme.ink)
-            Text("逐日会在 iCloud 里建一个「逐日」日历和一个「逐日」提醒事项列表：有时间的事放日历，其余放提醒事项。登录同一个 Apple ID 的 iPhone、iPad、手表都能收到。在手机上打勾、改时间，逐日这边几秒内跟着变。")
-                .font(.system(size: 13)).foregroundStyle(theme.quiet).fixedSize(horizontal: false, vertical: true)
-            if system.canReadEvents && system.canReadReminders {
-                Label("已经可以访问日历和提醒事项", systemImage: "checkmark.circle.fill")
-                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(.green)
-                    .onAppear { checkDefaults() }
-                defaultLists
-                if !hasICloud {
-                    Label("这台 Mac 上还没有 iCloud 日历：要同步到手机，请在 系统设置 › Apple 账户 › iCloud 里打开「日历」和「提醒事项」。",
-                          systemImage: "exclamationmark.triangle")
-                        .font(.system(size: 12.5)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
-                }
-                if !system.calendars.isEmpty {
-                    Text("在逐日里一起显示这些日历（只读，比如节假日、航班、别人发来的邀请）：")
-                        .font(.system(size: 13, weight: .medium)).foregroundStyle(theme.ink.opacity(0.8))
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 6) {
-                            ForEach(system.calendars) { calendar in
-                                PlannerToggle(title: calendar.title, selected: shown(calendar.id), theme: theme)
-                            }
+        VStack(alignment: .leading, spacing: 24) {
+            head("这些也放进日程吗", "你已有的日历可以一起显示在每一天里。只是看，逐日不会改它们。")
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(system.calendars) { calendar in
+                    let name = calendar.title.components(separatedBy: " · ")
+                    Toggle(isOn: shown(calendar.id)) {
+                        HStack(spacing: 10) {
+                            Text(calendar.suggestedImportant ? "✦" : "◆").font(.system(size: 13)).foregroundStyle(theme.accent)
+                            Text(name.dropLast().joined(separator: " · ").isEmpty ? calendar.title : name.dropLast().joined(separator: " · "))
+                                .font(.system(size: 14, weight: .medium)).lineLimit(1)
+                            if name.count > 1 { Text(name.last ?? "").font(.system(size: 12)).foregroundStyle(theme.quiet).lineLimit(1) }
+                            Spacer(minLength: 0)
                         }
                     }
-                    .frame(maxHeight: 170)
-                }
-            } else {
-                Button {
-                    ask()
-                } label: {
-                    HStack(spacing: 6) {
-                        if asking { ProgressView().controlSize(.small) }
-                        Text("允许访问日历和提醒事项")
-                    }
-                }
-                .buttonStyle(PlannerActionStyle(theme: theme, primary: true))
-                .disabled(asking)
-                Text("点了之后 macOS 会问两次（日历、提醒事项），都选「允许」。不想同步也可以跳过，以后在设置里再打开。")
-                    .font(.system(size: 12)).foregroundStyle(theme.quiet).fixedSize(horizontal: false, vertical: true)
-                if let problem {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(problem).font(.system(size: 12.5)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
-                        Button("打开系统设置里的隐私设置") { openPrivacy() }.buttonStyle(PlannerActionStyle(theme: theme))
-                    }
+                    .toggleStyle(.switch).controlSize(.small).frame(height: 40)
+                    Rectangle().fill(theme.line).frame(height: 1)
                 }
             }
-        }
-    }
-
-    private var notes: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("笔记放在哪里").font(.system(size: 17, weight: .semibold)).foregroundStyle(theme.ink)
-            Text("逐日直接读写一个文件夹里的 Markdown 文件，不复制、不转换，Obsidian 也照常能打开。如果这个文件夹是 Git 仓库，逐日会自动提交和同步。")
-                .font(.system(size: 13)).foregroundStyle(theme.quiet).fixedSize(horizontal: false, vertical: true)
-            if let root = library.root {
-                Label("正在用：\(root.lastPathComponent)（\(library.notes.count) 篇）", systemImage: "checkmark.circle.fill")
-                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(.green)
-                Text(root.path).font(.system(size: 11.5)).foregroundStyle(theme.quiet).lineLimit(1).truncationMode(.middle)
+            if !hasICloud {
+                Text("这台 Mac 还没登录 iCloud 日历，手机上暂时收不到。在 系统设置 › Apple 账户 › iCloud 里打开「日历」和「提醒事项」就行。")
+                    .font(.system(size: 12.5)).foregroundStyle(theme.quiet).fixedSize(horizontal: false, vertical: true)
             }
-            if !vaults.isEmpty {
-                Text("在这台 Mac 上找到的 Obsidian 笔记库：").font(.system(size: 13, weight: .medium)).foregroundStyle(theme.ink.opacity(0.8))
-                ForEach(vaults, id: \.url) { vault in
-                    HStack(spacing: 10) {
-                        Image(systemName: "folder").foregroundStyle(theme.accent)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(vault.url.lastPathComponent).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(theme.ink)
-                            Text("\(vault.count) 篇 · \(vault.url.deletingLastPathComponent().path)")
-                                .font(.system(size: 11.5)).foregroundStyle(theme.quiet).lineLimit(1).truncationMode(.middle)
-                        }
-                        Spacer()
-                        Button(library.root?.standardizedFileURL == vault.url.standardizedFileURL ? "正在用" : "用这个") { library.choose(vault.url) }
-                            .buttonStyle(PlannerActionStyle(theme: theme, primary: library.root == nil))
-                            .disabled(library.root?.standardizedFileURL == vault.url.standardizedFileURL)
-                    }
-                    .padding(10)
-                    .background(theme.surface.opacity(0.6), in: RoundedRectangle(cornerRadius: 10))
-                }
-            }
-            Text("用 Logseq、Bear、Typora、iA Writer 的，Markdown 文件夹直接选就行。").font(.system(size: 12)).foregroundStyle(theme.quiet)
-            HStack(spacing: 8) {
-                Button("选择其他文件夹…") { pickFolder() }.buttonStyle(PlannerActionStyle(theme: theme))
-                Button("新建「逐日笔记」文件夹") {
-                    let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Documents/逐日笔记", isDirectory: true)
-                    try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                    library.choose(folder)
-                }.buttonStyle(PlannerActionStyle(theme: theme))
-            }
-            BackupOffer(library: library, theme: theme, resumeWelcome: 3)
-            if library.root != nil { importRow }
-        }
-    }
-
-    /// Notes from other apps, into 「导入/<app>」 in the folder just chosen.
-    private var importRow: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("从其他笔记 App 搬过来").font(.system(size: 13, weight: .medium)).foregroundStyle(theme.ink.opacity(0.8))
-            HStack(spacing: 8) {
-                ForEach(NotesImporter.Source.allCases, id: \.self) { source in
-                    Button {
-                        runImport(source)
-                    } label: {
-                        HStack(spacing: 5) {
-                            if importing == source { ProgressView().controlSize(.small) }
-                            Text(verbatim: source.label)
-                        }
-                    }
-                    .buttonStyle(PlannerActionStyle(theme: theme))
-                    .disabled(importing != nil)
-                }
-            }
-            Text(imported ?? String(localized: "Notion：导出时选「Markdown & CSV」，选那个 zip。印象笔记：导出 .enex。Apple 备忘录：直接读，macOS 会问一次。原来的 App 里什么都不改。"))
-                .font(.system(size: 12)).foregroundStyle(imported == nil ? theme.quiet : theme.ink.opacity(0.85))
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    private func runImport(_ source: NotesImporter.Source) {
-        guard let root = library.root else { return }
-        importing = source
-        imported = nil
-        Task {
-            if let said = await NotesImporter.chooseAndRun(source, into: root) { imported = said }
-            importing = nil
-        }
-    }
-
-    private var occasions: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("生日和纪念日").font(.system(size: 17, weight: .semibold)).foregroundStyle(theme.ink)
-            Text("每年这一天会出现在日程里，并在 iPhone 上提醒。支持农历；家人在另一个时区的话，可以按那边的日子开始时提醒（比如北京时间 0 点，就是纽约前一天中午）。")
-                .font(.system(size: 13)).foregroundStyle(theme.quiet).fixedSize(horizontal: false, vertical: true)
-            if !dates.isEmpty {
-                Label("已经有 \(dates.count) 个日期", systemImage: "checkmark.circle.fill")
-                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(.green)
-            }
-            Button("添加生日和纪念日") { openImportant() }.buttonStyle(PlannerActionStyle(theme: theme, primary: dates.isEmpty))
-            point("plus.circle", "一条一条加", "写名字、选日期、选每年重复，还能选农历和时区。")
-            point("doc.on.clipboard", "一次粘贴一串", "比如从备忘录复制「11.22 妈生日」这样的一列，逐日认出日期再让你确认。")
-            point("number", "写日程时顺手加", "在某天写一行，打 # 选「生日」或「纪念日」，这一天就每年提醒。")
-        }
-    }
-
-    private var ready: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("都准备好了").font(.system(size: 17, weight: .semibold)).foregroundStyle(theme.ink)
-            status(system.canReadEvents && system.canReadReminders, "日历和提醒事项", system.canReadEvents ? "已连接" : "未连接，可以在设置里打开")
-            status(library.root != nil, "笔记", library.root.map { "\($0.lastPathComponent) · \(library.notes.count) 篇" } ?? "还没选，可以在笔记里随时选")
-            status(library.root != nil, String(localized: "备份"), backupLine)
-            status(!dates.isEmpty, "生日和纪念日", dates.isEmpty ? "还没加" : "\(dates.count) 个")
-            Rectangle().fill(theme.line).frame(height: 1)
-            Text("几个常用的").font(.system(size: 13, weight: .semibold)).foregroundStyle(theme.ink.opacity(0.8))
-            point("keyboard", "⌘1 日程 · ⌘2 笔记 · ⌘P 搜索一切", "搜索同时找笔记和日程里的事项。")
-            point("number", "在一行里打 #", "让它每天、每周重复，存成生日，或者连到一篇笔记。")
-            point("gearshape", "设置里随时可以改", "也能从设置重新打开这份引导。")
-        }
-    }
-
-    /// Where the planner is kept besides this Mac.
-    private var backupLine: String {
-        guard let root = library.root else { return String(localized: "选好笔记文件夹后，日程会备份在它里面") }
-        return FileManager.default.fileExists(atPath: root.appendingPathComponent(".git").path)
-            ? String(localized: "笔记和日程一起同步到 GitHub") : String(localized: "日程备份在笔记文件夹里")
-    }
-
-    // MARK: Parts
-
-    private func point(_ symbol: String, _ title: LocalizedStringKey, _ detail: LocalizedStringKey) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: symbol).font(.system(size: 15, weight: .medium)).foregroundStyle(theme.accent).frame(width: 22)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(theme.ink)
-                Text(detail).font(.system(size: 12.5)).foregroundStyle(theme.quiet).fixedSize(horizontal: false, vertical: true)
-            }
-        }
-    }
-
-    private func status(_ ok: Bool, _ title: String, _ detail: String) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: ok ? "checkmark.circle.fill" : "circle").foregroundStyle(ok ? .green : theme.quiet)
-            Text(title).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(theme.ink)
-            Spacer()
-            Text(detail).font(.system(size: 12.5)).foregroundStyle(theme.quiet)
+            main("继续") { forward() }
         }
     }
 
@@ -343,32 +345,76 @@ struct OnboardingView: View {
         Binding(get: { system.visibleCalendars.contains(id) }, set: { on in
             var set = system.visibleCalendars
             if on { set.insert(id) } else { set.remove(id) }
-            system.visibleCalendars = set
+            withAnimation(reduceMotion ? nil : .smooth(duration: 0.3)) { system.visibleCalendars = set }
         })
     }
 
     /// An iCloud account holds calendars on this Mac (what reaches the phone).
     private var hasICloud: Bool {
-        EventKitGate.current && EKEventStore().sources.contains { $0.sourceType == .calDAV && $0.title.localizedCaseInsensitiveContains("icloud") }
+        guard EventKitGate.current else { return true }
+        return EKEventStore().sources.contains { $0.sourceType == .calDAV && $0.title.localizedCaseInsensitiveContains("icloud") }
     }
 
-    private func ask() {
-        asking = true
-        problem = nil
-        Task { @MainActor in
-            defer { asking = false }
-            do {
-                try await system.authorizeEvents()
-                try await system.authorizeReminders()
-                CalendarMirror.shared.schedule(after: 0.5)
-            } catch {
-                problem = String(localized: "没有拿到权限。可以在 系统设置 › 隐私与安全性 › 日历 和 提醒事项 里给「逐日」打开「完全访问」。")
-            }
+    // MARK: Notes
+
+    private var newFolder: URL {
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["ASMO_TEST_STORE"] != nil {
+            return AppPaths.caches.appendingPathComponent("welcome-notes/逐日笔记", isDirectory: true)
         }
+        #endif
+        return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Documents/" + String(localized: "逐日笔记"), isDirectory: true)
     }
 
-    private func openPrivacy() {
-        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars") { NSWorkspace.shared.open(url) }
+    private var notes: some View {
+        VStack(alignment: .leading, spacing: 24) {
+            head("笔记放在哪里", "笔记是文件夹里普通的 Markdown 文件，永远是你的，别的 App 也能打开。")
+            VStack(spacing: 10) {
+                ForEach(vaults, id: \.self) { vault in
+                    place("用我的 Obsidian 笔记库", vault.lastPathComponent + "  " + short(vault.deletingLastPathComponent()), "books.vertical", chosen: same(vault)) { choose(vault) }
+                }
+                place("新建一个笔记文件夹", short(newFolder), "folder.badge.plus", chosen: same(newFolder)) {
+                    try? FileManager.default.createDirectory(at: newFolder, withIntermediateDirectories: true)
+                    choose(newFolder)
+                }
+                let other = picked.map { root in !same(newFolder) && !vaults.contains(where: same) ? root : nil } ?? nil
+                place("用一个已有的文件夹…", other.map(short) ?? String(localized: "Logseq、Bear、Typora、iA Writer 的 Markdown 文件夹都行"), "folder", chosen: other != nil) { pickFolder() }
+            }
+            BackupOffer(library: library, theme: theme, resumeWelcome: Step.people.rawValue)
+            if picked != nil, goingOn == nil { main("继续") { forward() } }
+        }
+        .onAppear { vaults = NotesLibrary.obsidianVaults() }
+    }
+
+    private func same(_ folder: URL) -> Bool { picked?.standardizedFileURL.path == folder.standardizedFileURL.path }
+
+    private func short(_ folder: URL) -> String { folder.path.replacingOccurrences(of: NSHomeDirectory(), with: "~") }
+
+    private func place(_ title: LocalizedStringKey, _ detail: String, _ symbol: String, chosen: Bool, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 14) {
+                Image(systemName: symbol).font(.system(size: 17)).foregroundStyle(theme.accent).frame(width: 24)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(.system(size: 14.5, weight: .semibold))
+                    Text(detail).font(.system(size: 12)).foregroundStyle(theme.quiet).lineLimit(1).truncationMode(.middle)
+                }
+                Spacer(minLength: 0)
+                if chosen { Image(systemName: "checkmark.circle.fill").font(.system(size: 17)).foregroundStyle(theme.accent) }
+            }
+            .padding(.horizontal, 16).frame(height: 60)
+            .background(theme.field, in: RoundedRectangle(cornerRadius: 12))
+            .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(chosen ? theme.accent : theme.line, lineWidth: chosen ? 1.5 : 1) }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).accessibilityAddTraits(chosen ? .isSelected : [])
+    }
+
+    private func choose(_ folder: URL) {
+        library.choose(folder)
+        withAnimation(.smooth(duration: 0.2)) { picked = folder }
+        // A folder with a planner backup in it: that is offered first.
+        if PlannerBackup.shared.newest(in: folder) != nil, PlannerBackup.shared.plannerIsEmpty() { return }
+        goOnSoon()
     }
 
     private func pickFolder() {
@@ -377,20 +423,272 @@ struct OnboardingView: View {
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
         panel.prompt = String(localized: "用这个文件夹")
-        if panel.runModal() == .OK, let url = panel.url { library.choose(url) }
+        if panel.runModal() == .OK, let url = panel.url { choose(url) }
     }
 
-    private func loadVaults() {
-        Task.detached(priority: .userInitiated) {
-            let found = NotesLibrary.vaults().map { (url: $0, count: NotesLibrary.noteCount(in: $0)) }
-            await MainActor.run { vaults = found }
+    // MARK: People
+
+    /// Someone whose birthday is being set: a name (typed only for 「其他」) and a date picked, not written.
+    struct Person: Equatable {
+        var name: String
+        var month = Calendar.current.component(.month, from: .now)
+        var day = Calendar.current.component(.day, from: .now)
+        var lunar = false
+        var typed = false
+    }
+
+    private var names: [String] {
+        [String(localized: "妈妈"), String(localized: "爸爸"), String(localized: "另一半"), String(localized: "孩子"),
+         String(localized: "奶奶"), String(localized: "爷爷"), String(localized: "外婆"), String(localized: "外公"), String(localized: "好朋友")]
+    }
+
+    private var people: some View {
+        VStack(alignment: .leading, spacing: 24) {
+            head("谁的生日不能忘", "点一个人，选日期就好。每年那天会出现在日程里，手机也会提醒。")
+            Flow(spacing: 8) {
+                ForEach(names.filter { name in !dates.contains { $0.title == Self.title(name) } }, id: \.self) { name in chip(name) }
+                chip(nil)
+            }
+            if let person = adding { card(person).transition(.opacity.combined(with: .offset(y: -6))) }
+            if !dates.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(dates) { record in
+                        HStack(spacing: 10) {
+                            Text("✦").font(.system(size: 13)).foregroundStyle(theme.accent)
+                            Text(record.title).font(.system(size: 14, weight: .medium)).lineLimit(1)
+                            Text(date(record)).font(.system(size: 13)).foregroundStyle(theme.quiet)
+                            Spacer(minLength: 0)
+                            if !again {
+                                Button { remove(record) } label: {
+                                    Image(systemName: "xmark").font(.system(size: 10, weight: .semibold)).foregroundStyle(theme.quiet)
+                                        .frame(width: 24, height: 24).contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain).accessibilityLabel(String(localized: "删掉\(record.title)"))
+                            }
+                        }
+                        .frame(height: 34)
+                    }
+                }
+            }
+            // One button, always: it says what it does.
+            if adding == nil {
+                VStack(alignment: .leading, spacing: 12) {
+                    main("打开我的第一天") { forward() }
+                    if dates.isEmpty { Text("想起谁再加也行：设置 › 生日与纪念日。").font(.system(size: 12.5)).foregroundStyle(theme.quiet) }
+                }
+            }
         }
     }
 
-    private func finishNow() {
-        UserDefaults.standard.removeObject(forKey: PlannerBackup.saidKey)
-        Onboarding.finish()
-        finish()
+    private func chip(_ name: String?) -> some View {
+        let on = adding.map { name == nil ? $0.typed : !$0.typed && $0.name == name } ?? false
+        return Button {
+            withAnimation(reduceMotion ? nil : .smooth(duration: 0.25)) {
+                adding = on ? nil : Person(name: name ?? "", typed: name == nil)
+            }
+        } label: {
+            Text(name ?? String(localized: "其他人…")).font(.system(size: 13.5, weight: .medium))
+                .foregroundStyle(on ? theme.onAccent : theme.ink)
+                .padding(.horizontal, 15).frame(height: 34)
+                .background(on ? theme.accent : theme.field, in: Capsule())
+                .overlay { if !on { Capsule().strokeBorder(theme.line) } }
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    private func card(_ person: Person) -> some View {
+        let person = Binding(get: { adding ?? person }, set: { adding = $0 })
+        let days = person.wrappedValue.lunar ? 30 : [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][person.wrappedValue.month - 1]
+        let ready = !person.wrappedValue.name.trimmingCharacters(in: .whitespaces).isEmpty
+        return VStack(alignment: .leading, spacing: 14) {
+            if person.wrappedValue.typed {
+                TextField("名字", text: person.name).textFieldStyle(.roundedBorder).font(.system(size: 14)).frame(width: 200)
+                    .onSubmit { if ready { add() } }
+            }
+            HStack(spacing: 10) {
+                Picker("月", selection: person.month) {
+                    ForEach(1...12, id: \.self) { Text(monthName($0, lunar: person.wrappedValue.lunar)).tag($0) }
+                }
+                .labelsHidden().frame(width: 110)
+                Picker("几号", selection: Binding(get: { min(person.wrappedValue.day, days) }, set: { person.wrappedValue.day = $0 })) {
+                    ForEach(1...days, id: \.self) { Text(dayName($0, lunar: person.wrappedValue.lunar)).tag($0) }
+                }
+                .labelsHidden().frame(width: 90)
+                if !Self.english {
+                    Picker("历法", selection: person.lunar) { Text("公历").tag(false); Text("农历").tag(true) }
+                        .pickerStyle(.segmented).labelsHidden().frame(width: 110)
+                }
+            }
+            HStack(spacing: 18) {
+                main("记住这天") { add() }.disabled(!ready)
+                link("取消") { withAnimation(.smooth(duration: 0.2)) { adding = nil } }
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(theme.field, in: RoundedRectangle(cornerRadius: 12))
+        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(theme.line) }
+    }
+
+    private static var english: Bool { Bundle.main.preferredLocalizations.first?.hasPrefix("en") == true }
+
+    private static let englishMonths = ["January", "February", "March", "April", "May", "June", "July", "August", "September",
+                                        "October", "November", "December"]
+
+    private func monthName(_ month: Int, lunar: Bool) -> String {
+        if lunar { return ["正月", "二月", "三月", "四月", "五月", "六月", "七月", "八月", "九月", "十月", "冬月", "腊月"][month - 1] }
+        return Self.english ? Self.englishMonths[month - 1] : "\(month) 月"
+    }
+
+    private func dayName(_ day: Int, lunar: Bool) -> String {
+        guard lunar else { return Self.english ? "\(day)" : "\(day) 日" }
+        let ones = ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十"]
+        switch day {
+        case 1...10: return "初" + ones[day - 1]
+        case 11...19: return "十" + ones[day - 11]
+        case 20: return "二十"
+        case 21...29: return "廿" + ones[day - 21]
+        default: return "三十"
+        }
+    }
+
+    private func date(_ record: ImportantDateRecord) -> String {
+        let lunar = record.rule.system == .lunar
+        return (lunar ? String(localized: "农历") + " " : "") + monthName(record.month, lunar: lunar) + " " + dayName(record.day, lunar: lunar)
+    }
+
+    private func add() {
+        guard let person = adding else { return }
+        let name = person.name.trimmingCharacters(in: .whitespaces)
+        guard !name.isEmpty else { return }
+        let most = person.lunar ? 30 : [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][person.month - 1]
+        let rule = ImportantDateRule(month: person.month, day: min(person.day, most), year: nil, system: person.lunar ? .lunar : .gregorian,
+                                     timeZoneID: ImportantDateTimeZone.deviceID)
+        withAnimation(reduceMotion ? nil : .smooth(duration: 0.3)) {
+            context.insert(ImportantDateRecord(title: Self.title(name), kind: .birthday, rule: rule))
+            do { try context.save(); adding = nil } catch { context.rollback() }
+        }
+    }
+
+    private static func title(_ name: String) -> String { String(localized: "\(name)的生日") }
+
+    private func remove(_ record: ImportantDateRecord) {
+        withAnimation(reduceMotion ? nil : .smooth(duration: 0.25)) {
+            context.delete(record)
+            do { try context.save() } catch { context.rollback() }
+        }
+    }
+}
+
+/// The page being set up, beside the welcome: it is drawn as the days are, and each step puts its own on it.
+private struct DayPreview: View {
+    let system: SystemPlanner
+    let theme: PlannerTheme
+    let step: OnboardingView.Step
+    let connected: Bool
+    let folder: String?
+    let dates: [ImportantDateRecord]
+
+    private struct Row: Identifiable { let id: String; var mark = "•"; var time: String?; let text: String; var quiet = false; var note: String? }
+
+    var body: some View {
+        let clock = CaptureClock()
+        let today = clock.today
+        _ = system.calendarRevision
+        let events = connected ? system.events(from: today, through: clock.offset(days: 13) ?? today, clock: clock) : []
+        let here = events.filter { PlanDate.from($0.start, calendar: clock.calendar) == today }.prefix(3)
+        let later = events.first { PlanDate.from($0.start, calendar: clock.calendar) > today }
+        return VStack(alignment: .leading, spacing: 0) {
+            day(today, label: String(localized: "今天"), rows: Self.ordered(here.map(row) + [
+                Row(id: "a", time: "09:30", text: String(localized: "和小林对一下方案"), note: folder == nil ? nil : String(localized: "方案笔记")),
+                Row(id: "b", text: String(localized: "交水电费")),
+                Row(id: "c", text: String(localized: "想想周末去哪儿")),
+            ]))
+            if let later { day(PlanDate.from(later.start, calendar: clock.calendar), label: nil, rows: [row(later)]) }
+            ForEach(dates.prefix(4)) { record in
+                day(PlanDate(year: today.year, month: record.month, day: record.day), label: record.rule.system == .lunar ? String(localized: "农历") : nil,
+                    rows: [Row(id: "x", mark: "✦", text: record.title)])
+            }
+        }
+        .padding(.vertical, 14)
+        .frame(maxWidth: 500)
+        .background(theme.sheet, in: RoundedRectangle(cornerRadius: 14))
+        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(theme.line) }
+        .shadow(color: .black.opacity(theme.dark ? 0.3 : 0.07), radius: 30, y: 14)
+        .padding(40)
+        .animation(.smooth(duration: 0.4), value: dates.count)
+        .animation(.smooth(duration: 0.4), value: connected)
+        .animation(.smooth(duration: 0.4), value: folder)
+        .accessibilityHidden(true)
+        .allowsHitTesting(false)
+    }
+
+    /// As the days order them: dates of the year, then by time, then the rest.
+    private static func ordered(_ rows: [Row]) -> [Row] {
+        rows.filter { $0.mark == "✦" } + rows.filter { $0.mark != "✦" && $0.time != nil }.sorted { $0.time! < $1.time! }
+            + rows.filter { $0.mark != "✦" && $0.time == nil }
+    }
+
+    private func row(_ event: SystemEvent) -> Row {
+        let clock = CaptureClock()
+        let start = event.allDay ? nil : PlanDate.from(event.start, calendar: clock.calendar, includeTime: true).minuteOfDay
+        return Row(id: event.id, mark: event.importantKind == nil ? "◆" : "✦", time: start.map { PlannerClockTime.label($0) }, text: event.title,
+                   quiet: event.importantKind == nil)
+    }
+
+    private func day(_ date: PlanDate, label: String?, rows: [Row]) -> some View {
+        HStack(alignment: .top, spacing: 0) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: "\(date.month)/\(date.day ?? 1)").font(.system(size: 16, weight: .semibold).monospacedDigit())
+                if let label { Text(label).font(.system(size: 11.5, weight: .medium)).opacity(0.85) }
+            }
+            .foregroundStyle(label == String(localized: "今天") ? theme.accent : theme.ink)
+            .frame(width: 76, alignment: .leading)
+            VStack(alignment: .leading, spacing: 11) {
+                ForEach(rows) { row in
+                    HStack(alignment: .firstTextBaseline, spacing: 7) {
+                        Text(row.mark).foregroundStyle(theme.accent).frame(width: 13)
+                        if let time = row.time { Text(time).fontWeight(.semibold).monospacedDigit().foregroundStyle(theme.accent) }
+                        Text(row.text).foregroundStyle(row.mark == "✦" ? theme.accent : (row.quiet ? theme.quiet : theme.ink)).lineLimit(1)
+                        if let note = row.note { Label(note, systemImage: "doc.text").labelStyle(.titleAndIcon).font(.system(size: 12, weight: .medium)).foregroundStyle(theme.accent).transition(.opacity) }
+                    }
+                    .font(.system(size: 15))
+                    .transition(.opacity.combined(with: .offset(x: -8)))
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 26).padding(.vertical, 15)
+        .transition(.opacity)
+    }
+}
+
+/// Chips, wrapped onto as many lines as they need.
+private struct Flow: Layout {
+    var spacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        place(subviews, width: proposal.width ?? 400).size
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (view, point) in zip(subviews, place(subviews, width: bounds.width).points) {
+            view.place(at: CGPoint(x: bounds.minX + point.x, y: bounds.minY + point.y), proposal: .unspecified)
+        }
+    }
+
+    private func place(_ subviews: Subviews, width: CGFloat) -> (points: [CGPoint], size: CGSize) {
+        var points: [CGPoint] = [], x: CGFloat = 0, y: CGFloat = 0, line: CGFloat = 0, widest: CGFloat = 0
+        for view in subviews {
+            let size = view.sizeThatFits(.unspecified)
+            if x > 0, x + size.width > width { x = 0; y += line + spacing; line = 0 }
+            points.append(CGPoint(x: x, y: y))
+            x += size.width + spacing
+            line = max(line, size.height)
+            widest = max(widest, x - spacing)
+        }
+        return (points, CGSize(width: widest, height: y + line))
     }
 }
 #endif

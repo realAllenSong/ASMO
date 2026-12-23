@@ -14418,6 +14418,676 @@
           }
         }
       }
+    },
+    "%@的生日" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@’s birthday"
+          }
+        }
+      }
+    },
+    "Logseq、Bear、Typora、iA Writer 的 Markdown 文件夹都行" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Any Markdown folder: Logseq, Bear, Typora, iA Writer"
+          }
+        }
+      }
+    },
+    "macOS 会问两次，都点「允许完全访问」。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS asks twice. Choose Allow Full Access both times."
+          }
+        }
+      }
+    },
+    "macOS 还没放行。在打开的设置里，把「日历」和「提醒事项」里的「逐日」都打开，回来会自动继续。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS said no for now. In System Settings, turn on ASMO under both Calendars and Reminders, then come back: this goes on by itself."
+          }
+        }
+      }
+    },
+    "⌘P 搜索一切，⌘1 回到日程，⌘2 打开笔记" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⌘P searches everything, ⌘1 is your days, ⌘2 is your notes"
+          }
+        }
+      }
+    },
+    "交水电费" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pay the electricity bill"
+          }
+        }
+      }
+    },
+    "今天的事，写在今天这一页" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Today’s things, on today’s page"
+          }
+        }
+      }
+    },
+    "你已有的日历可以一起显示在每一天里。只是看，逐日不会改它们。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The calendars you already have can show up in each day. ASMO only reads them."
+          }
+        }
+      }
+    },
+    "先不连，继续" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continue without it"
+          }
+        }
+      }
+    },
+    "其他人…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Someone else…"
+          }
+        }
+      }
+    },
+    "写「明天 交房租」，它会自己去明天" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Write “tomorrow pay the rent” and it moves to tomorrow"
+          }
+        }
+      }
+    },
+    "删掉%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove %@"
+          }
+        }
+      }
+    },
+    "历法" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Calendar system"
+          }
+        }
+      }
+    },
+    "另一半" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partner"
+          }
+        }
+      }
+    },
+    "名字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Name"
+          }
+        }
+      }
+    },
+    "和小林对一下方案" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Go over the plan with Lin"
+          }
+        }
+      }
+    },
+    "在别的 Mac 上用过？从 GitHub 恢复" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Used ASMO on another Mac? Restore from GitHub"
+          }
+        }
+      }
+    },
+    "外公" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grandfather"
+          }
+        }
+      }
+    },
+    "外婆" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grandmother"
+          }
+        }
+      }
+    },
+    "奶奶" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grandma"
+          }
+        }
+      }
+    },
+    "爷爷" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grandpa"
+          }
+        }
+      }
+    },
+    "好朋友" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Best friend"
+          }
+        }
+      }
+    },
+    "妈妈" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mom"
+          }
+        }
+      }
+    },
+    "爸爸" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dad"
+          }
+        }
+      }
+    },
+    "孩子" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Child"
+          }
+        }
+      }
+    },
+    "就像这样；Shift-Tab 退回去" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Like this. Shift-Tab brings it back"
+          }
+        }
+      }
+    },
+    "已连上" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connected"
+          }
+        }
+      }
+    },
+    "带 ✦ 和 ◆ 的行来自你的日历，不想看就按删除键" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lines with ✦ and ◆ come from your calendars. Don’t want one? Press Delete"
+          }
+        }
+      }
+    },
+    "待办、日程和笔记都在一份文档里，一天接着一天往下写。花一分钟设好，就可以开始写了。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To-dos, plans and notes in one document, one day after another. Set it up in a minute, then start writing."
+          }
+        }
+      }
+    },
+    "想想周末去哪儿" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Think about the weekend"
+          }
+        }
+      }
+    },
+    "我是第一次用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I’m new here"
+          }
+        }
+      }
+    },
+    "手机上也能收到提醒" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reminders on your phone, too"
+          }
+        }
+      }
+    },
+    "打一个 #，可以让它每天重复、存成生日，或者连到一篇笔记" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type # to repeat a line daily, save it as a birthday, or link a note"
+          }
+        }
+      }
+    },
+    "打开我的第一天" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open my first day"
+          }
+        }
+      }
+    },
+    "打开系统设置" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open System Settings"
+          }
+        }
+      }
+    },
+    "按回车写下一行，按 Tab 变成上一行的子项" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Return starts the next line, Tab tucks it under the one above"
+          }
+        }
+      }
+    },
+    "新建一个笔记文件夹" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Make a new notes folder"
+          }
+        }
+      }
+    },
+    "方案笔记" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plan notes"
+          }
+        }
+      }
+    },
+    "月" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Month"
+          }
+        }
+      }
+    },
+    "清掉示例，从空白开始" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear it and start blank"
+          }
+        }
+      }
+    },
+    "点一下这一行，直接改" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click this line and change it"
+          }
+        }
+      }
+    },
+    "点一个人，选日期就好。每年那天会出现在日程里，手机也会提醒。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pick a person, then a date. It shows up on that day every year, and your phone reminds you."
+          }
+        }
+      }
+    },
+    "点行首的圆点，这件事就做完了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click the dot in front of a line and it’s done"
+          }
+        }
+      }
+    },
+    "用一个已有的文件夹…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use a folder I have…"
+          }
+        }
+      }
+    },
+    "用我的 Obsidian 笔记库" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use my Obsidian vault"
+          }
+        }
+      }
+    },
+    "笔记是文件夹里普通的 Markdown 文件，永远是你的，别的 App 也能打开。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notes are plain Markdown files in a folder. They’re yours, and other apps can open them."
+          }
+        }
+      }
+    },
+    "行首写上时间，就会自己按时间排好" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start a line with a time and it sorts itself"
+          }
+        }
+      }
+    },
+    "记住这天" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remember it"
+          }
+        }
+      }
+    },
+    "谁的生日不能忘" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Whose birthday matters?"
+          }
+        }
+      }
+    },
+    "这些也放进日程吗" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show these in your days?"
+          }
+        }
+      }
+    },
+    "这台 Mac 还没登录 iCloud 日历，手机上暂时收不到。在 系统设置 › Apple 账户 › iCloud 里打开「日历」和「提醒事项」就行。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Mac has no iCloud calendar yet, so your phone won’t get these. Turn on Calendars and Reminders in System Settings › Apple Account › iCloud."
+          }
+        }
+      }
+    },
+    "这是示例页，每一行都可以改、可以删。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This is an example. Change or delete any line."
+          }
+        }
+      }
+    },
+    "连上日历和提醒事项" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect Calendar and Reminders"
+          }
+        }
+      }
+    },
+    "逐日用你 Mac 自带的「日历」和「提醒事项」同步。iPhone 和手表到点会响，在手机上打勾，这边也跟着完成。手机上不用装 App。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ASMO syncs through the Calendar and Reminders already on your Mac. Your iPhone and Watch ring on time, and checking something off there checks it off here. Nothing to install on the phone."
+          }
+        }
+      }
+    },
+    "逐日笔记" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ASMO Notes"
+          }
+        }
+      }
+    },
+    "几号" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Day"
+          }
+        }
+      }
+    },
+    "想起谁再加也行：设置 › 生日与纪念日。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can add people any time in Settings."
+          }
+        }
+      }
+    },
+    "长期目标" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Goals"
+          }
+        }
+      }
+    },
+    "写下要长期推进的目标" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Write the goals you’re working toward"
+          }
+        }
+      }
+    },
+    "写下要长期推进的目标，和每个目标下一步要做的事" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Write the goals you’re working toward, and the next step for each"
+          }
+        }
+      }
+    },
+    "写完了（也可以点外面或按 esc）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Done (or click outside, or press Esc)"
+          }
+        }
+      }
+    },
+    "展开长期目标" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show long-term goals"
+          }
+        }
+      }
+    },
+    "收起长期目标" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide long-term goals"
+          }
+        }
+      }
+    },
+    "直接在这里改长期目标" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit your goals right here"
+          }
+        }
+      }
+    },
+    "编辑" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit"
+          }
+        }
+      }
+    },
+    "还有 %lld 步" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld more steps"
+          }
+        }
+      }
+    },
+    "还没写下一步" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No next step yet"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

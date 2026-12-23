@@ -62,31 +62,13 @@ final class NotesLibrary: ObservableObject {
         return vaults().first ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Documents/逐日笔记", isDirectory: true)
     }
 
-    /// Obsidian vaults on this Mac: on the Desktop, in Documents (and one level below) and in Obsidian's iCloud folder.
-    nonisolated static func vaults() -> [URL] {
-        let home = FileManager.default.homeDirectoryForCurrentUser
-        let places = ["Desktop", "Documents", "Library/Mobile Documents/iCloud~md~obsidian/Documents"].map { home.appendingPathComponent($0) }
-        var found: [URL] = []
-        func look(in folder: URL, depth: Int) {
-            let children = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey],
-                                                                         options: [.skipsHiddenFiles])) ?? []
-            for child in children where (try? child.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
-                if FileManager.default.fileExists(atPath: child.appendingPathComponent(".obsidian").path) { found.append(child) }
-                else if depth > 0 { look(in: child, depth: depth - 1) }
-            }
-        }
-        for place in places { look(in: place, depth: place.lastPathComponent == "Desktop" ? 0 : 1) }
-        return found
-    }
-
-    /// How many notes a folder holds (counted up to `limit`).
-    nonisolated static func noteCount(in folder: URL, limit: Int = 2000) -> Int {
-        guard let walker = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) else { return 0 }
-        var count = 0
-        while count < limit, let item = walker.nextObject() as? URL {
-            if item.pathExtension.lowercased() == "md" { count += 1 }
-        }
-        return count
+    /// Obsidian vaults on this Mac, as Obsidian itself lists them (the last opened first). Looking through the Desktop
+    /// and Documents instead made macOS ask for each folder, one after another, before the welcome had said a word.
+    nonisolated static func obsidianVaults() -> [URL] {
+        let list = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/obsidian/obsidian.json")
+        guard let data = try? Data(contentsOf: list) else { return [] }
+        return ObsidianList.paths(data).map { URL(fileURLWithPath: $0, isDirectory: true) }
     }
 
     func choose(_ folder: URL) {
@@ -618,10 +600,20 @@ enum Onboarding {
 
     static func finish() { UserDefaults.standard.set(true, forKey: key) }
 
+
     /// Called before the planner's store is opened for the first time: opening it makes the file that otherwise
     /// says "used before", so a new Mac would skip the welcome.
     static func decideBeforeOpening() {
         let defaults = UserDefaults.standard
+        #if DEBUG
+        // ASMO_TEST_FIRST=1 on the fresh store: a first launch again, whatever earlier test runs chose.
+        let environment = ProcessInfo.processInfo.environment
+        if environment["ASMO_TEST_FIRST"] != nil, environment["ASMO_TEST_STORE"] == "fresh" {
+            for name in ["onboardingDone", "hiddenLines", "eventSources", "importantSources", "examplePage", "restoreSaid", "restoreResume"] {
+                defaults.removeObject(forKey: name + ".fresh")
+            }
+        }
+        #endif
         guard defaults.object(forKey: key) == nil, ProcessInfo.processInfo.environment["ASMO_TEST_STORE"] == nil else { return }
         if !done { defaults.set(false, forKey: key) }
     }

@@ -200,14 +200,13 @@ struct PlannerView: View {
     #if os(macOS)
     /// The note open on the page instead of the days (nil: the days).
     @State private var openNote: URL?
-    /// The welcome's step, and whether closing 重要日期 goes back to it.
+    /// The welcome's step.
     @State private var onboardingStep = 0
     #if os(macOS)
     /// 「已更新到」 after an update, once, at a quiet moment; or opened from Settings.
     @State private var whatsNew = WhatsNewCenter.shared
     @State private var whatsNewFromSettings = false
     #endif
-    @State private var resumeOnboarding = false
     @State private var findingNote = false
     @StateObject private var noteOutline = NoteOutline()
     @ObservedObject private var noteLibrary = NotesLibrary.shared
@@ -445,9 +444,10 @@ struct PlannerView: View {
                         #endif
                     case .onboarding:
                         #if os(macOS)
-                        OnboardingView(system: system, library: noteLibrary,
-                                       openImportant: { resumeOnboarding = true; self.sheet = .important },
-                                       finish: { self.sheet = nil }, step: $onboardingStep)
+                        OnboardingView(system: system, library: noteLibrary, step: $onboardingStep, finish: {
+                            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.45)) { self.sheet = nil }
+                        })
+                        .transition(.opacity)
                         #endif
                     case .whatsNew:
                         #if os(macOS)
@@ -482,13 +482,8 @@ struct PlannerView: View {
         #endif
         if sheet == .important { initialImportantDate = nil }
         #if os(macOS)
-        // Birthdays added from the welcome: back to it, one step on.
-        if sheet == .important, resumeOnboarding {
-            resumeOnboarding = false
-            onboardingStep = 4
-            sheet = .onboarding
-            return
-        }
+        // The welcome ends with its own last step (or its ✕, once it has been gone through).
+        if sheet == .onboarding { return }
         #endif
         if sheet == .birthdayGreeting { greetingDraft = nil }
         sheet = nil
@@ -876,6 +871,15 @@ struct PlannerView: View {
             // "whatsnew:2.14": as if the last version seen was 2.14 ("whatsnew:none": never recorded).
             let seen = String(command.dropFirst(9))
             whatsNew.debugRestart(lastSeen: seen == "none" ? nil : seen)
+        } else if command.hasPrefix("onboard-press:") {
+            NotificationCenter.default.post(name: OnboardingView.press, object: String(command.dropFirst(14)))
+        } else if command.hasPrefix("window:") {
+            let size = command.dropFirst(7).split(separator: "|").compactMap { Double($0) }
+            if size.count == 2, let window = NSApp.windows.first(where: { $0.isVisible && $0.frame.width > 500 }) {
+                window.setFrame(NSRect(origin: window.frame.origin, size: NSSize(width: size[0], height: size[1])), display: true)
+            }
+        } else if command == "example:clear" {
+            ExamplePage.clear(context)
         } else if command.hasPrefix("onboard:") {
             onboardingStep = Int(command.dropFirst(8)) ?? 0
             sheet = .onboarding
@@ -1630,7 +1634,10 @@ struct PlannerView: View {
                                     let month = PlanDate(year: day.year, month: day.month)
                                     if paperContentsModel.visible != month { paperContentsModel.visible = month }
                                 }, reachedEnd: { extendPaper() }, endsNear: clock.offset(days: paperAheadDays - 3),
-                                topOfToday: AnyView(GoalsSection(theme: theme, library: noteLibrary, open: { openNote = $0 })))
+                                topOfToday: AnyView(VStack(alignment: .leading, spacing: 0) {
+                                    ExampleBar(theme: theme)
+                                    GoalsSection(theme: theme, library: noteLibrary, open: { openNote = $0 })
+                                }.modelContext(context)))
                 }
                     // The light look: the page is white, edge to edge (the sidebar already is the contents; a
                     // margin either side would only take room from the writing).

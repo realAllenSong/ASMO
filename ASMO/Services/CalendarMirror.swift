@@ -173,7 +173,8 @@ final class CalendarMirror {
         // 逐日's side: top-level items with a day; their sub-items go in the notes.
         stage = "reading 逐日's items"
         func mirrored(_ task: TaskRecord, children: [UUID: [TaskRecord]]) -> MirrorItem? {
-            guard task.parentID == nil, !task.calendarLinked, let plan = task.schedule else { return nil }
+            // The example page of a new planner stays on this Mac: nothing on the phone, nothing rings.
+            guard task.parentID == nil, !task.calendarLinked, let plan = task.schedule, !ExamplePage.untouched(task) else { return nil }
             let subs = (children[task.id] ?? []).sorted { DayOrder.written(($0.createdAt, $0.id), ($1.createdAt, $1.id)) }
                 .map { ($0.completed ? "✓ " : "· ") + $0.title }
             let notes = ([task.note.trimmed] + subs).filter { !$0.isEmpty }.joined(separator: "\n")
