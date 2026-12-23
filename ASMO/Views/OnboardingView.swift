@@ -4,9 +4,10 @@ import EventKit
 import SwiftData
 import SwiftUI
 
-/// The welcome a new user goes through once (and can open again from Settings), over the whole window. One thing a
-/// screen and one button: what 逐日 is, the calendars, where the notes are, a few people's birthdays. Doing the thing
-/// goes on to the next screen by itself. Beside it a day fills in with what was just set up; the last button opens
+/// The welcome a new user goes through once (and can open again from Settings), over the whole window. One question a
+/// screen, and answering it goes on by itself: the language, then new here or back. Someone new connects the
+/// calendars, says where the notes are and adds a few birthdays; someone back says where their backup is and picks one.
+/// Beside it a day fills in with what was just set up; the last button opens
 /// the real one, with an example on it to try everything on (ExamplePage).
 ///
 /// Nobody skips by accident, and nobody is stuck: a step macOS or the person said no to offers to go on without it.
@@ -16,7 +17,7 @@ struct OnboardingView: View {
     @Binding var step: Int
     let finish: () -> Void
 
-    enum Step: Int, CaseIterable { case welcome, connect, calendars, notes, people }
+    enum Step: Int, CaseIterable { case language, used, connect, calendars, notes, people, source, backups }
 
     @Query(sort: \ImportantDateRecord.month) private var dates: [ImportantDateRecord]
     @Environment(\.modelContext) private var context
@@ -28,9 +29,15 @@ struct OnboardingView: View {
     @State private var asking = false
     @State private var vaults: [URL] = []
     @State private var picked: URL?
-    /// Debug runs can open it already (ASMO_RESTORE_OPEN=1), for screenshots.
-    @State private var restoring = ProcessInfo.processInfo.environment["ASMO_RESTORE_OPEN"] != nil
-    @State private var fromGitHub = ProcessInfo.processInfo.environment["ASMO_RESTORE_OPEN"] != nil
+    @State private var fromGitHub = false
+    /// Where a backup was looked for, what was there, and the one to bring back.
+    @State private var looked: URL?
+    @State private var found: [(folder: URL, snapshot: PlannerSnapshot)] = []
+    @State private var chosen: URL?
+    @State private var cameFrom = Step.source
+    @State private var bringing = false
+    /// 逐日 is opening again in this language.
+    @State private var opening: AppLanguage.Choice?
     /// A folder looked in for a backup, and there was none.
     @State private var nothingIn: URL?
     /// The planner came back from a backup: only this Mac's permissions are left to set, not the notes or the birthdays.
@@ -42,12 +49,16 @@ struct OnboardingView: View {
     @State private var advancing: Step?
     /// One screen is gone before the next comes: two texts never lie over each other.
     @State private var showing = true
+    /// The next screen, before it slides in.
+    @State private var arriving = false
+    /// Going back: screens move the other way.
+    @State private var backwards = false
     @State private var changing: Task<Void, Never>?
     /// Gone through before (opened again from Settings): it can be closed, and leaves the days alone.
     @State private var again = Onboarding.done
 
     private var theme: PlannerTheme { PlannerTheme(dark: scheme == .dark) }
-    private var now: Step { Step(rawValue: step) ?? .welcome }
+    private var now: Step { Step(rawValue: step) ?? .language }
     private var connected: Bool { system.canReadEvents && system.canReadReminders }
 
     var body: some View {
@@ -101,14 +112,13 @@ struct OnboardingView: View {
         let parts = what.components(separatedBy: "|")
         switch parts[0] {
         case "main": forward()
-        case "back": if let previous { go(previous) }
+        case "back": if let previous { go(previous, back: true) }
+        case "speak": speak(parts[1] == "en" ? .english : .chinese)
+        case "used": go(.source)
+        case "github": withAnimation { fromGitHub = true }
         case "ask": ask()
-        case "return": withAnimation { restoring = true }
         case "look": lookIn(URL(fileURLWithPath: parts[1], isDirectory: true))
-        case "restore":
-            if let root = library.root, let found = PlannerBackup.shared.all(in: root).first {
-                PlannerBackup.shared.requestRestore(from: found.folder, resumeWelcome: Step.connect.rawValue)
-            }
+        case "restore": bringBack()
         case "new":
             try? FileManager.default.createDirectory(at: newFolder, withIntermediateDirectories: true)
             choose(newFolder)
@@ -123,7 +133,8 @@ struct OnboardingView: View {
 
     // MARK: Going on
 
-    private func go(_ next: Step) {
+    private func go(_ next: Step, back: Bool = false) {
+        backwards = back
         goingOn?.cancel()
         goingOn = nil
         if advancing == next { advancing = nil }
@@ -134,14 +145,17 @@ struct OnboardingView: View {
             try? await Task.sleep(for: .seconds(0.14))
             guard !Task.isCancelled else { return }
             step = next.rawValue
-            withAnimation(.smooth(duration: 0.36)) { showing = true }
+            arriving = true
+            withAnimation(.smooth(duration: 0.38)) { showing = true; arriving = false }
         }
     }
 
     /// The step after this one that has something to say.
     private var following: Step? {
         switch now {
-        case .welcome: .connect
+        case .language: .used
+        case .used: .connect
+        case .source, .backups: nil
         case .connect: connected && !system.calendars.isEmpty ? .calendars : (returned ? nil : .notes)
         case .calendars: returned ? nil : .notes
         case .notes: .people
@@ -151,8 +165,11 @@ struct OnboardingView: View {
 
     private var previous: Step? {
         switch now {
-        case .welcome: nil
-        case .connect: .welcome
+        case .language: nil
+        case .used: again ? nil : .language
+        case .source: .used
+        case .backups: cameFrom
+        case .connect: returned ? nil : .used
         case .calendars: .connect
         case .notes: connected && !system.calendars.isEmpty ? .calendars : .connect
         case .people: .notes
@@ -191,7 +208,7 @@ struct OnboardingView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 if let previous {
-                    Button { go(previous) } label: {
+                    Button { go(previous, back: true) } label: {
                         Image(systemName: "chevron.left").font(.system(size: 13, weight: .semibold)).foregroundStyle(theme.quiet)
                             .frame(width: 28, height: 28).contentShape(Rectangle())
                     }
@@ -202,7 +219,10 @@ struct OnboardingView: View {
             ScrollView {
                 Group {
                     switch now {
-                    case .welcome: welcome
+                    case .language: language
+                    case .used: used
+                    case .source: source
+                    case .backups: backups
                     case .connect: connect
                     case .calendars: calendars
                     case .notes: notes
@@ -213,7 +233,7 @@ struct OnboardingView: View {
                 .frame(maxWidth: .infinity, minHeight: max(300, height - 190), alignment: .leading)
                 .id(now)
                 .opacity(showing ? 1 : 0)
-                .offset(y: showing ? 0 : 10)
+                .offset(x: arriving ? (backwards ? -28 : 28) : (showing ? 0 : (backwards ? 14 : -14)))
             }
             .scrollBounceBehavior(.basedOnSize)
             .scrollIndicators(.never)
@@ -223,9 +243,11 @@ struct OnboardingView: View {
     }
 
     private var dots: some View {
-        // The two calendar screens are one step to the person.
-        let position = [Step.welcome: 0, .connect: 1, .calendars: 1, .notes: 2, .people: 3][now] ?? 0
-        let count = returned ? 2 : 4
+        // The two calendar screens are one step to the person; so are the two of bringing a backup back.
+        let back = returned || now == .source || (now == .backups && cameFrom == .source)
+        let order: [[Step]] = back ? [[.language], [.used], [.source, .backups], [.connect, .calendars]]
+            : [[.language], [.used], [.connect, .calendars], [.notes, .backups], [.people]]
+        let position = order.firstIndex { $0.contains(now) } ?? 0, count = order.count
         return HStack(spacing: 7) {
             ForEach(0..<count, id: \.self) { index in
                 Capsule().fill(index == position ? theme.accent : theme.ink.opacity(0.14)).frame(width: index == position ? 18 : 6, height: 6)
@@ -270,61 +292,140 @@ struct OnboardingView: View {
             .frame(height: 42).transition(.opacity)
     }
 
-    // MARK: Welcome
+    // MARK: Language
 
-    private var welcome: some View {
+    /// The first thing asked, in both languages at once: whoever opens it can read it.
+    private var language: some View {
         VStack(alignment: .leading, spacing: 26) {
-            Image("BrandMark").resizable().interpolation(.high).scaledToFit().frame(width: 64, height: 60)
-            if !restoring {
-                head("今天的事，写在今天这一页", "待办、日程和笔记都在一份文档里，一天接着一天往下写。花一分钟设好，就可以开始写了。")
+            Image("BrandMark").resizable().interpolation(.high).scaledToFit().frame(width: 64, height: 60).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 8) {
+                Text(verbatim: "选择语言").font(.system(size: 28, weight: .semibold)).accessibilityAddTraits(.isHeader)
+                Text(verbatim: "Choose your language").font(.system(size: 17, weight: .medium)).foregroundStyle(theme.quiet)
             }
-            if restoring {
-                comeBack
-            } else {
-                main("开始") { forward() }
-                link("以前用过逐日？找回原来的内容") { withAnimation(.smooth(duration: 0.25)) { restoring = true } }
+            VStack(spacing: 10) {
+                // The Mac's own language first.
+                ForEach(AppLanguage.isEnglish ? [AppLanguage.Choice.english, .chinese] : [.chinese, .english], id: \.self) { option in
+                    answer(Text(verbatim: option.label), busy: opening == option) { speak(option) }
+                }
             }
         }
     }
 
-    /// Used before (this Mac or another): the notes folder has the planner's backup in it, wherever that folder is now.
-    private var comeBack: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            head("找回原来的内容", "日程的备份一直放在你的笔记文件夹里。告诉逐日它在哪，待办、每天的页面、例行和生日都会回来。")
+    private func speak(_ choice: AppLanguage.Choice) {
+        guard opening == nil else { return }
+        if (choice == .english) == AppLanguage.isEnglish { go(.used); return }
+        // macOS reads an app's language as it opens: 逐日 closes and opens at the next question, in that language.
+        opening = choice
+        withAnimation(.easeOut(duration: 0.2)) { showing = false }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(0.22))
+            AppLanguage.reopen(in: choice, welcomeAt: Step.used.rawValue)
+        }
+    }
+
+    // MARK: New here, or back
+
+    private var used: some View {
+        VStack(alignment: .leading, spacing: 26) {
+            head("以前用过逐日吗", "待办、日程和笔记都写在一份文档里，一天接着一天。用过的话，以前写的都能找回来。")
+            VStack(spacing: 10) {
+                answer(Text("第一次用"), detail: Text("一步步设好，大约一分钟"), symbol: "sparkles") { go(.connect) }
+                answer(Text("用过，找回原来的内容"), detail: Text("从 Obsidian、文件夹或 GitHub 恢复"), symbol: "clock.arrow.circlepath") { go(.source) }
+            }
+        }
+    }
+
+    // MARK: Coming back
+
+    /// The notes folder has the planner's backup in it, wherever that folder is now.
+    private var source: some View {
+        VStack(alignment: .leading, spacing: 24) {
+            head("从哪里找回来", "日程的备份一直放在你的笔记文件夹里。选它现在在的地方。")
             VStack(spacing: 10) {
                 ForEach(vaults, id: \.self) { vault in
-                    place("我的 Obsidian 笔记库", vault.lastPathComponent + "  " + short(vault.deletingLastPathComponent()), "books.vertical", chosen: same(vault)) { lookIn(vault) }
+                    answer(Text("我的 Obsidian 笔记库"), detail: Text(verbatim: vault.lastPathComponent + "  " + short(vault.deletingLastPathComponent())), symbol: "books.vertical") { lookIn(vault) }
                 }
-                place("以前的「逐日笔记」文件夹", short(newFolder), "folder", chosen: same(newFolder)) { lookIn(newFolder) }
-                place("在别的文件夹里…", String(localized: "移动硬盘、iCloud 云盘，或者从旧 Mac 拷过来的都行"), "externaldrive", chosen: false) {
-                    pickFolder { lookIn($0) }
+                if FileManager.default.fileExists(atPath: newFolder.path) {
+                    answer(Text("以前的「逐日笔记」文件夹"), detail: Text(verbatim: short(newFolder)), symbol: "folder") { lookIn(newFolder) }
                 }
-                place("在 GitHub 上…", String(localized: "把笔记仓库下载到这台 Mac"), "arrow.down.circle", chosen: false) {
+                answer(Text("在别的文件夹里…"), detail: Text("移动硬盘、iCloud 云盘，或者从旧 Mac 拷过来的都行"), symbol: "externaldrive") { pickFolder { lookIn($0) } }
+                answer(Text("在 GitHub 上…"), detail: Text("把笔记仓库下载到这台 Mac"), symbol: "arrow.down.circle") {
                     withAnimation(.smooth(duration: 0.25)) { fromGitHub.toggle(); nothingIn = nil }
                 }
             }
             if fromGitHub {
-                GitHubRestore(library: library, theme: theme, done: { _ in picked = library.root; goOnSoon() }, resumeWelcome: Step.connect.rawValue)
-                BackupOffer(library: library, theme: theme, resumeWelcome: Step.connect.rawValue)
+                GitHubRestore(theme: theme, downloaded: { lookIn($0) }).transition(.opacity)
             } else if let nothingIn {
-                Text("「\(nothingIn.lastPathComponent)」里没有找到日程备份。换个地方看看；只想用里面的笔记，走「我是第一次用」就能选它。")
-                    .font(.system(size: 13)).foregroundStyle(theme.ink.opacity(0.8)).fixedSize(horizontal: false, vertical: true)
-            } else {
-                BackupOffer(library: library, theme: theme, resumeWelcome: Step.connect.rawValue)
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("「\(nothingIn.lastPathComponent)」里没有找到日程备份，换个地方看看。")
+                        .font(.system(size: 13)).foregroundStyle(theme.ink.opacity(0.8)).fixedSize(horizontal: false, vertical: true)
+                    link("没有备份，只用里面的笔记") { withoutRestoring(nothingIn) }
+                }
+                .transition(.opacity)
             }
-            link("我是第一次用") { withAnimation(.smooth(duration: 0.25)) { restoring = false } }
         }
         .onAppear { vaults = NotesLibrary.obsidianVaults() }
     }
 
     private func lookIn(_ folder: URL) {
-        withAnimation(.smooth(duration: 0.25)) {
-            fromGitHub = false
-            guard PlannerBackup.shared.newest(in: folder) != nil else { nothingIn = folder; return }
-            nothingIn = nil
-            library.choose(folder)
-            picked = folder
+        let backups = PlannerBackup.shared.all(in: folder)
+        guard !backups.isEmpty else {
+            withAnimation(.smooth(duration: 0.25)) { fromGitHub = false; nothingIn = folder }
+            return
         }
+        nothingIn = nil
+        fromGitHub = false
+        cameFrom = now
+        looked = folder
+        found = Array(backups.prefix(4))
+        chosen = found.first?.folder
+        go(.backups)
+    }
+
+    /// The one found, or the few (each Mac keeps its own; one set up twice has two): what each holds tells them apart.
+    private var backups: some View {
+        VStack(alignment: .leading, spacing: 24) {
+            if found.count == 1 {
+                head("找到了", "恢复之后，待办、每天的页面、例行和生日都会回来。逐日会重新打开一次。")
+            } else {
+                head("找到了几份，要哪一份", "最新、内容最全的排在最前面。逐日会重新打开一次。")
+            }
+            VStack(spacing: 10) {
+                ForEach(found, id: \.folder) { one in
+                    let counts = one.snapshot.counts
+                    place(Text(verbatim: one.snapshot.device + " · " + one.snapshot.exportedAt.formatted(date: .abbreviated, time: .shortened)),
+                          String(localized: "\(counts.tasks) 条事项、\(counts.pages) 天的页面、\(counts.dates) 个日子、\(counts.routines) 个例行"),
+                          "tray.full", chosen: chosen == one.folder) { withAnimation(.smooth(duration: 0.2)) { chosen = one.folder } }
+                }
+            }
+            if !PlannerBackup.shared.plannerIsEmpty() {
+                Text("这台 Mac 上现在的日程会先另存一份，不会丢；笔记文件夹会换成「\(looked?.lastPathComponent ?? "")」。")
+                    .font(.system(size: 13)).foregroundStyle(theme.ink.opacity(0.8)).fixedSize(horizontal: false, vertical: true)
+            }
+            VStack(alignment: .leading, spacing: 16) {
+                main(bringing ? "正在恢复…" : "恢复", busy: bringing) { bringBack() }
+                if !bringing, !again, let looked { link("不恢复，只用里面的笔记") { withoutRestoring(looked) } }
+            }
+        }
+    }
+
+    private func bringBack() {
+        guard let chosen, let looked, !bringing else { return }
+        bringing = true
+        library.choose(looked)
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(0.35))
+            withAnimation(.easeOut(duration: 0.2)) { showing = false }
+            try? await Task.sleep(for: .seconds(0.22))
+            PlannerBackup.shared.requestRestore(from: chosen, resumeWelcome: again ? nil : Step.connect.rawValue)
+        }
+    }
+
+    private func withoutRestoring(_ folder: URL) {
+        library.choose(folder)
+        NotesGit.shared.start()
+        picked = folder
+        go(cameFrom == .notes && now == .backups ? .people : .connect)
     }
 
     // MARK: Calendar and Reminders
@@ -409,7 +510,7 @@ struct OnboardingView: View {
                 Text("这台 Mac 还没登录 iCloud 日历，手机上暂时收不到。在 系统设置 › Apple 账户 › iCloud 里打开「日历」和「提醒事项」就行。")
                     .font(.system(size: 12.5)).foregroundStyle(theme.quiet).fixedSize(horizontal: false, vertical: true)
             }
-            main("继续") { forward() }
+            main(following == nil ? "打开我的日程" : "继续") { forward() }
         }
     }
 
@@ -443,16 +544,15 @@ struct OnboardingView: View {
             head("笔记放在哪里", "笔记是文件夹里普通的 Markdown 文件，永远是你的，别的 App 也能打开。")
             VStack(spacing: 10) {
                 ForEach(vaults, id: \.self) { vault in
-                    place("用我的 Obsidian 笔记库", vault.lastPathComponent + "  " + short(vault.deletingLastPathComponent()), "books.vertical", chosen: same(vault)) { choose(vault) }
+                    place(Text("用我的 Obsidian 笔记库"), vault.lastPathComponent + "  " + short(vault.deletingLastPathComponent()), "books.vertical", chosen: same(vault)) { choose(vault) }
                 }
-                place("新建一个笔记文件夹", short(newFolder), "folder.badge.plus", chosen: same(newFolder)) {
+                place(Text("新建一个笔记文件夹"), short(newFolder), "folder.badge.plus", chosen: same(newFolder)) {
                     try? FileManager.default.createDirectory(at: newFolder, withIntermediateDirectories: true)
                     choose(newFolder)
                 }
                 let other = picked.map { root in !same(newFolder) && !vaults.contains(where: same) ? root : nil } ?? nil
-                place("用一个已有的文件夹…", other.map(short) ?? String(localized: "Logseq、Bear、Typora、iA Writer 的 Markdown 文件夹都行"), "folder", chosen: other != nil) { pickFolder(choose) }
+                place(Text("用一个已有的文件夹…"), other.map(short) ?? String(localized: "Logseq、Bear、Typora、iA Writer 的 Markdown 文件夹都行"), "folder", chosen: other != nil) { pickFolder(choose) }
             }
-            BackupOffer(library: library, theme: theme, resumeWelcome: Step.connect.rawValue)
             if picked != nil, advancing != .notes { main("继续") { forward() } }
         }
         .onAppear { vaults = NotesLibrary.obsidianVaults() }
@@ -462,12 +562,12 @@ struct OnboardingView: View {
 
     private func short(_ folder: URL) -> String { folder.path.replacingOccurrences(of: NSHomeDirectory(), with: "~") }
 
-    private func place(_ title: LocalizedStringKey, _ detail: String, _ symbol: String, chosen: Bool, _ action: @escaping () -> Void) -> some View {
+    private func place(_ title: Text, _ detail: String, _ symbol: String, chosen: Bool, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 14) {
                 Image(systemName: symbol).font(.system(size: 17)).foregroundStyle(theme.accent).frame(width: 24)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.system(size: 14.5, weight: .semibold))
+                    title.font(.system(size: 14.5, weight: .semibold)).lineLimit(1)
                     Text(detail).font(.system(size: 12)).foregroundStyle(theme.quiet).lineLimit(1).truncationMode(.middle)
                 }
                 Spacer(minLength: 0)
@@ -481,11 +581,16 @@ struct OnboardingView: View {
         .buttonStyle(.plain).accessibilityAddTraits(chosen ? .isSelected : [])
     }
 
+    /// An answer: one click goes on.
+    private func answer(_ title: Text, detail: Text? = nil, symbol: String? = nil, busy: Bool = false, _ action: @escaping () -> Void) -> some View {
+        AnswerRow(title: title, detail: detail, symbol: symbol, busy: busy, theme: theme, action: action)
+    }
+
     private func choose(_ folder: URL) {
+        // A folder with a planner backup in it, and nothing here yet: that is offered first.
+        if PlannerBackup.shared.plannerIsEmpty(), PlannerBackup.shared.newest(in: folder) != nil { lookIn(folder); return }
         library.choose(folder)
         withAnimation(.smooth(duration: 0.2)) { picked = folder }
-        // A folder with a planner backup in it: that is offered first.
-        if PlannerBackup.shared.newest(in: folder) != nil, PlannerBackup.shared.plannerIsEmpty() { return }
         goOnSoon()
     }
 
@@ -545,7 +650,7 @@ struct OnboardingView: View {
             // One button, always: it says what it does.
             if adding == nil {
                 VStack(alignment: .leading, spacing: 12) {
-                    main("打开我的第一天") { forward() }
+                    main(again ? "完成" : "打开我的第一天") { forward() }
                     if dates.isEmpty { Text("想起谁再加也行：设置 › 生日与纪念日。").font(.system(size: 12.5)).foregroundStyle(theme.quiet) }
                 }
             }
@@ -650,6 +755,41 @@ struct OnboardingView: View {
             context.delete(record)
             do { try context.save() } catch { context.rollback() }
         }
+    }
+}
+
+/// A question's answer in the welcome: a row that lights up under the pointer and goes on when clicked.
+private struct AnswerRow: View {
+    let title: Text
+    let detail: Text?
+    let symbol: String?
+    let busy: Bool
+    let theme: PlannerTheme
+    let action: () -> Void
+    @State private var over = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 14) {
+                if let symbol { Image(systemName: symbol).font(.system(size: 17)).foregroundStyle(theme.accent).frame(width: 24) }
+                VStack(alignment: .leading, spacing: 3) {
+                    title.font(.system(size: 15, weight: .semibold)).lineLimit(1)
+                    if let detail { detail.font(.system(size: 12.5)).foregroundStyle(theme.quiet).lineLimit(1).truncationMode(.middle) }
+                }
+                Spacer(minLength: 0)
+                if busy { ProgressView().controlSize(.small) } else {
+                    Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(over ? theme.accent : theme.quiet.opacity(0.6)).offset(x: over ? 2 : 0)
+                }
+            }
+            .padding(.horizontal, 18).frame(height: detail == nil ? 54 : 64)
+            .background(over ? theme.accent.opacity(0.1) : theme.field, in: RoundedRectangle(cornerRadius: 12))
+            .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(over ? theme.accent.opacity(0.7) : theme.line) }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { over = $0 }
+        .animation(.easeOut(duration: 0.12), value: over)
     }
 }
 

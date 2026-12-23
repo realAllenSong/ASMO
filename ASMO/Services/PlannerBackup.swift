@@ -235,12 +235,13 @@ final class PlannerBackup: ObservableObject {
     }
 
     /// Quits and opens again (the same copy, with the same test settings when testing).
-    static func reopen() {
+    static func reopen(arguments: [String] = []) {
+        let passed = arguments.isEmpty ? "" : " --args " + arguments.map { "'\($0)'" }.joined(separator: " ")
         let environment = ProcessInfo.processInfo.environment.filter { $0.key.hasPrefix("ASMO_") }
         let envFlags = environment.map { "--env '\($0.key)=\($0.value)'" }.joined(separator: " ")
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/bash")
-        process.arguments = ["-c", "while /bin/kill -0 \(ProcessInfo.processInfo.processIdentifier) 2>/dev/null; do /bin/sleep 0.1; done; /usr/bin/open -n \(environment["ASMO_TEST_STORE"] == nil ? "" : "-g") \(envFlags) '\(Bundle.main.bundlePath)'"]
+        process.arguments = ["-c", "while /bin/kill -0 \(ProcessInfo.processInfo.processIdentifier) 2>/dev/null; do /bin/sleep 0.1; done; /usr/bin/open -n \(environment["ASMO_TEST_STORE"] == nil ? "" : "-g") \(envFlags) '\(Bundle.main.bundlePath)'\(passed)"]
         try? process.run()
         NSApp.terminate(nil)
     }

@@ -6,6 +6,8 @@ struct PlannerSettings: View {
     var openArchive: (() -> Void)? = nil
     var openImportant: (() -> Void)? = nil
     var openOnboarding: (() -> Void)? = nil
+    /// Someone who used 逐日 before, whichever way they set it up: straight to where the backup is.
+    var openRestore: (() -> Void)? = nil
     var openWhatsNew: (() -> Void)? = nil
     @Environment(\.closePlannerPanel) private var closePanel
     @Environment(\.colorScheme) private var scheme
@@ -23,7 +25,6 @@ struct PlannerSettings: View {
     @State private var backupSaid: String?
     @State private var confirmRestore: (folder: URL, snapshot: PlannerSnapshot)?
     #endif
-    @AppStorage("desktopAppearance") private var appearance: DesktopAppearance = .system
     @State private var language = AppLanguage.choice
     #if os(macOS)
     @State private var agents: AgentSetup.Status?
@@ -38,21 +39,10 @@ struct PlannerSettings: View {
                         Label("新手引导：日历、笔记、生日一步步设置", systemImage: "sparkles")
                     }.buttonStyle(PlannerActionStyle(theme: theme))
                 }
-                group("外观") {
-                    HStack(spacing: 4) {
-                        ForEach(DesktopAppearance.allCases, id: \.self) { option in
-                            Button { appearance = option } label: {
-                                Text(option.label).font(.subheadline.weight(appearance == option ? .semibold : .medium))
-                                    .foregroundStyle(appearance == option ? theme.accent : theme.quiet)
-                                    .padding(.horizontal, 12).frame(minHeight: 29)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(DesktopButtonStyle(theme: theme, selected: appearance == option))
-                            .accessibilityAddTraits(appearance == option ? [.isSelected] : [])
-                        }
-                    }
-                    .padding(4)
-                    .background(theme.surface, in: RoundedRectangle(cornerRadius: 10))
+                if let openRestore {
+                    Button { openRestore() } label: {
+                        Label("以前用过逐日：找回原来的内容", systemImage: "clock.arrow.circlepath")
+                    }.buttonStyle(PlannerActionStyle(theme: theme))
                 }
                 group("语言") {
                     HStack(spacing: 4) {
@@ -78,9 +68,10 @@ struct PlannerSettings: View {
                     VStack(alignment: .leading, spacing: 6) {
                         if let agents {
                             agentRow("命令行 asmo", agents.command)
-                            agentRow("Claude Code", agents.claudeCode)
-                            agentRow("Codex", agents.codex)
-                            agentRow("Claude 桌面版（MCP）", agents.claudeDesktop)
+                            // Only the ones on this Mac: someone without any isn't told what they're missing.
+                            if agents.claudeCode != nil { agentRow("Claude Code", agents.claudeCode) }
+                            if agents.codex != nil { agentRow("Codex", agents.codex) }
+                            if agents.claudeDesktop != nil { agentRow("Claude 桌面版（MCP）", agents.claudeDesktop) }
                         }
                         Text("逐日会自动连好装在这台 Mac 上的助手。打开它们，直接说要安排什么。").font(.footnote).foregroundStyle(theme.quiet)
                             .fixedSize(horizontal: false, vertical: true)
@@ -229,7 +220,7 @@ struct PlannerSettings: View {
     @ViewBuilder private var backupSection: some View {
         if let root = NotesLibrary.shared.root {
             let synced = FileManager.default.fileExists(atPath: root.appendingPathComponent(".git").path)
-            Text(synced ? "日程存在这台 Mac 上，同时备份在笔记文件夹的 .asmo 里，跟笔记一起同步到 GitHub。换新 Mac 时在新手引导里选「从 GitHub 恢复」就全部回来。"
+            Text(synced ? "日程存在这台 Mac 上，同时备份在笔记文件夹的 .asmo 里，跟笔记一起同步到 GitHub。换新 Mac 时在引导里选「用过，找回原来的内容」就全部回来。"
                         : "日程存在这台 Mac 上，同时备份在笔记文件夹的 .asmo 里。笔记文件夹是 Git 仓库的话，会一起同步到 GitHub。")
                 .font(.subheadline).foregroundStyle(theme.quiet).fixedSize(horizontal: false, vertical: true)
             switch backup.state {

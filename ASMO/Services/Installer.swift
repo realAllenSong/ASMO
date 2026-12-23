@@ -19,6 +19,7 @@ enum Installer {
         MainActor.assumeIsolated {
             let app = NSApplication.shared
             app.setActivationPolicy(.regular)
+            app.appearance = NSAppearance(named: .darkAqua)
             let model = InstallModel(source: running)
             let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 380, height: 330),
                                   styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)

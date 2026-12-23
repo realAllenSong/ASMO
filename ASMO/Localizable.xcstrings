@@ -5543,23 +5543,6 @@
         }
       }
     },
-    "外观" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Appearance"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "外观"
-          }
-        }
-      }
-    },
     "大小" : {
       "localizations" : {
         "en" : {
@@ -8495,16 +8478,6 @@
         }
       }
     },
-    "日程存在这台 Mac 上，同时备份在笔记文件夹的 .asmo 里，跟笔记一起同步到 GitHub。换新 Mac 时在新手引导里选「从 GitHub 恢复」就全部回来。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The planner is kept on this Mac and backed up in .asmo inside your notes folder, which syncs to GitHub with the notes. On a new Mac, choose “Restore from GitHub” in the welcome and everything comes back."
-          }
-        }
-      }
-    },
     "日程存在这台 Mac 上，同时备份在笔记文件夹的 .asmo 里。笔记文件夹是 Git 仓库的话，会一起同步到 GitHub。" : {
       "localizations" : {
         "en" : {
@@ -10408,22 +10381,6 @@
         }
       }
     },
-    "深色" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dark"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "深色"
-          }
-        }
-      }
-    },
     "添加" : {
       "localizations" : {
         "en" : {
@@ -11186,7 +11143,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Notes repository, e.g. yourname/notes or a GitHub link"
+            "value" : "yourname/notes or a GitHub link"
           }
         }
       }
@@ -11439,22 +11396,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "纪念日"
-          }
-        }
-      }
-    },
-    "纸面" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Paper"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "纸面"
           }
         }
       }
@@ -15138,7 +15079,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "An external drive, iCloud Drive, or copied from your old Mac"
+            "value" : "A drive, iCloud Drive or your old Mac"
           }
         }
       }
@@ -15219,6 +15160,216 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@ · %2$@ · %3$lld items"
+          }
+        }
+      }
+    },
+    "第一次用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I'm new here"
+          }
+        }
+      }
+    },
+    "一步步设好，大约一分钟" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set up in about a minute"
+          }
+        }
+      }
+    },
+    "用过，找回原来的内容" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I've used it before"
+          }
+        }
+      }
+    },
+    "从 Obsidian、文件夹或 GitHub 恢复" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore from Obsidian, a folder or GitHub"
+          }
+        }
+      }
+    },
+    "以前用过逐日吗" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Have you used ASMO before?"
+          }
+        }
+      }
+    },
+    "待办、日程和笔记都写在一份文档里，一天接着一天。用过的话，以前写的都能找回来。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To-dos, plans and notes in one document, day after day. If you've used it before, everything you wrote can come back."
+          }
+        }
+      }
+    },
+    "从哪里找回来" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Where is your backup?"
+          }
+        }
+      }
+    },
+    "日程的备份一直放在你的笔记文件夹里。选它现在在的地方。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your planner has been backed up in your notes folder all along. Choose where that folder is now."
+          }
+        }
+      }
+    },
+    "没有备份，只用里面的笔记" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No backup, just use the notes in it"
+          }
+        }
+      }
+    },
+    "「%@」里没有找到日程备份，换个地方看看。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No planner backup in “%@”. Try another place."
+          }
+        }
+      }
+    },
+    "找到了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Found it"
+          }
+        }
+      }
+    },
+    "恢复之后，待办、每天的页面、例行和生日都会回来。逐日会重新打开一次。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your to-dos, days, routines and birthdays all come back. ASMO reopens once."
+          }
+        }
+      }
+    },
+    "找到了几份，要哪一份" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Found a few. Which one?"
+          }
+        }
+      }
+    },
+    "最新、内容最全的排在最前面。逐日会重新打开一次。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The newest and fullest is first. ASMO reopens once."
+          }
+        }
+      }
+    },
+    "这台 Mac 上现在的日程会先另存一份，不会丢；笔记文件夹会换成「%@」。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What's in the planner on this Mac is saved first, so nothing is lost. Your notes folder changes to “%@”."
+          }
+        }
+      }
+    },
+    "不恢复，只用里面的笔记" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Don't restore, just use the notes"
+          }
+        }
+      }
+    },
+    "打开我的日程" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open my days"
+          }
+        }
+      }
+    },
+    "以前用过逐日：找回原来的内容" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Used ASMO before: bring your days back"
+          }
+        }
+      }
+    },
+    "下载仓库要用 Git，这台 Mac 还没装。点下面的按钮，macOS 会装 Apple 的命令行工具（几分钟），装好再点「下载」。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloading needs Git, which isn't on this Mac yet. The button below has macOS install Apple's command line tools (a few minutes); then click Download."
+          }
+        }
+      }
+    },
+    "下载" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Download"
+          }
+        }
+      }
+    },
+    "日程存在这台 Mac 上，同时备份在笔记文件夹的 .asmo 里，跟笔记一起同步到 GitHub。换新 Mac 时在引导里选「用过，找回原来的内容」就全部回来。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The planner is kept on this Mac and backed up in .asmo inside your notes folder, which syncs to GitHub with the notes. On a new Mac, choose “I've used it before” in the welcome and everything comes back."
           }
         }
       }

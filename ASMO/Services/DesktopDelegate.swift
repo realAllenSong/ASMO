@@ -7,6 +7,8 @@ final class DesktopDelegate: NSObject, NSApplicationDelegate {
     /// Saved window state can say "no window" (closed before quitting); the planner should always open.
     func applicationWillFinishLaunching(_ notification: Notification) {
         UserDefaults.standard.set(true, forKey: "ApplePersistenceIgnoreState")
+        // Every window, menu and system panel in the one look.
+        NSApp.appearance = NSAppearance(named: .darkAqua)
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { true }

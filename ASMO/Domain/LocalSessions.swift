@@ -115,6 +115,19 @@ enum LocalSessionsScanner {
     static let tailBytes = 256 * 1024
     static let limit = 40
 
+    /// Whether an agent has worked on this Mac lately. A folder left behind by one that was tried once doesn't count.
+    static func anyRecent(home: String, now: Date = .now) -> Bool {
+        let since = now.addingTimeInterval(-LocalSessions.days * 86_400)
+        for root in ["/.claude/projects", "/.codex/sessions"] {
+            guard let files = FileManager.default.enumerator(at: URL(fileURLWithPath: home + root), includingPropertiesForKeys: [.contentModificationDateKey],
+                                                             options: [.skipsHiddenFiles]) else { continue }
+            for case let file as URL in files where file.pathExtension == "jsonl" {
+                if let modified = try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate, modified >= since { return true }
+            }
+        }
+        return false
+    }
+
     static func board(home: String, now: Date = .now) throws -> Data {
         let fm = FileManager.default
         let since = now.addingTimeInterval(-LocalSessions.days * 86_400)

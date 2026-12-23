@@ -37,24 +37,3 @@ struct PlannerTheme {
     var violet: Color { color(0xc4b4ff, 0x7a5ce0) }
     var calendarEdge: Color { color(0x9a8c83, 0xb6aca4) }
 }
-
-
-enum DesktopAppearance: String, CaseIterable {
-    case system, light, dark
-
-    var label: String {
-        switch self {
-        case .system: String(localized: "跟随系统")
-        case .light: String(localized: "纸面")
-        case .dark: String(localized: "深色")
-        }
-    }
-
-    var scheme: ColorScheme? {
-        switch self {
-        case .system: nil
-        case .light: .light
-        case .dark: .dark
-        }
-    }
-}

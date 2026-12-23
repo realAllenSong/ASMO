@@ -247,6 +247,20 @@ struct AgentBoardTests {
                 == .file("/tmp/fixture.json"))
     }
 
+    /// The view is offered to people who work with agents, not to everyone who once had one installed.
+    @Test func aFolderLeftBehindIsNotAnAgentInUse() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("asmo-agents-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: home) }
+        let folder = home.appendingPathComponent(".claude/projects/-Users-me-x")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        #expect(!LocalSessionsScanner.anyRecent(home: home.path))
+        let file = folder.appendingPathComponent("a.jsonl")
+        try Data("{}".utf8).write(to: file)
+        #expect(LocalSessionsScanner.anyRecent(home: home.path))
+        try FileManager.default.setAttributes([.modificationDate: Date.now.addingTimeInterval(-400 * 86_400)], ofItemAtPath: file.path)
+        #expect(!LocalSessionsScanner.anyRecent(home: home.path))
+    }
+
     @Test func readingACommandIsBoundedInTimeAndSaysWhyItFailed() async throws {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         let echo = AgentBoardSource(kind: .shell(#"printf '{"sessions": []}'"#))

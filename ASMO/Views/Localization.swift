@@ -42,6 +42,20 @@ enum AppLanguage {
         }
     }
 
+    #if os(macOS)
+    /// Opens 逐日 again in `choice`, the welcome at `welcomeAt`. Test runs share the settings with the app in use, so
+    /// theirs is passed along instead of saved.
+    @MainActor
+    static func reopen(in choice: Choice, welcomeAt step: Int) {
+        UserDefaults.standard.set(step, forKey: PlannerBackup.resumeKey)
+        var arguments: [String] = []
+        if ProcessInfo.processInfo.environment["ASMO_TEST_STORE"] == nil { self.choice = choice }
+        else { arguments = ["-AppleLanguages", "(\(choice == .english ? "en" : "zh-Hans"))"] }
+        UserDefaults.standard.synchronize()
+        PlannerBackup.reopen(arguments: arguments)
+    }
+    #endif
+
     /// The choice the running app started with (a change shows after reopening).
     static let launchedWith = choice
 

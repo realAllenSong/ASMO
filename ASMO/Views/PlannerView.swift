@@ -458,7 +458,8 @@ struct PlannerView: View {
                         #if os(macOS)
                         PlannerSettings(system: system, openArchive: { self.sheet = .archive },
                                         openImportant: { self.sheet = .important },
-                                        openOnboarding: { onboardingStep = 0; self.sheet = .onboarding },
+                                        openOnboarding: { onboardingStep = OnboardingView.Step.connect.rawValue; self.sheet = .onboarding },
+                                        openRestore: { onboardingStep = OnboardingView.Step.source.rawValue; self.sheet = .onboarding },
                                         openWhatsNew: { whatsNewFromSettings = true; self.sheet = .whatsNew })
                         #else
                         PlannerSettings(system: system)

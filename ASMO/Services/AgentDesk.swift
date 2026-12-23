@@ -65,8 +65,10 @@ final class AgentDesk {
 
     /// Looks for the source again (after the setting changed, or Rosetta was installed).
     func findSource() {
-        let found = AgentBoardSource.resolve(setting: UserDefaults.standard.string(forKey: AgentBoardSource.settingKey),
+        var found = AgentBoardSource.resolve(setting: UserDefaults.standard.string(forKey: AgentBoardSource.settingKey),
                                              environment: ProcessInfo.processInfo.environment, home: home)
+        // Someone who doesn't work with agents never sees the view.
+        if found?.kind == .builtin, !LocalSessionsScanner.anyRecent(home: home) { found = nil }
         if found != source {
             source = found
             board = nil

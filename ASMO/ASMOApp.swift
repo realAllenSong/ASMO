@@ -14,22 +14,7 @@ struct ASMOApp: App {
     #if os(macOS)
     @NSApplicationDelegateAdaptor(DesktopDelegate.self) private var desktop
     #endif
-    @AppStorage("desktopAppearance") private var appearance: DesktopAppearance = .light
-
-    /// The light or dark look. Debug runs can force one (ASMO_LOOK=dark) for screenshots, without touching the setting.
-    private var look: ColorScheme? {
-        #if DEBUG
-        switch ProcessInfo.processInfo.environment["ASMO_LOOK"] {
-        case "dark": return .dark
-        case "light": return .light
-        default: break
-        }
-        #endif
-        return appearance.scheme
-    }
-
     init() {
-        // 纸面 (the paper look) became the design on 2026-11-08: switch to it once; Settings can change it back.
         let defaults = UserDefaults.standard
         #if os(macOS)
         // First launch outside the sandbox: bring the settings along; reopen at once if the language changed.
@@ -45,14 +30,7 @@ struct ASMOApp: App {
         AppLanguage.keepChineseForEarlierUsers(defaults)
         #if os(macOS)
         if !defaults.bool(forKey: "paperLookApplied") {
-            defaults.set(DesktopAppearance.light.rawValue, forKey: "desktopAppearance")
-            defaults.set(true, forKey: "paperLookApplied")
-        }
-        #else
-        // iPhone follows the system's light and dark (once, over the paper look earlier builds set).
-        if !defaults.bool(forKey: "phoneFollowsSystem") {
-            defaults.set(DesktopAppearance.system.rawValue, forKey: "desktopAppearance")
-            defaults.set(true, forKey: "phoneFollowsSystem")
+            defaults.set(true, forKey: "paperLookApplied")  // (opened before: AppLanguage and AppPaths ask)
         }
         #endif
         #if os(macOS)
@@ -82,7 +60,7 @@ struct ASMOApp: App {
             case .success(let container):
                 PlannerView(system: system)
                     .modelContainer(container)
-                    .preferredColorScheme(look)
+                    .preferredColorScheme(.dark)  // 逐日 has one look, the dark one (2026-12-23)
                     #if os(macOS)
                     .frame(minWidth: 720, minHeight: 540)
                     #endif
