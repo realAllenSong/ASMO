@@ -2,6 +2,22 @@
 
 Every release of ASMO (逐日), newest first. Downloads are on [GitHub Releases](https://github.com/realAllenSong/ASMO/releases). 中文版：[CHANGELOG.zh.md](CHANGELOG.zh.md)
 
+## 2.17 · 2026-12-23
+
+### Highlights
+- Installing is a double-click: ASMO moves itself to Applications.
+- A new welcome, one thing a screen. It connects your calendars in place and ends on an example page you can edit.
+- Used ASMO before? The welcome finds your backup and puts everything back.
+- The window works at half a screen and on every MacBook size.
+
+### Changes
+- There is a disk image to download, and ASMO opened from anywhere offers to move itself to Applications.
+- The welcome fills the window and goes on by itself once a step is done. Birthdays are picked, in the Gregorian or the lunar calendar. The first day opens with example lines that show how the page works; one click clears them, and they never go to your phone.
+- Coming back on a new or reinstalled Mac: the welcome looks for a planner backup in your Obsidian vaults, a notes folder you choose or GitHub, and shows what each one holds before you pick.
+- A planner that was just set up again no longer removes events and reminders it didn't write from Apple Calendar and Reminders, and nothing syncs until the welcome is done.
+- Lines that come from your calendar can be deleted like any other, and Return after one starts a normal bullet.
+- Text on an empty page no longer overlaps. In a narrow window the top bar uses icons and the months fold away.
+
 ## 2.16 · 2026-12-22
 
 ### Highlights

@@ -1,5 +1,20 @@
 [
   {
+    "version": "2.17",
+    "en": [
+      "Installing is a double-click: ASMO moves itself to Applications.",
+      "A new welcome, one thing a screen. It connects your calendars in place and ends on an example page you can edit.",
+      "Used ASMO before? The welcome finds your backup and puts everything back.",
+      "The window works at half a screen and on every MacBook size."
+    ],
+    "zh": [
+      "安装只要双击：逐日会自己放进「应用程序」。",
+      "全新的引导，一屏只做一件事，日历当场就能连上，最后给你一页可以随便改的示例。",
+      "以前用过逐日？引导会找到你的备份，把内容放回来。",
+      "半屏和各种尺寸的 MacBook 上，窗口都好用。"
+    ]
+  },
+  {
     "version": "2.16",
     "en": [
       "After an update, ASMO tells you once what's new, in a few lines, when you're not in the middle of writing.",
