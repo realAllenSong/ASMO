@@ -9,6 +9,9 @@
   <title>ASMO · 逐日 — the planner your coding agent can use</title>
   <meta name="description" content="ASMO (逐日) is a free, open-source planner for macOS that you write like a document and that Claude Code, Codex and other agents can read and change through a command line and an MCP server. To-dos sync both ways with Apple Calendar and Reminders. No account, no server of its own, no model inside the app." />
   <link rel="canonical" href="https://asmo.entropinia.com/" />
+  <link rel="alternate" hreflang="en" href="https://asmo.entropinia.com/" />
+  <link rel="alternate" hreflang="zh-CN" href="https://asmo.entropinia.com/zh/" />
+  <link rel="alternate" hreflang="x-default" href="https://asmo.entropinia.com/" />
   <meta name="robots" content="index, follow" />
 
   <meta property="og:type" content="website" />
@@ -29,20 +32,108 @@
   <link rel="apple-touch-icon" href="assets/icon.png" />
 
   <script type="application/ld+json">
-  {
-    "@context": "https://schema.org",
-    "@type": "SoftwareApplication",
-    "name": "ASMO (逐日)",
-    "operatingSystem": "macOS",
-    "applicationCategory": "ProductivityApplication",
-    "description": "A free, open-source calendar and to-do list for macOS that coding agents can read and change through the asmo command line and an MCP server.",
-    "url": "https://asmo.entropinia.com/",
-    "downloadUrl": "https://github.com/realAllenSong/ASMO/releases/latest",
-    "license": "https://www.gnu.org/licenses/agpl-3.0.html",
-    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
-    "author": { "@type": "Person", "name": "realAllenSong", "url": "https://github.com/realAllenSong" },
-    "sameAs": ["https://github.com/realAllenSong/ASMO"]
-  }
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://asmo.entropinia.com/#app",
+      "name": "ASMO (逐日)",
+      "alternateName": [
+        "ASMO",
+        "逐日"
+      ],
+      "operatingSystem": "macOS 15 or later",
+      "applicationCategory": "ProductivityApplication",
+      "description": "A free, open-source planner for macOS, written like a document, that syncs both ways with Apple Calendar and Reminders and that coding agents can read and change through the asmo command line and an MCP server.",
+      "featureList": [
+        "A page for every day in one document",
+        "Two-way sync with Apple Calendar and Reminders",
+        "Markdown notes; opens an Obsidian vault",
+        "Command line and MCP server for Claude Code, Codex and Claude",
+        "Chinese lunar dates, each in its own time zone",
+        "Undo for changes made by agents"
+      ],
+      "url": "https://asmo.entropinia.com/",
+      "image": "https://asmo.entropinia.com/assets/og.png",
+      "screenshot": "https://asmo.entropinia.com/assets/document.png",
+      "downloadUrl": "https://github.com/realAllenSong/ASMO/releases/latest",
+      "license": "https://www.gnu.org/licenses/agpl-3.0.html",
+      "isAccessibleForFree": true,
+      "inLanguage": [
+        "en",
+        "zh-CN"
+      ],
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "USD"
+      },
+      "author": {
+        "@type": "Person",
+        "name": "realAllenSong",
+        "url": "https://github.com/realAllenSong"
+      },
+      "sameAs": [
+        "https://github.com/realAllenSong/ASMO"
+      ]
+    },
+    {
+      "@type": "FAQPage",
+      "inLanguage": "en",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "Is it free?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes. ASMO is open source under the AGPL-3.0, with no account, subscription or usage limit. The source is on GitHub."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Does the app use AI?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "No model runs inside ASMO. The agent you already use does the understanding; ASMO stores exactly what it is told. Lines you write by hand are turned into dated items by date-and-time rules."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "What does my agent send, and to whom?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "ASMO only receives commands on your Mac. What your agent sends to its own provider is between you and that agent."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Can I undo what an agent did?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes. asmo undo (or the undo MCP tool) takes back the last change, and the ones before it, until the app is restarted."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "How does it update?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "ASMO checks for a new version shortly after it opens and every four hours: from our mirrors in mainland China, from GitHub Releases elsewhere, each the other's backup. A new version downloads in the background and is checked (the published SHA-256 and the same developer's signature); then Restart to Update appears. Your data is not touched."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Which Macs are supported?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Apple silicon Macs with macOS 15 or later. On the iPhone, your items are in Calendar and Reminders; an iPhone app builds from the same source but doesn't sync directly yet."
+          }
+        }
+      ]
+    }
+  ]
+}
   </script>
 
   <style>
@@ -312,6 +403,7 @@ MD</pre>
           <a href="https://github.com/realAllenSong/ASMO/releases" rel="noopener" data-i18n="foot.rel">Releases</a>
           <a href="https://github.com/realAllenSong/ASMO/issues" rel="noopener" data-i18n="foot.issues">Report an issue</a>
           <a href="guides/" data-i18n="foot.guides">Guides</a>
+          <a href="/zh/" hreflang="zh-CN">中文</a>
           <a href="https://github.com/realAllenSong/ThunderTalk" rel="noopener" data-i18n="foot.tt">Also by the author: ThunderTalk</a>
         </nav>
       </div>

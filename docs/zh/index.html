@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<!-- Written by script/site/build.py from docs/index.html. Edit that one. -->
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#F7F5F0" />
+  <meta name="color-scheme" content="light" />
+
+  <title>逐日 ASMO：像写文档一样用的 Mac 计划本，agent 也能用</title>
+  <meta name="description" content="逐日（ASMO）是免费开源的 macOS 计划本，像写文档一样写每一天，待办和苹果日历、提醒事项双向同步。Claude Code、Codex 等 agent 可以通过命令行和 MCP 读写。不用注册，没有自己的服务器，应用里不运行模型。" />
+  <link rel="canonical" href="https://asmo.entropinia.com/zh/" />
+  <link rel="alternate" hreflang="en" href="https://asmo.entropinia.com/" />
+  <link rel="alternate" hreflang="zh-CN" href="https://asmo.entropinia.com/zh/" />
+  <link rel="alternate" hreflang="x-default" href="https://asmo.entropinia.com/" />
+  <meta name="robots" content="index, follow" />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://asmo.entropinia.com/zh/" />
+  <meta property="og:locale" content="zh_CN" />
+  <meta property="og:locale:alternate" content="en_US" />
+  <meta property="og:title" content="逐日 ASMO：像写文档一样用的 Mac 计划本，agent 也能用" />
+  <meta property="og:description" content="逐日（ASMO）是免费开源的 macOS 计划本，像写文档一样写每一天，待办和苹果日历、提醒事项双向同步。Claude Code、Codex 等 agent 可以通过命令行和 MCP 读写。不用注册，没有自己的服务器，应用里不运行模型。" />
+  <meta property="og:image" content="https://asmo.entropinia.com/assets/og.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="逐日 ASMO：像写文档一样用的 Mac 计划本，agent 也能用" />
+  <meta name="twitter:description" content="逐日（ASMO）是免费开源的 macOS 计划本，像写文档一样写每一天，待办和苹果日历、提醒事项双向同步。Claude Code、Codex 等 agent 可以通过命令行和 MCP 读写。不用注册，没有自己的服务器，应用里不运行模型。" />
+  <meta name="twitter:image" content="https://asmo.entropinia.com/assets/og.png" />
+
+  <link rel="icon" type="image/png" href="/assets/icon.png" />
+  <link rel="apple-touch-icon" href="/assets/icon.png" />
+
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://asmo.entropinia.com/#app",
+      "name": "ASMO (逐日)",
+      "alternateName": [
+        "ASMO",
+        "逐日"
+      ],
+      "operatingSystem": "macOS 15 or later",
+      "applicationCategory": "ProductivityApplication",
+      "description": "免费开源的 macOS 计划本，像写文档一样写每一天，和苹果日历、提醒事项双向同步，coding agent 可以通过 asmo 命令行和 MCP 读写。",
+      "featureList": [
+        "每天一页，连成一份文档",
+        "和苹果日历、提醒事项双向同步",
+        "Markdown 笔记，直接打开 Obsidian 库",
+        "命令行和 MCP，Claude Code、Codex、Claude 都能用",
+        "农历日子，按各自的时区",
+        "agent 的修改可以撤回"
+      ],
+      "url": "https://asmo.entropinia.com/",
+      "image": "https://asmo.entropinia.com/assets/og.png",
+      "screenshot": "https://asmo.entropinia.com/assets/document.png",
+      "downloadUrl": "https://github.com/realAllenSong/ASMO/releases/latest",
+      "license": "https://www.gnu.org/licenses/agpl-3.0.html",
+      "isAccessibleForFree": true,
+      "inLanguage": [
+        "en",
+        "zh-CN"
+      ],
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "USD"
+      },
+      "author": {
+        "@type": "Person",
+        "name": "realAllenSong",
+        "url": "https://github.com/realAllenSong"
+      },
+      "sameAs": [
+        "https://github.com/realAllenSong/ASMO"
+      ]
+    },
+    {
+      "@type": "FAQPage",
+      "inLanguage": "zh-CN",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "免费吗？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "免费。逐日以 AGPL-3.0 协议开源，没有账号、订阅或使用限制，源码在 GitHub 上。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "app 用 AI 吗？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "逐日内部不运行任何模型。理解由你已经在用的 agent 完成，逐日只按收到的内容原样保存。你手写的行，会按日期和时间规则变成带日期的事项。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "我的 agent 会把什么发给谁？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "逐日只在你的 Mac 上接收命令。你的 agent 把什么发给它的服务商，是你和那个 agent 之间的事。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "agent 做的修改能撤销吗？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "能。asmo undo（或 MCP 里的 undo 工具）撤回上一次修改，可以连续撤回，直到 app 重启为止。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "怎么更新？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "逐日打开后不久、以及之后每四小时检查一次新版本：国内从镜像，其他地区从 GitHub Releases，互为备用。新版本在后台下载并校验（和公布的 SHA-256 一致，并且由同一位开发者签名），然后出现「重启以更新」。你的数据不受影响。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "支持哪些 Mac？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "macOS 15 及以上、Apple 芯片的 Mac。在 iPhone 上，你的事项在日历和提醒事项里；iPhone 版可以从同一份源码构建，但还不能直接同步。"
+          }
+        }
+      ]
+    }
+  ]
+}
+  </script>
+
+  <style>
+    :root {
+      --bg: #F7F5F0;
+      --card: #FFFFFF;
+      --well: #EFECE5;
+      --ink: #1F1C1A;
+      --t2: #4E4945;
+      --t3: #7B756E;
+      --line-1: rgba(31,28,26,0.08);
+      --line-2: rgba(31,28,26,0.14);
+      --accent: #C63C1F;
+      --accent-soft: #FBE9E3;
+      --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", "PingFang SC", "Segoe UI", system-ui, sans-serif;
+      --serif: Charter, "Iowan Old Style", Georgia, "Songti SC", "STSong", serif;
+      --mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+      --gutter: clamp(16px, 5vw, 48px);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; scroll-padding-top: 76px; -webkit-text-size-adjust: 100%; }
+    body { background: var(--bg); color: var(--ink); font: 400 16px/1.6 var(--sans); -webkit-font-smoothing: antialiased; overflow-x: clip; }
+    ::selection { background: var(--accent-soft); }
+    a { color: inherit; }
+    img, video { max-width: 100%; height: auto; display: block; }
+    .hero-row > *, .split > *, .grid > *, .close-row > * { min-width: 0; }
+    pre { max-width: 100%; }
+    button { font: inherit; color: inherit; cursor: pointer; background: none; border: 0; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+    .wrap { width: min(1120px, calc(100% - 2 * var(--gutter))); margin-inline: auto; }
+    code, .mono { font-family: var(--mono); font-size: 0.92em; }
+
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 9px; height: 46px; padding: 0 20px;
+      border-radius: 8px; border: 1px solid transparent; font: 600 15px/1 var(--sans); text-decoration: none; white-space: nowrap; }
+    .btn-sm { height: 34px; padding: 0 14px; font-size: 13px; border-radius: 7px; }
+    .btn-ink { background: var(--ink); color: #fff; }
+    .btn-ink:hover { background: #33302d; }
+    .btn-line { background: var(--card); border-color: var(--line-2); }
+    .btn-line:hover { border-color: rgba(31,28,26,0.3); }
+
+    .nav { position: sticky; top: 0; z-index: 20; background: rgba(247,245,240,0.86); backdrop-filter: saturate(1.4) blur(12px);
+      -webkit-backdrop-filter: saturate(1.4) blur(12px); border-bottom: 1px solid var(--line-1); }
+    .nav-in { display: flex; align-items: center; gap: 24px; height: 60px; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; text-decoration: none; }
+    .brand img { width: 28px; height: 28px; border-radius: 7px; }
+    .brand small { font-weight: 500; color: var(--t3); }
+    .links { display: flex; gap: 22px; margin-left: 8px; }
+    .links a { text-decoration: none; color: var(--t2); font-size: 14px; }
+    .links a:hover { color: var(--ink); }
+    .nav-r { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+    .lang { display: flex; border: 1px solid var(--line-2); border-radius: 7px; overflow: hidden; }
+    .lang button { padding: 5px 10px; font-size: 13px; color: var(--t3); }
+    .lang button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+    .gh { font-size: 14px; color: var(--t2); text-decoration: none; }
+    @media (max-width: 820px) { .links, .gh { display: none; } }
+    @media (max-width: 480px) { .brand small { display: none; } .nav-in { gap: 12px; } .nav-r { gap: 8px; } }
+
+    .hero { padding: clamp(48px, 9vw, 104px) 0 40px; }
+    .eyebrow { display: inline-flex; gap: 8px; align-items: center; font-size: 13px; color: var(--t2); background: var(--card);
+      border: 1px solid var(--line-1); border-radius: 999px; padding: 5px 12px; }
+    .eyebrow i { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+    h1 { font: 700 clamp(38px, 6.4vw, 72px)/1.04 var(--sans); letter-spacing: -0.03em; margin: 20px 0 22px; max-width: 15ch; }
+    h1 em { display: block; font-style: normal; color: var(--accent); }
+    .hero-row { display: grid; grid-template-columns: 1.25fr 1fr; gap: 40px; align-items: end; }
+    .lede { font-size: clamp(17px, 1.6vw, 19px); color: var(--t2); max-width: 56ch; }
+    .cta { display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
+    .cta-btns { display: flex; gap: 10px; flex-wrap: wrap; }
+    .fine { font-size: 13px; color: var(--t3); }
+    @media (max-width: 820px) { .hero-row { grid-template-columns: 1fr; gap: 24px; } }
+    .shot { margin-top: 44px; border-radius: 14px; overflow: hidden; border: 1px solid var(--line-2);
+      box-shadow: 0 1px 0 rgba(31,28,26,0.04), 0 24px 60px -24px rgba(31,28,26,0.28); background: var(--card); }
+    figcaption { font-size: 13px; color: var(--t3); margin-top: 12px; }
+
+    .sec { padding: clamp(56px, 8vw, 96px) 0; border-top: 1px solid var(--line-1); }
+    .kicker { font-size: 13px; font-weight: 600; color: var(--accent); letter-spacing: 0.02em; }
+    h2 { font: 700 clamp(28px, 3.6vw, 42px)/1.12 var(--sans); letter-spacing: -0.02em; margin: 10px 0 16px; max-width: 22ch; }
+    .sec > .wrap > p { color: var(--t2); max-width: 64ch; font-size: 17px; }
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 36px; }
+    .grid.two { grid-template-columns: 1fr 1fr; }
+    @media (max-width: 900px) { .grid, .grid.two { grid-template-columns: 1fr; } }
+    .card { background: var(--card); border: 1px solid var(--line-1); border-radius: 12px; padding: 22px; }
+    .card h3 { font-size: 17px; margin-bottom: 6px; }
+    .card p { color: var(--t2); font-size: 15px; }
+    .step { font: 600 12px/1 var(--mono); color: var(--accent); background: var(--accent-soft); border-radius: 6px; padding: 5px 7px; display: inline-block; margin-bottom: 12px; }
+    pre { background: #22201e; color: #EEE9E3; border-radius: 12px; padding: 18px 20px; overflow-x: auto; font: 13.5px/1.65 var(--mono); margin-top: 18px; }
+    pre .c { color: #9C948B; }
+    pre .k { color: #E5654A; }
+    .split { display: grid; grid-template-columns: 1fr 1.1fr; gap: 40px; align-items: center; margin-top: 36px; }
+    @media (max-width: 900px) { .split { grid-template-columns: 1fr; } }
+    .list { list-style: none; display: grid; gap: 12px; }
+    .list li { padding-left: 22px; position: relative; color: var(--t2); }
+    .list li::before { content: ""; position: absolute; left: 4px; top: 10px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+    .list b { color: var(--ink); }
+
+    details { background: var(--card); border: 1px solid var(--line-1); border-radius: 12px; padding: 16px 20px; }
+    details + details { margin-top: 10px; }
+    summary { cursor: pointer; font-weight: 600; list-style: none; }
+    summary::-webkit-details-marker { display: none; }
+    summary::after { content: "+"; float: right; color: var(--t3); }
+    details[open] summary::after { content: "–"; }
+    details p { color: var(--t2); margin-top: 10px; }
+    .faq { margin-top: 32px; max-width: 820px; }
+
+    .close { background: var(--ink); color: #F3EFE9; padding: clamp(56px, 8vw, 88px) 0 32px; }
+    .close h2 { color: #fff; }
+    .close .fine { color: #B6AEA5; }
+    .close .btn-ink { background: #F7F5F0; color: var(--ink); }
+    .close .btn-line { background: transparent; color: #F3EFE9; border-color: rgba(243,239,233,0.3); }
+    .close-row { display: flex; justify-content: space-between; align-items: flex-end; gap: 28px; flex-wrap: wrap; }
+    .foot { display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; margin-top: 56px; padding-top: 22px;
+      border-top: 1px solid rgba(243,239,233,0.14); font-size: 14px; color: #B6AEA5; }
+    .foot nav { display: flex; gap: 18px; flex-wrap: wrap; }
+    .foot a { text-decoration: none; }
+    .foot a:hover { color: #fff; }
+  </style>
+</head>
+<body>
+  <header class="nav">
+    <div class="wrap nav-in">
+      <a class="brand" href="#top"><img src="/assets/icon.png" alt="" /><span>ASMO <small>逐日</small></span></a>
+      <nav class="links" aria-label="本页内容">
+        <a href="#agents" data-i18n="nav.agents">Agent</a>
+        <a href="#pages" data-i18n="nav.pages">页面</a>
+        <a href="#calendar" data-i18n="nav.calendar">手写</a>
+        <a href="#install" data-i18n="nav.install">安装</a>
+        <a href="#faq" data-i18n="nav.faq">常见问题</a>
+      </nav>
+      <div class="nav-r">
+        <div class="lang" role="group" aria-label="Language / 语言">
+          <button type="button" data-lang="en" aria-pressed="false">EN</button>
+          <button type="button" data-lang="zh" aria-pressed="true" lang="zh-CN">中文</button>
+        </div>
+        <a class="gh" href="https://github.com/realAllenSong/ASMO" rel="noopener">GitHub</a>
+        <a class="btn btn-ink btn-sm" href="https://github.com/realAllenSong/ASMO/releases/latest" rel="noopener" data-dl data-i18n="nav.dl">下载</a>
+      </div>
+    </div>
+  </header>
+  <div id="top"></div>
+
+  <main>
+    <section class="hero wrap">
+      <p class="eyebrow"><i aria-hidden="true"></i><span data-i18n="hero.eyebrow">免费 · 开源 · 适用于 Claude Code、Codex 和 MCP</span></p>
+      <h1><span data-i18n="hero.h1a">把今天告诉你的 agent，</span><em data-i18n="hero.h1b">它就落进你的日历。</em></h1>
+      <div class="hero-row">
+        <p class="lede" data-i18n="hero.lede">逐日是一个像写文档一样用的 macOS 计划本：每一天排在同一页长文档里，写完的行变成待办，自动进 Apple 日历和提醒事项，手机上也能看到。Claude Code、Codex 或任何 MCP 应用也能读取和修改你的每一天。app 本身不运行任何模型。</p>
+        <div class="cta">
+          <div class="cta-btns">
+            <a class="btn btn-ink" href="https://github.com/realAllenSong/ASMO/releases/latest" rel="noopener" data-dl data-i18n="hero.cta1">下载 macOS 版</a>
+            <a class="btn btn-line" href="https://github.com/realAllenSong/ASMO" rel="noopener" data-i18n="hero.cta2">查看源码</a>
+          </div>
+          <p class="fine" data-i18n="hero.fine">免费，以 AGPL-3.0 协议开源。需要 Apple 芯片的 Mac，macOS 15 或更高版本。已签名并经过 Apple 公证。</p>
+        </div>
+      </div>
+      <figure>
+        <video class="shot" src="/assets/demo.mp4" width="1600" height="690" autoplay muted loop playsinline aria-label="左边是和 agent 的对话；右边逐日的文档随着 agent 添加跑步、通话和一页问题而更新"></video>
+        <figcaption data-i18n="hero.cap">左边的对话面板是为这段视频绘制的。右边的 app 画面是同样的命令执行时逐日的真实快照，内容为虚构。</figcaption>
+      </figure>
+    </section>
+
+    <section class="sec" id="agents">
+      <div class="wrap">
+        <p class="kicker" data-i18n="ag.kicker">给 agent 用</p>
+        <h2 data-i18n="ag.h2">思考交给 agent，逐日负责记住每一天。</h2>
+        <p data-i18n="ag.p">coding agent 本来就懂你的意思。逐日给它一个落地的地方：有 shell 的 agent 用命令行，没有 shell 的应用用 MCP 服务。日期和时间按字段传入，不靠猜；每一次修改都能撤销。</p>
+        <div class="grid">
+          <div class="card"><span class="step">asmo + skill</span><h3 data-i18n="ag.c1h">Claude Code 和 Codex</h3><p data-i18n="ag.c1p">一个 skill 教会它们使用 asmo 命令。在任意目录开一个会话，说出你今天的安排即可。</p></div>
+          <div class="card"><span class="step">asmo mcp</span><h3 data-i18n="ag.c2h">Claude 桌面版</h3><p data-i18n="ag.c2p">同样的能力以 MCP 工具提供：读取某天、添加事项、写页面、撤销。asmo setup 会帮你注册。</p></div>
+          <div class="card"><span class="step">live</span><h3 data-i18n="ag.c3h">改动实时出现</h3><p data-i18n="ag.c3p">只有 app 写自己的数据。agent 一写入，打开着的日历或页面就会立刻刷新。</p></div>
+        </div>
+        <p style="margin-top:28px" data-i18n="ag.tab"><b>agent 在做什么，有自己的标签页（⌘3）。</b>一句话说谁在干活，每个会话前一个呼吸的小点，一个按钮直接打开那个会话（Claude 桌面版、Codex 桌面版或它的终端）。会话留给你的事就是它下面的一行字，做完了自己淡出。不数数，也不用打勾。你的日程只属于你：agent 生成的东西不会放进去。</p>
+<pre><span class="c"># what an agent runs (you can too)</span>
+<span class="k">asmo</span> today
+<span class="k">asmo</span> add "Call Li about the lease" --day tomorrow --time 15:00 --end 15:30
+<span class="k">asmo</span> set 3f9a --time 16:00        <span class="c"># a new start keeps the length</span>
+<span class="k">asmo</span> done 3f9a
+<span class="k">asmo</span> undo</pre>
+      </div>
+    </section>
+
+    <section class="sec" id="pages">
+      <div class="wrap">
+        <p class="kicker" data-i18n="pg.kicker">每天的页面</p>
+        <h2 data-i18n="pg.h2">用 Markdown 写笔记，保存成能继续编辑的页面。</h2>
+        <div class="split">
+          <ul class="list">
+            <li data-i18n="pg.l1"><b>用 Markdown 写。</b>标题、强调、链接、列表、勾选框、引用、表格和代码块，都会变成当天页面上的真实格式。</li>
+            <li data-i18n="pg.l2"><b>画图不需要模型。</b>mermaid 代码块由 app 自带的 mermaid 绘制，图表源码保存在图片里。</li>
+            <li data-i18n="pg.l3"><b>图片用路径或链接。</b>截图、照片和设计稿会按页面宽度缩放。</li>
+            <li data-i18n="pg.l4"><b>一次改一块。</b>agent 把页面读成 b1、b2……这样的块，可以只替换或删除其中一块。</li>
+          </ul>
+          <img class="shot" src="/assets/document.png" width="1600" height="1011" alt="逐日的长文档：今天的事项带时间和重复标记，下面是一页笔记，有清单和图" style="margin-top:0" />
+        </div>
+<pre><span class="k">asmo</span> page write today &lt;&lt;'MD'
+## Release plan
+Shipping **v1.0** today.
+```mermaid
+graph LR
+  Tests --&gt; Changelog --&gt; Ship
+```
+MD</pre>
+      </div>
+    </section>
+
+    <section class="sec" id="calendar">
+      <div class="wrap">
+        <p class="kicker" data-i18n="ca.kicker">也能手写</p>
+        <h2 data-i18n="ca.h2">像写文档一样写每一天。</h2>
+        <p data-i18n="ca.p">不用 agent 时，逐日就是一页长长的文档，排成日记的样子：日期在左边，那天的事在旁边。带圆点的一行是待办，带时间的一行进日程，其余都是笔记。</p>
+        <div class="grid">
+          <div class="card"><h3 data-i18n="ca.c1h">只按时间排</h3><p data-i18n="ca.c1p">每一行都是圆点事项，Tab 缩进，照你写的保存。有时间的按时间排在前面，时间怎么写都认：2-3点、二到三点、2pm-3pm。划掉一行或点一下圆点就算完成。</p></div>
+          <div class="card"><h3 data-i18n="ca.c4h">日历和提醒事项，双向同步</h3><p data-i18n="ca.c4p">从今天起，有时间的事项是日历日程，其余是提醒事项，通过 iCloud 到你的手机。在那边的修改几秒内就回来，新建的也会。每条待办只有一条提醒，顺延时跟着走。</p></div>
+          <div class="card"><h3 data-i18n="ca.c2h">一个按钮设重复</h3><p data-i18n="ca.c2p">每天、工作日、每周这一天或每月这一号，不用学任何语法。每天那一条也在提醒事项里，可以在手机上勾掉。</p></div>
+          <div class="card"><h3 data-i18n="ca.c3h">侧边栏按月跳转</h3><p data-i18n="ca.c3p">从目录跳到任何一个月，包括未来两年。生日每年自动出现，支持公历和农历，按对方时区那一天开始的时刻提醒。</p></div>
+          <div class="card"><h3 data-i18n="ca.c7h">日程旁边就是笔记</h3><p data-i18n="ca.c7p">一个 Markdown 笔记文件夹，首页列出接着写的和以前写过的。工具栏设标题，表格、提示框、公式、图表、Excalidraw 画板和 [[链接]] 就地画出来。在日程里打 # 就能把一行连到笔记，就地打开。Obsidian 的笔记库直接能用，并通过 Git 同步。</p></div>
+          <div class="card"><h3 data-i18n="ca.c5h">中文和英文</h3><p data-i18n="ca.c5p">界面跟随系统，也可以在设置里选语言。你写的内容保持原样，不会被翻译。</p></div>
+          <div class="card"><h3 data-i18n="ca.c6h">数据是你的</h3><p data-i18n="ca.c6p">数据是你 Mac 上的一个本地文件。没有账号，逐日没有自己的服务器；到其他设备走的是你自己的 iCloud。</p></div>
+        </div>
+        <img class="shot" src="/assets/notes-home.png" width="1600" height="1011" loading="lazy" alt="笔记首页：搜笔记和日程的搜索框、接着写的笔记、以前写过的几句话，还有每个文件夹" />
+        <img class="shot" src="/assets/notes.png" width="1600" height="1011" loading="lazy" alt="一篇笔记：提示框、表格、公式和 mermaid 图就地画出来，旁边是目录" />
+      </div>
+    </section>
+
+    <section class="sec" id="install">
+      <div class="wrap">
+        <p class="kicker" data-i18n="in.kicker">安装</p>
+        <h2 data-i18n="in.h2">下载、打开，然后直接说。</h2>
+        <div class="grid">
+          <div class="card"><span class="step">1</span><h3 data-i18n="in.s1h">下载</h3><p data-i18n="in.s1p">下载磁盘映像（国内走魔搭，其他地区走 dl.entropinia.com，GitHub Releases 作为备用）；或者运行 <code>brew install --cask realallensong/tap/asmo</code>。已经过 Apple 签名和公证。</p></div>
+          <div class="card"><span class="step">2</span><h3 data-i18n="in.s2h">打开它</h3><p data-i18n="in.s2p">双击磁盘映像里的逐日，它会自己放进「应用程序」，再连好这台 Mac 上的 Claude Code、Codex 和 Claude 桌面版；设置里能看到连接状态。</p></div>
+          <div class="card"><span class="step">3</span><h3 data-i18n="in.s3h">跟 agent 说</h3><p data-i18n="in.s3p">开一个新会话，说出你今天的安排。新版本点一下就能装：逐日会自己检查更新。</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="sec" id="faq">
+      <div class="wrap">
+        <p class="kicker" data-i18n="fq.kicker">常见问题</p>
+        <h2 data-i18n="fq.h2">直接回答。</h2>
+        <div class="faq">
+          <details><summary data-i18n="fq.q1">免费吗？</summary><p data-i18n="fq.a1">免费。逐日以 AGPL-3.0 协议开源，没有账号、订阅或使用限制，源码在 GitHub 上。</p></details>
+          <details><summary data-i18n="fq.q2">app 用 AI 吗？</summary><p data-i18n="fq.a2">逐日内部不运行任何模型。理解由你已经在用的 agent 完成，逐日只按收到的内容原样保存。你手写的行，会按日期和时间规则变成带日期的事项。</p></details>
+          <details><summary data-i18n="fq.q3">我的 agent 会把什么发给谁？</summary><p data-i18n="fq.a3">逐日只在你的 Mac 上接收命令。你的 agent 把什么发给它的服务商，是你和那个 agent 之间的事。</p></details>
+          <details><summary data-i18n="fq.q4">agent 做的修改能撤销吗？</summary><p data-i18n="fq.a4">能。asmo undo（或 MCP 里的 undo 工具）撤回上一次修改，可以连续撤回，直到 app 重启为止。</p></details>
+          <details><summary data-i18n="fq.q6">怎么更新？</summary><p data-i18n="fq.a6">逐日打开后不久、以及之后每四小时检查一次新版本：国内从镜像，其他地区从 GitHub Releases，互为备用。新版本在后台下载并校验（和公布的 SHA-256 一致，并且由同一位开发者签名），然后出现「重启以更新」。你的数据不受影响。</p></details>
+          <details><summary data-i18n="fq.q5">支持哪些 Mac？</summary><p data-i18n="fq.a5">macOS 15 及以上、Apple 芯片的 Mac。在 iPhone 上，你的事项在日历和提醒事项里；iPhone 版可以从同一份源码构建，但还不能直接同步。</p></details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="close">
+    <div class="wrap">
+      <div class="close-row">
+        <div>
+          <h2 data-i18n="cta.h">写下你的一天，agent 也能帮你写。</h2>
+          <p class="fine" data-i18n="cta.fine">Apple 芯片，macOS 15 或更高版本。以 AGPL-3.0 协议开源。下载走镜像：国内用魔搭，其他地区用 dl.entropinia.com；GitHub Releases 作为备用。</p>
+        </div>
+        <div class="cta-btns">
+          <a class="btn btn-ink" href="https://github.com/realAllenSong/ASMO/releases/latest" rel="noopener" data-dl data-i18n="hero.cta1">下载 macOS 版</a>
+          <a class="btn btn-line" href="https://github.com/realAllenSong/ASMO" rel="noopener" data-i18n="cta.src">阅读源码</a>
+        </div>
+      </div>
+      <div class="foot">
+        <span>ASMO · 逐日</span>
+        <nav aria-label="页脚">
+          <a href="https://github.com/realAllenSong/ASMO" rel="noopener">GitHub</a>
+          <a href="https://github.com/realAllenSong/ASMO/releases" rel="noopener" data-i18n="foot.rel">版本发布</a>
+          <a href="https://github.com/realAllenSong/ASMO/issues" rel="noopener" data-i18n="foot.issues">报告问题</a>
+          <a href="/zh/guides/" data-i18n="foot.guides">指南</a>
+          <a href="/?lang=en" hreflang="en">English</a>
+          <a href="https://github.com/realAllenSong/ThunderTalk" rel="noopener" data-i18n="foot.tt">作者的另一个项目：ThunderTalk</a>
+        </nav>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/assets/dl.js" defer></script>
+  <script>
+    // This page is Chinese as written. EN goes to the English one, and the choice is remembered there.
+    document.querySelector('.lang [data-lang="en"]').addEventListener("click", function () {
+      try { localStorage.setItem("asmo-lang", "en"); } catch (e) {}
+      location.href = "/?lang=en";
+    });
+  </script>
+</body>
+</html>
