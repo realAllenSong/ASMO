@@ -6,6 +6,8 @@ struct ASMOApp: App {
     #if os(macOS)
     /// First, before the store opens: the update's `--asmo-selfcheck` exits here (see Updater.swap).
     private let selfCheck: Void = Updater.selfCheckIfAsked()
+    /// Opened from the disk image or Downloads: it installs itself and exits here (see Installer).
+    private let install: Void = Installer.offerIfNeeded()
     #endif
     private let storage = Result { try ASMOStore.open() }
     @State private var system = SystemPlanner()

@@ -14338,6 +14338,86 @@
           }
         }
       }
+    },
+    "已经装好的逐日还开着。先退出它，再点一次。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ASMO is still open. Quit it, then try again."
+          }
+        }
+      }
+    },
+    "这份下载不完整。请重新下载一次。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This download is incomplete. Please download it again."
+          }
+        }
+      }
+    },
+    "没能放进「应用程序」：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t put it in Applications: %@"
+          }
+        }
+      }
+    },
+    "再试一次" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try Again"
+          }
+        }
+      }
+    },
+    "安装" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Install"
+          }
+        }
+      }
+    },
+    "点一下就装好，然后自动打开。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One click installs it, then it opens."
+          }
+        }
+      }
+    },
+    "正在放进「应用程序」…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Putting it in Applications…"
+          }
+        }
+      }
+    },
+    "装好了，正在打开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installed. Opening it now"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

@@ -1,6 +1,8 @@
 #!/bin/bash
 # Builds the downloadable app: Release, signed with your Developer ID, the asmo command and its skill inside,
-# notarized by Apple and stapled. Output: dist/ASMO-v<version>-macOS.zip (the file to attach to a GitHub release).
+# notarized by Apple and stapled. Output, both attached to a GitHub release:
+#   dist/ASMO-v<version>-macOS.dmg   the first download (script/dmg.sh)
+#   dist/ASMO-v<version>-macOS.zip   what the app's own updates and Homebrew use
 #
 # Needs a "Developer ID Application" certificate in the keychain and a notarytool keychain profile:
 #   xcrun notarytool store-credentials <profile> --apple-id … --team-id … --password <app-specific password>
@@ -54,5 +56,13 @@ if [[ "${NOTARIZE:-1}" == 1 ]]; then
     spctl --assess --type execute --verbose "$app"
 fi
 ditto -c -k --keepParent "$app" "$zip"
+dmg="dist/ASMO-v$version-macOS.dmg"
+script/dmg.sh "$app" "$dmg"
+codesign --force --timestamp --sign "$identity" "$dmg"
+if [[ "${NOTARIZE:-1}" == 1 ]]; then
+    xcrun notarytool submit "$dmg" --keychain-profile "$profile" --wait
+    xcrun stapler staple "$dmg"
+    spctl --assess --type open --context context:primary-signature --verbose "$dmg"
+fi
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$app" 2>/dev/null || true
 echo "Built $zip ($(du -h "$zip" | cut -f1))"

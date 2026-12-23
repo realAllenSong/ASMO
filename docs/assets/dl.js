@@ -1,6 +1,6 @@
 /* Download links (a[data-dl]): mainland China (by time zone) gets ModelScope's in-China CDN first, everyone
    else R2 (dl.entropinia.com). A source counts only if its latest.json answers within 5 s and lists the
-   macOS zip with a sha256 on that same host; otherwise the next one, and the GitHub href stays as the last
+   macOS disk image (or, before 2.17, the zip) with a sha256 on that same host; otherwise the next one, and the GitHub href stays as the last
    resort. The ModelScope copy is kept in step by .github/workflows/modelscope.yml. */
 (function () {
   "use strict";
@@ -19,9 +19,11 @@
       .then(function (j) {
         clearTimeout(timer);
         var url = null;
-        if (j && j.assets) Object.keys(j.assets).sort().forEach(function (k) {
-          var a = j.assets[k];
-          if (!url && /\.zip$/.test(k) && a && a.sha256 && typeof a.url === "string") url = a.url;
+        [/\.dmg$/, /\.zip$/].forEach(function (kind) {
+          if (j && j.assets) Object.keys(j.assets).sort().forEach(function (k) {
+            var a = j.assets[k];
+            if (!url && kind.test(k) && a && a.sha256 && typeof a.url === "string") url = a.url;
+          });
         });
         return url && url.indexOf(src.host) === 0 ? url : null;
       })
