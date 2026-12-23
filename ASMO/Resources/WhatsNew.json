@@ -1,5 +1,14 @@
 [
   {
+    "version": "2.18.1",
+    "en": [
+      "Installing is one double-click: ASMO moves itself to Applications and opens."
+    ],
+    "zh": [
+      "安装只要双击一次：逐日自己放进「应用程序」，然后自动打开。"
+    ]
+  },
+  {
     "version": "2.18",
     "en": [
       "The welcome asks your language, then whether you've used ASMO before: pick where to restore from, or set up step by step.",

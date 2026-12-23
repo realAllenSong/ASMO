@@ -49,9 +49,9 @@ The `asmo` command is the other way in. Any agent that can run a shell command (
   <br/><sub>A note: tables, callouts, formulas and diagrams drawn in place, all of it plain Markdown that Obsidian opens too.</sub>
 </p>
 
-## What's new in 2.18
+## What's new in 2.18.1
 
-- **Install with a double-click:** a disk image, and ASMO moves itself to Applications.
+- **Install with one double-click:** ASMO moves itself to Applications and opens. Nothing to drag.
 - **A new welcome:** your language first, then new or returning. New: calendars connected in place, and an example page you can edit at the end.
 - **Coming back:** pick where your backup is (Obsidian vault, any folder, GitHub) and everything returns, from the welcome or later from Settings.
 - **One look, the dark one:** diagrams and drawings included.

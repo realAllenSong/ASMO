@@ -1,6 +1,6 @@
 #!/bin/bash
-# The first download: a disk image whose window says what to do. Drag 逐日 into Applications, or double-click it and
-# it installs itself (ASMO/Services/Installer.swift). Updates keep using the zip.
+# The first download: a disk image whose window holds one thing: 逐日. A double-click puts it in Applications and
+# opens it (ASMO/Services/Installer.swift); nothing dragged by hand could open by itself. Updates keep using the zip.
 #   script/dmg.sh <ASMO.app> <out.dmg>
 set -euo pipefail
 cd "$(dirname "$0")/.."

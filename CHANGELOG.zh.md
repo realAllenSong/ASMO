@@ -2,6 +2,14 @@
 
 逐日（ASMO）的每个版本，新的在前。下载在 [GitHub Releases](https://github.com/realAllenSong/ASMO/releases)。English: [CHANGELOG.md](CHANGELOG.md)
 
+## 2.18.1 · 2026-12-23
+
+### 亮点
+- 安装只要双击一次：逐日自己放进「应用程序」，然后自动打开。
+
+### 改动
+- 磁盘映像里只有一个图标，不用再拖。双击它，逐日会放进「应用程序」、自动打开，并推出映像；中间那个「安装」按钮去掉了。
+
 ## 2.18 · 2026-12-23
 
 ### 亮点

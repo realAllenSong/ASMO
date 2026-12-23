@@ -3,8 +3,10 @@ import AppKit
 import SwiftUI
 
 /// Opened from somewhere that isn't an Applications folder (the disk image, Downloads, the Desktop): 逐日 is its own
-/// installer. One small window, one button: it puts itself in Applications, opens from there, and clears away what it
-/// was opened from. Left where it was, macOS runs it from a hidden read-only copy (updates can't go in), and nobody
+/// installer. One small window: it puts itself in Applications, opens from there, and clears away what it was opened
+/// from. On the disk image the double-click was the yes (its window says so) and it starts at once; elsewhere there is
+/// one button.
+/// Left where it was, macOS runs it from a hidden read-only copy (updates can't go in), and nobody
 /// finds it again.
 ///
 /// Runs before the planner's store opens, so the copy that installs never touches any data.
@@ -120,7 +122,16 @@ enum Installer {
     private static func reopen(_ target: URL, from source: URL) {
         let original = original(of: source)
         var after = "while /bin/kill -0 \(ProcessInfo.processInfo.processIdentifier) 2>/dev/null; do /bin/sleep 0.1; done\n"
-        after += "/usr/bin/open -n \(quoted(target.path))\n"
+        #if DEBUG
+        // A test's own home folder and store go along, so the copy it opens stays away from the real planner, and in the
+        // background.
+        let along = ["CFFIXED_USER_HOME", "ASMO_TEST_STORE"].compactMap { key in
+            ProcessInfo.processInfo.environment[key].map { " --env " + quoted("\(key)=\($0)") }
+        }.joined() + (ProcessInfo.processInfo.environment["ASMO_TEST_INSTALL"] == nil ? "" : " -g")
+        #else
+        let along = ""
+        #endif
+        after += "/usr/bin/open -n\(along) \(quoted(target.path))\n"
         if let volume = InstallPlace.volume(of: original.path) {
             after += "for i in 1 2 3 4 5; do /usr/bin/hdiutil detach \(quoted(volume)) -quiet && break; /bin/sleep 1; done\n"
         } else if InstallPlace.isDownload(original.path, home: NSHomeDirectory()) {
@@ -135,7 +146,7 @@ enum Installer {
     private static func quoted(_ path: String) -> String { "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'" }
 
     /// Where the app really is when macOS is running it from its hidden copy (App Translocation).
-    private static func original(of app: URL) -> URL {
+    fileprivate static func original(of app: URL) -> URL {
         guard app.path.contains("/AppTranslocation/"),
               let library = dlopen("/System/Library/Frameworks/Security.framework/Security", RTLD_LAZY) else { return app }
         defer { dlclose(library) }
@@ -167,7 +178,12 @@ private final class InstallModel: ObservableObject {
     enum Phase: Equatable { case ready, installing, done, failed(String) }
     @Published var phase: Phase = .ready
     let source: URL
-    init(source: URL) { self.source = source }
+    /// Opened on the disk image.
+    let onDisk: Bool
+    init(source: URL) {
+        self.source = source
+        onDisk = InstallPlace.volume(of: Installer.original(of: source).path) != nil
+    }
 
     func install() {
         phase = .installing
@@ -222,7 +238,7 @@ private struct InstallView: View {
         }
         .frame(width: 380, height: 330)
         .background(theme.paper)
-        .onAppear { if ProcessInfo.processInfo.environment["ASMO_TEST_INSTALL_NOW"] != nil { model.install() } }
+        .onAppear { if model.onDisk { model.install() } }
     }
 
     private var failed: Bool { if case .failed = model.phase { true } else { false } }

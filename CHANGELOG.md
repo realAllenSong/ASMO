@@ -2,6 +2,14 @@
 
 Every release of ASMO (逐日), newest first. Downloads are on [GitHub Releases](https://github.com/realAllenSong/ASMO/releases). 中文版：[CHANGELOG.zh.md](CHANGELOG.zh.md)
 
+## 2.18.1 · 2026-12-23
+
+### Highlights
+- Installing is one double-click: ASMO moves itself to Applications and opens.
+
+### Changes
+- The disk image holds one icon and nothing to drag. Double-click it: ASMO is copied to Applications, opens by itself, and the disk image is ejected. The extra Install button is gone there.
+
 ## 2.18 · 2026-12-23
 
 ### Highlights
