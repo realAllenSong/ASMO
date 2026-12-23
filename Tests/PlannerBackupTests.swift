@@ -121,3 +121,25 @@ struct PlannerBackupTests {
         #expect(NoteTabList(paths: ["a", "b", "c"]).neighbour(of: nil, forward: true) == "a")
     }
 }
+
+struct BackupRankTests {
+    private func backup(_ name: String, tasks: Int, at: TimeInterval) -> (folder: URL, snapshot: PlannerSnapshot) {
+        var snapshot = PlannerSnapshot(exportedAt: Date(timeIntervalSince1970: at), device: name)
+        snapshot.tasks = (0..<tasks).map {
+            .init(id: UUID(), title: "\($0)", note: "", year: nil, month: nil, day: nil, hour: nil, minute: nil, completed: false,
+                  createdAt: .distantPast, importKey: nil, pendingReminder: nil, endMinute: nil, calendarLinked: false,
+                  linkedEventStart: nil, sourceText: nil, carriedFrom: nil, parentID: nil, titleStyle: nil)
+        }
+        return (URL(fileURLWithPath: "/" + name), snapshot)
+    }
+
+    @Test func theNewestComesFirst() {
+        let ranked = PlannerSnapshot.ranked([backup("old", tasks: 90, at: 1), backup("new", tasks: 80, at: 2)])
+        #expect(ranked.map(\.snapshot.device) == ["new", "old"])
+    }
+
+    @Test func aNearlyEmptyNewerOneGoesBehindTheRealOne() {
+        let ranked = PlannerSnapshot.ranked([backup("again", tasks: 2, at: 3), backup("real", tasks: 200, at: 1), backup("empty", tasks: 0, at: 9)])
+        #expect(ranked.map(\.snapshot.device) == ["real", "again"])
+    }
+}

@@ -127,6 +127,13 @@ public struct MirrorCopy: Equatable, Sendable {
 }
 
 public enum MirrorPlan {
+    /// Only what this Mac wrote is its to remove. Copies carrying a 逐日 marker it knows nothing of (逐日 put in again
+    /// and not restored yet, or another Mac's on the same iCloud) are left as they are; taking them for "deleted here"
+    /// would empty the calendar and the list on every device.
+    public static func ours(_ copies: [UUID: [MirrorCopy]], wanted: [UUID: MirrorItem], known: Set<UUID>) -> [UUID: [MirrorCopy]] {
+        copies.filter { wanted[$0.key] != nil || known.contains($0.key) }
+    }
+
     /// Picks the one copy of each item that the plan works with, and names the copies to remove outright:
     /// - an item 逐日 wants keeps one copy (the one that already matches, else the latest), wherever its day is, so a
     ///   to-do rolled over to today moves its reminder instead of leaving yesterday's behind;
@@ -197,7 +204,8 @@ public enum MirrorPlan {
                 actions.append(.update(id, want, identifier: have.identifier))
             } else if let record, record.item == want, have.item != record.item, !checkOnly.contains(id) {
                 actions.append(.pull(id, have.item))
-            } else if let record, have.item.done != record.item.done, want.done == record.item.done {
+            } else if (record.map { have.item.done != $0.item.done && want.done == $0.item.done } ?? (have.item.done && !want.done)) {
+                // (No record: a planner just restored. What was checked off on the phone since the backup stays done.)
                 // Both changed, and what changed there is the check mark (an overdue reminder checked off on the
                 // phone before this Mac rolled it over to today): the check mark is kept, the rest is 逐日's.
                 var merged = want

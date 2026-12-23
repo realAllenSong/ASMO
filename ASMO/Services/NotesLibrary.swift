@@ -626,7 +626,8 @@ enum Onboarding {
         #if DEBUG
         // ASMO_TEST_FIRST=1 on the fresh store: a first launch again, whatever earlier test runs chose.
         let environment = ProcessInfo.processInfo.environment
-        if environment["ASMO_TEST_FIRST"] != nil, environment["ASMO_TEST_STORE"] == "fresh" {
+        if environment["ASMO_TEST_FIRST"] != nil, environment["ASMO_TEST_STORE"] == "fresh",
+           defaults.object(forKey: "restoreResume.fresh") == nil {  // (not when a restore has just reopened it)
             for name in ["onboardingDone", "hiddenLines", "eventSources", "importantSources", "examplePage", "restoreSaid", "restoreResume"] {
                 defaults.removeObject(forKey: name + ".fresh")
             }

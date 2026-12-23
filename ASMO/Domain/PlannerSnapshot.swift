@@ -202,6 +202,16 @@ public struct PlannerSnapshot: Codable, Equatable, Sendable {
         return decoder
     }
 
+    /// The newest first, but one with next to nothing in it (逐日 set up again without restoring keeps a backup of its
+    /// own, newer than the real one) goes behind those with a planner in them. Empty ones are left out.
+    public static func ranked(_ backups: [(folder: URL, snapshot: PlannerSnapshot)]) -> [(folder: URL, snapshot: PlannerSnapshot)] {
+        func size(_ one: PlannerSnapshot) -> Int { one.tasks.count + one.pages.count + one.dates.count + one.routines.count + one.dayNotes.count }
+        let kept = backups.filter { !$0.snapshot.isEmpty }.sorted { $0.snapshot.exportedAt > $1.snapshot.exportedAt }
+        let most = kept.map { size($0.snapshot) }.max() ?? 0
+        let slight = { (one: (folder: URL, snapshot: PlannerSnapshot)) in size(one.snapshot) * 10 < most }
+        return kept.filter { !slight($0) } + kept.filter(slight)
+    }
+
     /// The backups in a notes folder (one per Mac that wrote one), newest first.
     public static func backups(in root: URL) -> [(folder: URL, snapshot: PlannerSnapshot)] {
         let base = root.appendingPathComponent(folderName, isDirectory: true)

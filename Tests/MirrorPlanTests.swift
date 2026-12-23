@@ -201,4 +201,38 @@ struct MirrorTitleTests {
         #expect(item?.title == "Read")
         #expect(item?.notes == "📝 Pricing")
     }
+
+}
+
+// MARK: 逐日 put in again (or a second Mac on the same iCloud)
+extension MirrorPlanTests {
+    @Test func anEmptyPlannerLeavesWhatItNeverWroteAlone() {
+        let copies = [id: [MirrorCopy(item: task(), identifier: "e1")], UUID(): [MirrorCopy(item: task(hour: nil, day: 2), identifier: "r1")]]
+        let ours = MirrorPlan.ours(copies, wanted: [:], known: [])
+        let settled = MirrorPlan.settle(copies: ours, wanted: [:], today: (2026, 11, 10))
+        #expect(settled.present.isEmpty && settled.stale.isEmpty)
+        #expect(MirrorPlan.actions(wanted: [:], present: settled.present, written: [:]).isEmpty)
+    }
+
+    @Test func whatThisMacWroteAndDeletedStillGoes() {
+        let copies = [id: [MirrorCopy(item: task(), identifier: "e1")]]
+        let ours = MirrorPlan.ours(copies, wanted: [:], known: [id])
+        let settled = MirrorPlan.settle(copies: ours, wanted: [:], today: (2026, 11, 10))
+        #expect(MirrorPlan.actions(wanted: [:], present: settled.present, written: [id: MirrorRecord(item: task(), identifier: "e1")])
+                == [.remove(id, identifier: "e1", kind: .event)])
+    }
+
+    @Test func aRestoredPlannerFindsItsCopiesAgain() {
+        let copies = [id: [MirrorCopy(item: task(), identifier: "e1")]]
+        let ours = MirrorPlan.ours(copies, wanted: [id: task()], known: [])
+        #expect(ours == copies)
+        #expect(MirrorPlan.actions(wanted: [id: task()], present: [id: (task(), "e1")], written: [:]).isEmpty)
+    }
+
+    @Test func checkedOnThePhoneSinceTheBackupStaysDone() {
+        let here = task(hour: nil), there = task(hour: nil, done: true)
+        #expect(MirrorPlan.actions(wanted: [id: here], present: [id: (there, "r1")], written: [:]) == [.pull(id, there)])
+        // Done here, not there: 逐日's side is written, as before.
+        #expect(MirrorPlan.actions(wanted: [id: there], present: [id: (here, "r1")], written: [:]) == [.update(id, there, identifier: "r1")])
+    }
 }

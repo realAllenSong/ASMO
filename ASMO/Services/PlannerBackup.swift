@@ -195,7 +195,12 @@ final class PlannerBackup: ObservableObject {
 
     /// The newest backup in a notes folder, from any Mac (this one's included).
     func newest(in root: URL) -> (folder: URL, snapshot: PlannerSnapshot)? {
-        PlannerSnapshot.backups(in: root).first
+        all(in: root).first
+    }
+
+    /// Every backup in a notes folder that holds something, the one to bring back first (PlannerSnapshot.ranked).
+    func all(in root: URL) -> [(folder: URL, snapshot: PlannerSnapshot)] {
+        PlannerSnapshot.ranked(PlannerSnapshot.backups(in: root))
     }
 
     private static var pendingKey: String {

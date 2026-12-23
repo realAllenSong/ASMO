@@ -271,9 +271,22 @@ final class CalendarMirror {
             copies[id, default: []].append(MirrorCopy(item: item, identifier: reminder.calendarItemIdentifier))
             objects[reminder.calendarItemIdentifier] = reminder
         }
+        // The last weeks' days of repeating items are this planner's own too, also right after a restore.
+        var known = Set(records.keys)
+        for routine in routines {
+            for offset in -60..<7 {
+                guard let date = cal.date(byAdding: .day, value: offset, to: todayDate) else { continue }
+                known.insert(Self.occurrence(of: routine.id, on: PlanDate.from(date, calendar: cal)))
+            }
+        }
+        copies = MirrorPlan.ours(copies, wanted: wanted, known: known)
         let settled = MirrorPlan.settle(copies: copies, wanted: wanted, today: (today.year, today.month, today.day ?? 1))
         let present = settled.present
         let extras = settled.stale.compactMap { objects[$0] }
+        // Already as it should be, and not written by this copy of 逐日 (just restored): known from now on.
+        for (id, have) in present where records[id] == nil && wanted[id] == have.item {
+            records[id] = MirrorRecord(item: have.item, identifier: have.identifier)
+        }
 
         // Reading Reminders took a moment: an item changed here meanwhile (renamed, moved, checked, deleted) isn't
         // overwritten by Apple's copy, or deleted for it, on what it was before. It's settled on the next pass.
@@ -592,8 +605,8 @@ final class CalendarMirror {
                 counts["datesDeleted", default: 0] += 1
             }
         }
-        // Deleted here: their events go too (the whole series).
-        for (id, event) in there where !ids.contains(id) {
+        // Deleted here: their events go too (the whole series). One this Mac never wrote is left alone (MirrorPlan.ours).
+        for (id, event) in there where !ids.contains(id) && written[id] != nil {
             try store.remove(event, span: .futureEvents, commit: false)
             written[id] = nil
             wroteThere = true
@@ -638,9 +651,8 @@ final class CalendarMirror {
     struct NotYet: Error {}
 
     private func authorize() async throws {
-        let undecided = EKEventStore.authorizationStatus(for: .event) == .notDetermined
-            || EKEventStore.authorizationStatus(for: .reminder) == .notDetermined
-        if undecided, !Onboarding.done { throw NotYet() }
+        // Nor does it start while the welcome is open: the planner may be about to come back from a backup.
+        guard Onboarding.done else { throw NotYet() }
         if EKEventStore.authorizationStatus(for: .event) != .fullAccess {
             guard try await store.requestFullAccessToEvents() else { throw Problem(message: "No access to Calendar.") }
         }

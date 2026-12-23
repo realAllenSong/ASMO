@@ -245,7 +245,16 @@ struct PlannerSettings: View {
                     backupSaid = backup.save() ?? (synced ? String(localized: "备份好了，两分钟内推到 GitHub。") : String(localized: "备份好了。"))
                     if synced { NotesGit.shared.sync() }
                 }
-                if let newest = backup.newest(in: root) {
+                let backups = backup.all(in: root)
+                if backups.count > 1 {
+                    // This Mac's own and other Macs' (or this one's from before it was set up again).
+                    Menu("从备份恢复…") {
+                        ForEach(backups, id: \.folder) { one in
+                            Button("\(one.snapshot.device) · \(one.snapshot.exportedAt.formatted(date: .abbreviated, time: .shortened)) · \(one.snapshot.counts.tasks) 条事项") { confirmRestore = one }
+                        }
+                    }
+                    .fixedSize()
+                } else if let newest = backups.first {
                     Button("从备份恢复…") { confirmRestore = newest }
                 }
             }

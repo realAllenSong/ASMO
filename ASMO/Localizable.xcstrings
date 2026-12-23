@@ -794,13 +794,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ · %@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ · %@"
+            "value" : "%1$@ · %2$@"
           }
         }
       }
@@ -14579,16 +14573,6 @@
         }
       }
     },
-    "在别的 Mac 上用过？从 GitHub 恢复" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Used ASMO on another Mac? Restore from GitHub"
-          }
-        }
-      }
-    },
     "外公" : {
       "localizations" : {
         "en" : {
@@ -15085,6 +15069,156 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No next step yet"
+          }
+        }
+      }
+    },
+    "以前用过逐日？找回原来的内容" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Used ASMO before? Bring everything back"
+          }
+        }
+      }
+    },
+    "找回原来的内容" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bring everything back"
+          }
+        }
+      }
+    },
+    "日程的备份一直放在你的笔记文件夹里。告诉逐日它在哪，待办、每天的页面、例行和生日都会回来。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your planner is backed up inside your notes folder. Show ASMO where that is, and your to-dos, pages, routines and birthdays come back."
+          }
+        }
+      }
+    },
+    "我的 Obsidian 笔记库" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "My Obsidian vault"
+          }
+        }
+      }
+    },
+    "以前的「逐日笔记」文件夹" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "My old ASMO Notes folder"
+          }
+        }
+      }
+    },
+    "在别的文件夹里…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In another folder…"
+          }
+        }
+      }
+    },
+    "移动硬盘、iCloud 云盘，或者从旧 Mac 拷过来的都行" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An external drive, iCloud Drive, or copied from your old Mac"
+          }
+        }
+      }
+    },
+    "在 GitHub 上…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On GitHub…"
+          }
+        }
+      }
+    },
+    "把笔记仓库下载到这台 Mac" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloads your notes repository to this Mac"
+          }
+        }
+      }
+    },
+    "「%@」里没有找到日程备份。换个地方看看；只想用里面的笔记，走「我是第一次用」就能选它。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There’s no planner backup in “%@”. Try another place. To use just its notes, choose “I’m new here” and pick it there."
+          }
+        }
+      }
+    },
+    "这里有逐日的日程备份" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There’s an ASMO backup here"
+          }
+        }
+      }
+    },
+    "这里有几份逐日的日程备份，选一份" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There are several ASMO backups here. Pick one"
+          }
+        }
+      }
+    },
+    "下载好了，选一份备份恢复。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloaded. Pick a backup to restore."
+          }
+        }
+      }
+    },
+    "%lld 条事项、%lld 天的页面、%lld 个日子、%lld 个例行" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld items, %2$lld pages, %3$lld dates, %4$lld routines"
+          }
+        }
+      }
+    },
+    "%@ · %@ · %lld 条事项" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · %2$@ · %3$lld items"
           }
         }
       }

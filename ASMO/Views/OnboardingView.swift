@@ -30,6 +30,11 @@ struct OnboardingView: View {
     @State private var picked: URL?
     /// Debug runs can open it already (ASMO_RESTORE_OPEN=1), for screenshots.
     @State private var restoring = ProcessInfo.processInfo.environment["ASMO_RESTORE_OPEN"] != nil
+    @State private var fromGitHub = ProcessInfo.processInfo.environment["ASMO_RESTORE_OPEN"] != nil
+    /// A folder looked in for a backup, and there was none.
+    @State private var nothingIn: URL?
+    /// The planner came back from a backup: only this Mac's permissions are left to set, not the notes or the birthdays.
+    @State private var returned = false
     @State private var restoredSaid: String? = UserDefaults.standard.string(forKey: PlannerBackup.saidKey)
     @State private var adding: Person?
     @State private var goingOn: Task<Void, Never>?
@@ -72,7 +77,10 @@ struct OnboardingView: View {
                 .buttonStyle(.plain).keyboardShortcut(.cancelAction).accessibilityLabel("关闭").padding(14)
             }
         }
-        .onAppear { picked = library.root }
+        .onAppear {
+            picked = library.root
+            returned = !again && library.root != nil && !PlannerBackup.shared.plannerIsEmpty()
+        }
         // Allowed in System Settings meanwhile: on by itself.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             guard now == .connect, refused, connected else { return }
@@ -95,6 +103,12 @@ struct OnboardingView: View {
         case "main": forward()
         case "back": if let previous { go(previous) }
         case "ask": ask()
+        case "return": withAnimation { restoring = true }
+        case "look": lookIn(URL(fileURLWithPath: parts[1], isDirectory: true))
+        case "restore":
+            if let root = library.root, let found = PlannerBackup.shared.all(in: root).first {
+                PlannerBackup.shared.requestRestore(from: found.folder, resumeWelcome: Step.connect.rawValue)
+            }
         case "new":
             try? FileManager.default.createDirectory(at: newFolder, withIntermediateDirectories: true)
             choose(newFolder)
@@ -128,8 +142,8 @@ struct OnboardingView: View {
     private var following: Step? {
         switch now {
         case .welcome: .connect
-        case .connect: connected && !system.calendars.isEmpty ? .calendars : .notes
-        case .calendars: .notes
+        case .connect: connected && !system.calendars.isEmpty ? .calendars : (returned ? nil : .notes)
+        case .calendars: returned ? nil : .notes
         case .notes: .people
         case .people: nil
         }
@@ -207,15 +221,16 @@ struct OnboardingView: View {
     private var dots: some View {
         // The two calendar screens are one step to the person.
         let position = [Step.welcome: 0, .connect: 1, .calendars: 1, .notes: 2, .people: 3][now] ?? 0
+        let count = returned ? 2 : 4
         return HStack(spacing: 7) {
-            ForEach(0..<4, id: \.self) { index in
+            ForEach(0..<count, id: \.self) { index in
                 Capsule().fill(index == position ? theme.accent : theme.ink.opacity(0.14)).frame(width: index == position ? 18 : 6, height: 6)
             }
         }
         .frame(height: 20)
         .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: position)
         .accessibilityElement()
-        .accessibilityLabel(String(localized: "第 \(position + 1) 步，共 \(4) 步"))
+        .accessibilityLabel(String(localized: "第 \(position + 1) 步，共 \(count) 步"))
     }
 
     private func head(_ title: LocalizedStringKey, _ detail: LocalizedStringKey) -> some View {
@@ -256,18 +271,55 @@ struct OnboardingView: View {
     private var welcome: some View {
         VStack(alignment: .leading, spacing: 26) {
             Image("BrandMark").resizable().interpolation(.high).scaledToFit().frame(width: 64, height: 60)
-            head("今天的事，写在今天这一页", "待办、日程和笔记都在一份文档里，一天接着一天往下写。花一分钟设好，就可以开始写了。")
+            if !restoring {
+                head("今天的事，写在今天这一页", "待办、日程和笔记都在一份文档里，一天接着一天往下写。花一分钟设好，就可以开始写了。")
+            }
             if restoring {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("填你的笔记仓库。逐日把它下载到这台 Mac、设成笔记文件夹，再把里面备份的日程（待办、每天的页面、例行、生日）放回来。")
-                        .font(.system(size: 13)).foregroundStyle(theme.quiet).fixedSize(horizontal: false, vertical: true)
-                    GitHubRestore(library: library, theme: theme, done: { _ in goOnSoon() }, resumeWelcome: Step.connect.rawValue)
-                    link("我是第一次用") { withAnimation(.smooth(duration: 0.25)) { restoring = false } }.padding(.top, 4)
-                }
+                comeBack
             } else {
                 main("开始") { forward() }
-                link("在别的 Mac 上用过？从 GitHub 恢复") { withAnimation(.smooth(duration: 0.25)) { restoring = true } }
+                link("以前用过逐日？找回原来的内容") { withAnimation(.smooth(duration: 0.25)) { restoring = true } }
             }
+        }
+    }
+
+    /// Used before (this Mac or another): the notes folder has the planner's backup in it, wherever that folder is now.
+    private var comeBack: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            head("找回原来的内容", "日程的备份一直放在你的笔记文件夹里。告诉逐日它在哪，待办、每天的页面、例行和生日都会回来。")
+            VStack(spacing: 10) {
+                ForEach(vaults, id: \.self) { vault in
+                    place("我的 Obsidian 笔记库", vault.lastPathComponent + "  " + short(vault.deletingLastPathComponent()), "books.vertical", chosen: same(vault)) { lookIn(vault) }
+                }
+                place("以前的「逐日笔记」文件夹", short(newFolder), "folder", chosen: same(newFolder)) { lookIn(newFolder) }
+                place("在别的文件夹里…", String(localized: "移动硬盘、iCloud 云盘，或者从旧 Mac 拷过来的都行"), "externaldrive", chosen: false) {
+                    pickFolder { lookIn($0) }
+                }
+                place("在 GitHub 上…", String(localized: "把笔记仓库下载到这台 Mac"), "arrow.down.circle", chosen: false) {
+                    withAnimation(.smooth(duration: 0.25)) { fromGitHub.toggle(); nothingIn = nil }
+                }
+            }
+            if fromGitHub {
+                GitHubRestore(library: library, theme: theme, done: { _ in picked = library.root; goOnSoon() }, resumeWelcome: Step.connect.rawValue)
+                BackupOffer(library: library, theme: theme, resumeWelcome: Step.connect.rawValue)
+            } else if let nothingIn {
+                Text("「\(nothingIn.lastPathComponent)」里没有找到日程备份。换个地方看看；只想用里面的笔记，走「我是第一次用」就能选它。")
+                    .font(.system(size: 13)).foregroundStyle(theme.ink.opacity(0.8)).fixedSize(horizontal: false, vertical: true)
+            } else {
+                BackupOffer(library: library, theme: theme, resumeWelcome: Step.connect.rawValue)
+            }
+            link("我是第一次用") { withAnimation(.smooth(duration: 0.25)) { restoring = false } }
+        }
+        .onAppear { vaults = NotesLibrary.obsidianVaults() }
+    }
+
+    private func lookIn(_ folder: URL) {
+        withAnimation(.smooth(duration: 0.25)) {
+            fromGitHub = false
+            guard PlannerBackup.shared.newest(in: folder) != nil else { nothingIn = folder; return }
+            nothingIn = nil
+            library.choose(folder)
+            picked = folder
         }
     }
 
@@ -319,9 +371,8 @@ struct OnboardingView: View {
 
     private func connectedNow() {
         refused = false
+        // Nothing is written there before the welcome ends: the planner may still be coming back from a backup.
         goOnSoon()
-        // The 逐日 calendar and list are made now, so they are on the phone by the end of the welcome.
-        CalendarMirror.shared.schedule(after: 0.5)
     }
 
     private func openPrivacy() {
@@ -395,9 +446,9 @@ struct OnboardingView: View {
                     choose(newFolder)
                 }
                 let other = picked.map { root in !same(newFolder) && !vaults.contains(where: same) ? root : nil } ?? nil
-                place("用一个已有的文件夹…", other.map(short) ?? String(localized: "Logseq、Bear、Typora、iA Writer 的 Markdown 文件夹都行"), "folder", chosen: other != nil) { pickFolder() }
+                place("用一个已有的文件夹…", other.map(short) ?? String(localized: "Logseq、Bear、Typora、iA Writer 的 Markdown 文件夹都行"), "folder", chosen: other != nil) { pickFolder(choose) }
             }
-            BackupOffer(library: library, theme: theme, resumeWelcome: Step.people.rawValue)
+            BackupOffer(library: library, theme: theme, resumeWelcome: Step.connect.rawValue)
             if picked != nil, advancing != .notes { main("继续") { forward() } }
         }
         .onAppear { vaults = NotesLibrary.obsidianVaults() }
@@ -434,13 +485,13 @@ struct OnboardingView: View {
         goOnSoon()
     }
 
-    private func pickFolder() {
+    private func pickFolder(_ then: (URL) -> Void) {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
         panel.prompt = String(localized: "用这个文件夹")
-        if panel.runModal() == .OK, let url = panel.url { choose(url) }
+        if panel.runModal() == .OK, let url = panel.url { then(url) }
     }
 
     // MARK: People

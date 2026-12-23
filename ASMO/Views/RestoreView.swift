@@ -149,6 +149,11 @@ struct GitHubRestore: View {
             finish(restored: nil)
             return
         }
+        // Several backups, in the welcome: they are listed under this, to pick from (BackupOffer).
+        if resumeWelcome != nil, backup.plannerIsEmpty(), backup.all(in: folder).count > 1 {
+            phase = .finished(String(localized: "下载好了，选一份备份恢复。"))
+            return
+        }
         if backup.plannerIsEmpty() { restore(newest.folder) } else { confirmReplace = newest }
     }
 
@@ -178,27 +183,45 @@ struct BackupOffer: View {
     @ObservedObject var library: NotesLibrary
     let theme: PlannerTheme
     var resumeWelcome: Int? = nil
-    @State private var said: String?
+    @State private var found: [(folder: URL, snapshot: PlannerSnapshot)] = []
+    @State private var bringing: URL?
 
     var body: some View {
-        if let root = library.root, let newest = PlannerBackup.shared.newest(in: root), PlannerBackup.shared.plannerIsEmpty() || said != nil {
-            HStack(spacing: 10) {
-                Image(systemName: said == nil ? "clock.arrow.circlepath" : "checkmark.circle.fill")
-                    .foregroundStyle(said == nil ? theme.accent : .green)
-                Text(said ?? String(localized: "这个文件夹里有逐日的日程备份（\(newest.snapshot.device)，\(newest.snapshot.exportedAt.formatted(date: .abbreviated, time: .shortened))）。"))
-                    .font(.system(size: 12.5)).foregroundStyle(theme.ink.opacity(0.85)).fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-                if said == nil {
-                    Button("恢复日程") {
-                        said = String(localized: "正在恢复，逐日会重新打开…")
-                        PlannerBackup.shared.requestRestore(from: newest.folder, resumeWelcome: resumeWelcome)
-                    }
-                    .buttonStyle(PlannerActionStyle(theme: theme, primary: true))
-                }
+        VStack(alignment: .leading, spacing: 8) {
+            if !found.isEmpty {
+                Text(found.count == 1 ? "这里有逐日的日程备份" : "这里有几份逐日的日程备份，选一份").font(.system(size: 13, weight: .semibold))
+                // Several Macs (or one set up twice) each keep their own: what each holds tells which is the full one.
+                ForEach(found.prefix(4), id: \.folder) { backup in row(backup.folder, backup.snapshot) }
             }
-            .padding(10)
-            .background(theme.surface.opacity(0.6), in: RoundedRectangle(cornerRadius: 10))
         }
+        .onAppear(perform: look)
+        .onChange(of: library.root) { look() }
+    }
+
+    private func look() {
+        guard let root = library.root, PlannerBackup.shared.plannerIsEmpty() else { found = []; return }
+        found = PlannerBackup.shared.all(in: root)
+    }
+
+    private func row(_ folder: URL, _ snapshot: PlannerSnapshot) -> some View {
+        let counts = snapshot.counts
+        return HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("\(snapshot.device) · \(snapshot.exportedAt.formatted(date: .abbreviated, time: .shortened))")
+                    .font(.system(size: 13.5, weight: .semibold)).lineLimit(1)
+                Text("\(counts.tasks) 条事项、\(counts.pages) 天的页面、\(counts.dates) 个日子、\(counts.routines) 个例行")
+                    .font(.system(size: 12)).foregroundStyle(theme.quiet).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            Button {
+                bringing = folder
+                PlannerBackup.shared.requestRestore(from: folder, resumeWelcome: resumeWelcome)
+            } label: { Text(bringing == folder ? "正在恢复…" : "恢复") }
+                .buttonStyle(PlannerActionStyle(theme: theme, primary: true)).disabled(bringing != nil)
+        }
+        .padding(.horizontal, 16).padding(.vertical, 12)
+        .background(theme.field, in: RoundedRectangle(cornerRadius: 12))
+        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(theme.line) }
     }
 }
 #endif
