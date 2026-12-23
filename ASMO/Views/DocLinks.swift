@@ -178,7 +178,7 @@ extension DocTextView {
         panel.contentView = NSHostingView(rootView: HashMenuList(model: hashModel, theme: PlannerTheme(dark: dark)) { [weak self] index in
             self?.hashModel.selected = index
             self?.acceptHashChoice()
-        })
+        }.inAppLanguage())
         hashPanel = panel
         return panel
     }
@@ -267,7 +267,7 @@ extension DocTextView {
                 popover?.close()
                 self?.coordinator?.parent.actions.openNote(shown)
             }
-        ))
+        ).inAppLanguage())
         popover.contentSize = NSSize(width: 580, height: 500)
         var rect = firstRect(forCharacterRange: range, actualRange: nil)
         rect = window?.convertFromScreen(rect) ?? rect

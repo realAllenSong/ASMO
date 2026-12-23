@@ -119,9 +119,9 @@ struct CaptureBar: View {
     }
 
     #if os(macOS)
-    private static let hint = String(localized: "写或说：明天下午三点开会 · 把理发挪到周二 · 删掉看房")
+    private static var hint: String { String(localized: "写或说：明天下午三点开会 · 把理发挪到周二 · 删掉看房") }
     #else
-    private static let hint = String(localized: "明天下午三点开会…")
+    private static var hint: String { String(localized: "明天下午三点开会…") }
     #endif
 
     #if os(macOS)

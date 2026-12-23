@@ -1,6 +1,8 @@
 #if os(macOS)
 import AppKit
+import CryptoKit
 import Foundation
+import IOKit
 import SwiftData
 
 /// The planner (to-dos, times, the days' pages, routines, important dates) kept beside the notes, in
@@ -27,21 +29,83 @@ final class PlannerBackup: ObservableObject {
         return environment["ASMO_TEST_STORE"] == nil || environment["ASMO_TEST_BACKUP"] != nil
     }
 
-    /// This Mac's folder inside `.asmo`.
-    static var deviceFolderName: String {
+    /// This Mac (and account on it), the same after 逐日 is removed and set up again: a digest of the hardware's id, which
+    /// itself stays here.
+    static let macID: String = {
+        let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPlatformExpertDevice"))
+        defer { IOObjectRelease(service) }
+        guard let id = IORegistryEntryCreateCFProperty(service, kIOPlatformUUIDKey as CFString, kCFAllocatorDefault, 0)?
+            .takeRetainedValue() as? String else { return installID }
+        return SHA256.hash(data: Data(("asmo.backup." + id + "." + NSUserName()).utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
+    }()
+
+    private static let installKey = testing("backupDeviceID")
+    /// Test runs share the settings with the app in use: theirs go under names of their own.
+    private static func testing(_ key: String) -> String { ProcessInfo.processInfo.environment["ASMO_TEST_STORE"].map { key + "." + $0 } ?? key }
+
+    /// This setup of 逐日.
+    static var installID: String {
         let defaults = UserDefaults.standard
-        var id = defaults.string(forKey: "backupDeviceID") ?? ""
-        if id.isEmpty {
-            id = UUID().uuidString
-            defaults.set(id, forKey: "backupDeviceID")
-        }
-        return PlannerSnapshot.deviceFolder(name: Host.current().localizedName ?? "Mac", id: id)
+        if let id = defaults.string(forKey: installKey), !id.isEmpty { return id }
+        let id = UUID().uuidString
+        defaults.set(id, forKey: installKey)
+        return id
+    }
+
+    static var deviceName: String { Host.current().localizedName ?? "Mac" }
+
+    /// This Mac's folder inside `.asmo` of the notes folder.
+    static func ownFolder(in root: URL) -> URL {
+        let base = root.appendingPathComponent(PlannerSnapshot.folderName, isDirectory: true)
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: base.path)) ?? []
+        return base.appendingPathComponent(PlannerSnapshot.ownFolder(among: names, device: deviceName, id: macID), isDirectory: true)
     }
 
     private var folder: URL? {
         guard allowed, let root = NotesLibrary.shared.root, FileManager.default.fileExists(atPath: root.path) else { return nil }
-        return root.appendingPathComponent(PlannerSnapshot.folderName, isDirectory: true)
-            .appendingPathComponent(Self.deviceFolderName, isDirectory: true)
+        let own = Self.ownFolder(in: root)
+        if settled.insert(own.path).inserted { takeOver(own) }
+        return own
+    }
+    private var settled = Set<String>()
+
+    /// Until 2.18.2 the folder went by the setup, not the Mac: the one this setup has been writing becomes the Mac's.
+    private func takeOver(_ own: URL) {
+        let files = FileManager.default, base = own.deletingLastPathComponent()
+        guard !files.fileExists(atPath: own.path) else { return }
+        let names = (try? files.contentsOfDirectory(atPath: base.path)) ?? []
+        let old = base.appendingPathComponent(PlannerSnapshot.ownFolder(among: names, device: Self.deviceName, id: Self.installID))
+        guard old != own, files.fileExists(atPath: old.path) else { return }
+        do { try files.moveItem(at: old, to: own); Self.claim(own) } catch {}
+    }
+
+    /// The backups this setup goes on writing although another one began them (restored from, or its own under the old name).
+    private static let claimedKey = testing("backupsClaimed")
+    static func claim(_ folder: URL) {
+        let defaults = UserDefaults.standard
+        let known = defaults.stringArray(forKey: claimedKey) ?? []
+        if !known.contains(folder.path) { defaults.set(known + [folder.path], forKey: claimedKey) }
+    }
+
+    /// Whether what is in `folder` may be written over: nothing, this setup's own, or claimed.
+    private static func isOurs(_ folder: URL) -> Bool {
+        let file = folder.appendingPathComponent(PlannerSnapshot.fileName)
+        guard FileManager.default.fileExists(atPath: file.path) else { return true }
+        if (UserDefaults.standard.stringArray(forKey: claimedKey) ?? []).contains(folder.path) { return true }
+        guard let data = try? Data(contentsOf: file), let snapshot = try? PlannerSnapshot.decoder().decode(PlannerSnapshot.self, from: data) else { return false }
+        return snapshot.install == installID
+    }
+    private var ours = Set<String>()
+
+    /// 逐日 set up again on this Mac without restoring: the backup from before stays, beside the one now beginning.
+    private func makeRoom(at folder: URL) throws {
+        guard !ours.contains(folder.path) else { return }
+        if !Self.isOurs(folder) {
+            let made = Self.savedAt(folder) ?? .now
+            try FileManager.default.moveItem(at: folder, to: folder.deletingLastPathComponent()
+                .appendingPathComponent(PlannerSnapshot.asideFolder(folder.lastPathComponent, exportedAt: made), isDirectory: true))
+        }
+        ours.insert(folder.path)
     }
 
     func start(_ container: ModelContainer) {
@@ -60,7 +124,7 @@ final class PlannerBackup: ObservableObject {
                 if let folder = backup.folder, !FileManager.default.fileExists(atPath: folder.appendingPathComponent(PlannerSnapshot.fileName).path) {
                     backup.dirty = true
                     backup.saveIfNeeded()
-                } else if let folder = backup.folder, let date = Self.savedAt(folder) {
+                } else if let folder = backup.folder, Self.isOurs(folder), let date = Self.savedAt(folder) {
                     backup.state = .saved(date)
                 }
             }
@@ -89,6 +153,7 @@ final class PlannerBackup: ObservableObject {
         pending?.cancel()
         guard let context, let folder else { return String(localized: "还没有笔记文件夹，日程没地方备份") }
         do {
+            try makeRoom(at: folder)
             try Self.write(Self.snapshot(context), pages: Self.pageData(context), to: folder)
             dirty = false
             state = .saved(.now)
@@ -108,7 +173,9 @@ final class PlannerBackup: ObservableObject {
     // MARK: Reading the planner
 
     static func snapshot(_ context: ModelContext) throws -> PlannerSnapshot {
-        var snapshot = PlannerSnapshot(exportedAt: .now, device: Host.current().localizedName ?? "Mac")
+        var snapshot = PlannerSnapshot(exportedAt: .now, device: deviceName)
+        snapshot.mac = macID
+        snapshot.install = installID
         snapshot.tasks = try context.fetch(FetchDescriptor<TaskRecord>()).map {
             .init(id: $0.id, title: $0.title, note: $0.note, year: $0.year, month: $0.month, day: $0.day, hour: $0.hour, minute: $0.minute,
                   completed: $0.completed, createdAt: $0.createdAt, importKey: $0.importKey, pendingReminder: $0.pendingReminder,
@@ -209,6 +276,11 @@ final class PlannerBackup: ObservableObject {
         PlannerSnapshot.ranked(PlannerSnapshot.backups(in: root))
     }
 
+    /// The same, one for each Mac with its earlier ones behind it.
+    func byMac(in root: URL) -> [(latest: (folder: URL, snapshot: PlannerSnapshot), earlier: [(folder: URL, snapshot: PlannerSnapshot)])] {
+        PlannerSnapshot.byMac(all(in: root))
+    }
+
     private static var pendingKey: String {
         ProcessInfo.processInfo.environment["ASMO_TEST_STORE"].map { "pendingRestore." + $0 } ?? "pendingRestore"
     }
@@ -235,9 +307,11 @@ final class PlannerBackup: ObservableObject {
     }
 
     /// Quits and opens again (the same copy, with the same test settings when testing).
-    static func reopen(arguments: [String] = []) {
+    static func reopen() {
+        // (A test's language isn't saved, so it goes along.)
+        let arguments = ProcessInfo.processInfo.environment["ASMO_TEST_STORE"] == nil ? [] : ["-AppleLanguages", AppLanguage.isEnglish ? "(en)" : "(zh-Hans)"]
         let passed = arguments.isEmpty ? "" : " --args " + arguments.map { "'\($0)'" }.joined(separator: " ")
-        let environment = ProcessInfo.processInfo.environment.filter { $0.key.hasPrefix("ASMO_") }
+        let environment = ProcessInfo.processInfo.environment.filter { $0.key.hasPrefix("ASMO_") || $0.key == "CFFIXED_USER_HOME" }
         let envFlags = environment.map { "--env '\($0.key)=\($0.value)'" }.joined(separator: " ")
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/bash")
@@ -352,6 +426,9 @@ final class PlannerBackup: ObservableObject {
         }
         try context.save()
         UserDefaults.standard.set(snapshot.historyAlreadyInPages, forKey: archivesInPagesKey)
+        // This Mac's own backup from before: it goes on, instead of a second one beginning next to it.
+        let root = folder.deletingLastPathComponent().deletingLastPathComponent()
+        if ownFolder(in: root).standardizedFileURL.path == folder.standardizedFileURL.path { claim(ownFolder(in: root)) }
         return snapshot
     }
 }

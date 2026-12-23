@@ -10,6 +10,10 @@ public struct PlannerSnapshot: Codable, Equatable, Sendable {
     public var exportedAt: Date
     /// The Mac it came from ("Allen's MacBook Pro").
     public var device: String
+    /// The same for this Mac whatever it is called and however often 逐日 is set up on it (nil before 2.18.2).
+    public var mac: String?
+    /// The setup of 逐日 that wrote it: one set up again is a new one until it restores this backup.
+    public var install: String?
     public var tasks: [Task] = []
     public var dayNotes: [DayNote] = []
     public var archives: [Archive] = []
@@ -221,6 +225,39 @@ public struct PlannerSnapshot: Codable, Equatable, Sendable {
         let most = kept.map { size($0.snapshot) }.max() ?? 0
         let slight = { (one: (folder: URL, snapshot: PlannerSnapshot)) in size(one.snapshot) * 10 < most }
         return kept.filter { !slight($0) } + kept.filter(slight)
+    }
+
+    /// This Mac's folder among those in `.asmo`: the one with its id, also when the Mac has been renamed since.
+    public static func ownFolder(among names: [String], device: String, id: String) -> String {
+        let named = deviceFolder(name: device, id: id)
+        let end = "-" + id.lowercased().filter(\.isHexDigit).prefix(4)
+        if names.contains(named) || end.count < 5 { return named }
+        return names.sorted().first { $0.hasSuffix(end) } ?? named
+    }
+
+    /// Where a backup goes that a new setup of 逐日 on this Mac didn't restore, before it writes its own: kept, under
+    /// the day it was made.
+    public static func asideFolder(_ name: String, exportedAt: Date) -> String {
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.dateFormat = "yyyyMMdd-HHmmss"
+        return name + "-" + format.string(from: exportedAt)
+    }
+
+    /// Ranked backups, Mac by Mac: the one to bring back for each, and its earlier ones. Those that don't say which Mac
+    /// go by its name.
+    public static func byMac(_ ranked: [(folder: URL, snapshot: PlannerSnapshot)])
+        -> [(latest: (folder: URL, snapshot: PlannerSnapshot), earlier: [(folder: URL, snapshot: PlannerSnapshot)])] {
+        func same(_ a: PlannerSnapshot, _ b: PlannerSnapshot) -> Bool {
+            if let one = a.mac, let other = b.mac { return one == other }
+            return a.device == b.device
+        }
+        var macs: [(latest: (folder: URL, snapshot: PlannerSnapshot), earlier: [(folder: URL, snapshot: PlannerSnapshot)])] = []
+        for one in ranked {
+            if let at = macs.firstIndex(where: { same($0.latest.snapshot, one.snapshot) }) { macs[at].earlier.append(one) }
+            else { macs.append((one, [])) }
+        }
+        return macs
     }
 
     /// The backups in a notes folder (one per Mac that wrote one), newest first.

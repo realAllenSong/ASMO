@@ -60,6 +60,7 @@ struct ASMOApp: App {
             case .success(let container):
                 PlannerView(system: system)
                     .modelContainer(container)
+                    .inAppLanguage()
                     .preferredColorScheme(.dark)  // 逐日 has one look, the dark one (2026-12-23)
                     #if os(macOS)
                     .frame(minWidth: 720, minHeight: 540)

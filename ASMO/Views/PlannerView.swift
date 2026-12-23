@@ -132,7 +132,8 @@ struct PlannerView: View {
     @State private var entry = ""
     @State private var status = ""
     @State private var error: String?
-    @State private var sheet: PlannerSheet?
+    /// Someone new has the welcome from the window's very first frame (a moment later, and the empty days flashed by).
+    @State private var sheet: PlannerSheet? = PlannerView.firstSheet
     @State private var editor: EditorInput?
     @State private var initialImportantDate: ImportantDateRecord?
     @State private var greetingDraft: BirthdayGreetingDraft?
@@ -200,8 +201,8 @@ struct PlannerView: View {
     #if os(macOS)
     /// The note open on the page instead of the days (nil: the days).
     @State private var openNote: URL?
-    /// The welcome's step.
-    @State private var onboardingStep = 0
+    /// The welcome's step: back from restoring a backup in it, the step after that.
+    @State private var onboardingStep = UserDefaults.standard.integer(forKey: PlannerBackup.resumeKey)
     #if os(macOS)
     /// 「已更新到」 after an update, once, at a quiet moment; or opened from Settings.
     @State private var whatsNew = WhatsNewCenter.shared
@@ -306,7 +307,7 @@ struct PlannerView: View {
         let started = Date.now
         defer { PerfLog.note("plannerBody", since: started) }
         #endif
-        return workspace
+        return spokenWorkspace
         .tint(theme.accent)
         .task {
             #if os(macOS)
@@ -405,6 +406,22 @@ struct PlannerView: View {
         } message: { Text(error ?? "") }
     }
 
+    private static var firstSheet: PlannerSheet? {
+        #if os(macOS)
+        Onboarding.done ? nil : .onboarding
+        #else
+        nil
+        #endif
+    }
+
+    private var spokenChanges: Int {
+        #if os(macOS)
+        AppLanguage.spoken.settled
+        #else
+        0
+        #endif
+    }
+
     @ViewBuilder
     private var plannerOverlay: some View {
         #if os(macOS)
@@ -490,6 +507,9 @@ struct PlannerView: View {
         sheet = nil
         advanceReview()
     }
+
+    /// The language chosen in the welcome: everything under it is drawn again, unseen.
+    private var spokenWorkspace: some View { workspace.id(spokenChanges).transition(.identity) }
 
     private var workspace: some View {
         #if DEBUG
@@ -863,6 +883,13 @@ struct PlannerView: View {
                                                 updates: URL(fileURLWithPath: p[2]))
                 try? script.write(to: AppPaths.caches.appendingPathComponent("asmo-swap.sh"), atomically: true, encoding: .utf8)
             }
+        } else if command.hasPrefix("menus:") {
+            // "menus:/path.txt": the menu bar's words, menu by menu.
+            func lines(_ menu: NSMenu, _ depth: Int) -> [String] {
+                menu.items.flatMap { [String(repeating: "\t", count: depth) + $0.title] + ($0.submenu.map { lines($0, depth + 1) } ?? []) }
+            }
+            NSApp.mainMenu?.items.forEach { $0.submenu?.update() }
+            try? lines(NSApp.mainMenu ?? NSMenu(), 0).joined(separator: "\n").write(toFile: String(command.dropFirst(6)), atomically: true, encoding: .utf8)
         } else if command == "whatsnew-close" {
             closePanel()
         } else if command == "whatsnew-settings" {
@@ -1691,13 +1718,8 @@ struct PlannerView: View {
         #endif
         // Someone new: the welcome, once.
         .task {
-            if !Onboarding.done, sheet == nil {
-                // Back from restoring a backup in the welcome: on at the step after it.
-                let defaults = UserDefaults.standard
-                onboardingStep = defaults.integer(forKey: PlannerBackup.resumeKey)
-                defaults.removeObject(forKey: PlannerBackup.resumeKey)
-                sheet = .onboarding
-            }
+            UserDefaults.standard.removeObject(forKey: PlannerBackup.resumeKey)
+            if !Onboarding.done, sheet == nil { sheet = .onboarding }
         }
         // Events in the person's own calendars (holidays, flights, invitations), on their days, read only.
         // Asked only while the days show (working out the days costs a redraw of every note keystroke otherwise);
@@ -6281,7 +6303,7 @@ struct PaperContentsSidebar: View {
 
     /// "11月" in Chinese, "November" in English (the year is the heading the month sits under).
     static func label(_ month: PlanDate) -> String {
-        guard Bundle.main.preferredLocalizations.first?.hasPrefix("en") == true else { return "\(month.month)月" }
+        guard AppLanguage.isEnglish else { return "\(month.month)月" }
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US")
         return (1...12).contains(month.month) ? formatter.monthSymbols[month.month - 1] : "\(month.month)"

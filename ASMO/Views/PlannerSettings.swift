@@ -59,7 +59,7 @@ struct PlannerSettings: View {
                     }
                     .padding(4)
                     .background(theme.surface, in: RoundedRectangle(cornerRadius: 10))
-                    if language != AppLanguage.launchedWith {
+                    if language != AppLanguage.shown {
                         Text("重新打开逐日后生效。").font(.footnote).foregroundStyle(theme.quiet)
                     }
                 }
@@ -236,17 +236,16 @@ struct PlannerSettings: View {
                     backupSaid = backup.save() ?? (synced ? String(localized: "备份好了，两分钟内推到 GitHub。") : String(localized: "备份好了。"))
                     if synced { NotesGit.shared.sync() }
                 }
-                let backups = backup.all(in: root)
-                if backups.count > 1 {
-                    // This Mac's own and other Macs' (or this one's from before it was set up again).
+                let macs = backup.byMac(in: root), earlier = macs.flatMap(\.earlier)
+                if macs.count + earlier.count > 1 {
+                    // One for each Mac; their earlier ones apart.
                     Menu("从备份恢复…") {
-                        ForEach(backups, id: \.folder) { one in
-                            Button("\(one.snapshot.device) · \(one.snapshot.exportedAt.formatted(date: .abbreviated, time: .shortened)) · \(one.snapshot.counts.tasks) 条事项") { confirmRestore = one }
-                        }
+                        ForEach(macs, id: \.latest.folder) { restoreButton($0.latest) }
+                        if !earlier.isEmpty { Section("更早的") { ForEach(earlier, id: \.folder) { restoreButton($0) } } }
                     }
                     .fixedSize()
-                } else if let newest = backups.first {
-                    Button("从备份恢复…") { confirmRestore = newest }
+                } else if let only = macs.first?.latest {
+                    Button("从备份恢复…") { confirmRestore = only }
                 }
             }
             .buttonStyle(PlannerActionStyle(theme: theme))
@@ -271,6 +270,10 @@ struct PlannerSettings: View {
         } else {
             Text("日程存在这台 Mac 上。选好笔记文件夹后，也会备份在它里面。").font(.subheadline).foregroundStyle(theme.quiet)
         }
+    }
+
+    private func restoreButton(_ one: (folder: URL, snapshot: PlannerSnapshot)) -> some View {
+        Button("\(one.snapshot.device) · \(one.snapshot.exportedAt.formatted(date: .abbreviated, time: .shortened)) · \(one.snapshot.counts.tasks) 条事项") { confirmRestore = one }
     }
     #endif
 

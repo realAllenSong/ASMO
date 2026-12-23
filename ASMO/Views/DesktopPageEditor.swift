@@ -228,7 +228,7 @@ final class PageController: ObservableObject {
             if let address { if let url = Self.address(address) { self.setLink(url, range: range, text: range.length == 0 ? address : nil) } }
             else { self.setLink(nil, range: range, text: nil) }
             self.textView?.window?.makeFirstResponder(self.textView)
-        })
+        }.inAppLanguage())
         var rect = textView.firstRect(forCharacterRange: range, actualRange: nil)
         rect = textView.window?.convertFromScreen(rect) ?? rect
         rect = textView.convert(rect, from: nil)

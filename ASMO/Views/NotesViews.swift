@@ -835,9 +835,9 @@ struct NotesHome: View {
         if calendar.isDateInToday(date) { return String(localized: "今天 \(time)") }
         if calendar.isDateInYesterday(date) { return String(localized: "昨天 \(time)") }
         if calendar.isDate(date, equalTo: .now, toGranularity: .year) {
-            return date.formatted(.dateTime.month(.defaultDigits).day()) + " " + time
+            return date.formatted(.dateTime.month(.defaultDigits).day().locale(AppLanguage.locale)) + " " + time
         }
-        return date.formatted(.dateTime.year().month(.defaultDigits).day())
+        return date.formatted(.dateTime.year().month(.defaultDigits).day().locale(AppLanguage.locale))
     }
 
     /// A few notes, a line from each: what was written and might be forgotten. New ones every day (or on asking).

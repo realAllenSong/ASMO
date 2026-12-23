@@ -33,11 +33,12 @@ struct OnboardingView: View {
     /// Where a backup was looked for, what was there, and the one to bring back.
     @State private var looked: URL?
     @State private var found: [(folder: URL, snapshot: PlannerSnapshot)] = []
+    /// The same Macs' earlier ones, shown when asked for.
+    @State private var earlier: [(folder: URL, snapshot: PlannerSnapshot)] = []
+    @State private var showsEarlier = false
     @State private var chosen: URL?
     @State private var cameFrom = Step.source
     @State private var bringing = false
-    /// 逐日 is opening again in this language.
-    @State private var opening: AppLanguage.Choice?
     /// A folder looked in for a backup, and there was none.
     @State private var nothingIn: URL?
     /// The planner came back from a backup: only this Mac's permissions are left to set, not the notes or the birthdays.
@@ -68,7 +69,11 @@ struct OnboardingView: View {
                 column(height: space.size.height)
                     .frame(width: wide ? max(500, space.size.width * 0.46) : space.size.width)
                 if wide {
-                    DayPreview(system: system, theme: theme, step: now, connected: connected, folder: library.root?.lastPathComponent, dates: dates)
+                    ZStack { DayPreview(system: system, theme: theme, step: now, connected: connected, folder: library.root?.lastPathComponent, dates: dates)
+                        .id(AppLanguage.spoken.changes)  // in another language: the old words fade into the new
+                        .transition(.opacity)
+                    }
+                        .animation(reduceMotion ? nil : .smooth(duration: 0.38), value: AppLanguage.spoken.changes)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(theme.surface.opacity(theme.dark ? 0.5 : 0.75))
                 }
@@ -79,6 +84,7 @@ struct OnboardingView: View {
         .foregroundStyle(theme.ink)
         .tint(theme.accent)
         .accessibilityAddTraits(.isModal)
+        .inAppLanguage(atOnce: true)
         .overlay(alignment: .topTrailing) {
             if again {
                 Button { close() } label: {
@@ -119,6 +125,7 @@ struct OnboardingView: View {
         case "ask": ask()
         case "look": lookIn(URL(fileURLWithPath: parts[1], isDirectory: true))
         case "restore": bringBack()
+        case "earlier": withAnimation(.smooth(duration: 0.25)) { showsEarlier = true }
         case "new":
             try? FileManager.default.createDirectory(at: newFolder, withIntermediateDirectories: true)
             choose(newFolder)
@@ -133,17 +140,19 @@ struct OnboardingView: View {
 
     // MARK: Going on
 
-    private func go(_ next: Step, back: Bool = false) {
+    /// `between` runs while neither screen shows.
+    private func go(_ next: Step, back: Bool = false, between: (() -> Void)? = nil) {
         backwards = back
         goingOn?.cancel()
         goingOn = nil
         if advancing == next { advancing = nil }
-        if reduceMotion { step = next.rawValue; return }
+        if reduceMotion { between?(); step = next.rawValue; return }
         changing?.cancel()
         withAnimation(.easeOut(duration: 0.13)) { showing = false }
         changing = Task { @MainActor in
             try? await Task.sleep(for: .seconds(0.14))
             guard !Task.isCancelled else { return }
+            between?()
             step = next.rawValue
             arriving = true
             withAnimation(.smooth(duration: 0.38)) { showing = true; arriving = false }
@@ -303,25 +312,15 @@ struct OnboardingView: View {
                 Text(verbatim: "Choose your language").font(.system(size: 17, weight: .medium)).foregroundStyle(theme.quiet)
             }
             VStack(spacing: 10) {
-                // The Mac's own language first.
-                ForEach(AppLanguage.isEnglish ? [AppLanguage.Choice.english, .chinese] : [.chinese, .english], id: \.self) { option in
-                    answer(Text(verbatim: option.label), busy: opening == option) { speak(option) }
+                // The Mac's own language first (and still first when coming back to this screen).
+                ForEach(AppLanguage.openedInEnglish ? [AppLanguage.Choice.english, .chinese] : [.chinese, .english], id: \.self) { option in
+                    answer(Text(verbatim: option.label)) { speak(option) }
                 }
             }
         }
     }
 
-    private func speak(_ choice: AppLanguage.Choice) {
-        guard opening == nil else { return }
-        if (choice == .english) == AppLanguage.isEnglish { go(.used); return }
-        // macOS reads an app's language as it opens: 逐日 closes and opens at the next question, in that language.
-        opening = choice
-        withAnimation(.easeOut(duration: 0.2)) { showing = false }
-        Task { @MainActor in
-            try? await Task.sleep(for: .seconds(0.22))
-            AppLanguage.reopen(in: choice, welcomeAt: Step.used.rawValue)
-        }
-    }
+    private func speak(_ choice: AppLanguage.Choice) { go(.used) { AppLanguage.speak(choice) } }
 
     // MARK: New here, or back
 
@@ -368,7 +367,7 @@ struct OnboardingView: View {
     }
 
     private func lookIn(_ folder: URL) {
-        let backups = PlannerBackup.shared.all(in: folder)
+        let backups = PlannerBackup.shared.byMac(in: folder)
         guard !backups.isEmpty else {
             withAnimation(.smooth(duration: 0.25)) { fromGitHub = false; nothingIn = folder }
             return
@@ -377,12 +376,14 @@ struct OnboardingView: View {
         fromGitHub = false
         cameFrom = now
         looked = folder
-        found = Array(backups.prefix(4))
+        found = backups.prefix(4).map(\.latest)
+        earlier = Array(backups.flatMap(\.earlier).sorted { $0.snapshot.exportedAt > $1.snapshot.exportedAt }.prefix(4))
+        showsEarlier = false
         chosen = found.first?.folder
         go(.backups)
     }
 
-    /// The one found, or the few (each Mac keeps its own; one set up twice has two): what each holds tells them apart.
+    /// The one found, or one for each Mac; a Mac's earlier ones only when asked for.
     private var backups: some View {
         VStack(alignment: .leading, spacing: 24) {
             if found.count == 1 {
@@ -391,11 +392,16 @@ struct OnboardingView: View {
                 head("找到了几份，要哪一份", "最新、内容最全的排在最前面。逐日会重新打开一次。")
             }
             VStack(spacing: 10) {
-                ForEach(found, id: \.folder) { one in
+                ForEach(showsEarlier ? found + earlier : found, id: \.folder) { one in
                     let counts = one.snapshot.counts
                     place(Text(verbatim: one.snapshot.device + " · " + one.snapshot.exportedAt.formatted(date: .abbreviated, time: .shortened)),
                           String(localized: "\(counts.tasks) 条事项、\(counts.pages) 天的页面、\(counts.dates) 个日子、\(counts.routines) 个例行"),
                           "tray.full", chosen: chosen == one.folder) { withAnimation(.smooth(duration: 0.2)) { chosen = one.folder } }
+                        .transition(.opacity)
+                }
+                if !earlier.isEmpty, !showsEarlier {
+                    link("看更早的 \(earlier.count) 份") { withAnimation(.smooth(duration: 0.25)) { showsEarlier = true } }.padding(.top, 4)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
             if !PlannerBackup.shared.plannerIsEmpty() {
@@ -582,8 +588,8 @@ struct OnboardingView: View {
     }
 
     /// An answer: one click goes on.
-    private func answer(_ title: Text, detail: Text? = nil, symbol: String? = nil, busy: Bool = false, _ action: @escaping () -> Void) -> some View {
-        AnswerRow(title: title, detail: detail, symbol: symbol, busy: busy, theme: theme, action: action)
+    private func answer(_ title: Text, detail: Text? = nil, symbol: String? = nil, _ action: @escaping () -> Void) -> some View {
+        AnswerRow(title: title, detail: detail, symbol: symbol, theme: theme, action: action)
     }
 
     private func choose(_ folder: URL) {
@@ -708,7 +714,7 @@ struct OnboardingView: View {
         .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(theme.line) }
     }
 
-    private static var english: Bool { Bundle.main.preferredLocalizations.first?.hasPrefix("en") == true }
+    private static var english: Bool { AppLanguage.isEnglish }
 
     private static let englishMonths = ["January", "February", "March", "April", "May", "June", "July", "August", "September",
                                         "October", "November", "December"]
@@ -763,7 +769,6 @@ private struct AnswerRow: View {
     let title: Text
     let detail: Text?
     let symbol: String?
-    let busy: Bool
     let theme: PlannerTheme
     let action: () -> Void
     @State private var over = false
@@ -777,10 +782,8 @@ private struct AnswerRow: View {
                     if let detail { detail.font(.system(size: 12.5)).foregroundStyle(theme.quiet).lineLimit(1).truncationMode(.middle) }
                 }
                 Spacer(minLength: 0)
-                if busy { ProgressView().controlSize(.small) } else {
-                    Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(over ? theme.accent : theme.quiet.opacity(0.6)).offset(x: over ? 2 : 0)
-                }
+                Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(over ? theme.accent : theme.quiet.opacity(0.6)).offset(x: over ? 2 : 0)
             }
             .padding(.horizontal, 18).frame(height: detail == nil ? 54 : 64)
             .background(over ? theme.accent.opacity(0.1) : theme.field, in: RoundedRectangle(cornerRadius: 12))

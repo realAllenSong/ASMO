@@ -149,7 +149,7 @@ struct NoteEditorView: NSViewRepresentable {
             view.embedded = true
         }
         if let header {
-            let hosting = NSHostingView(rootView: header)
+            let hosting = NSHostingView(rootView: AnyView(header.inAppLanguage()))
             view.addSubview(hosting)
             view.header = hosting
         }
@@ -1870,7 +1870,7 @@ final class NoteTextView: NSTextView {
         panel.contentView = NSHostingView(rootView: LinkSuggestionList(model: suggestionModel, theme: PlannerTheme(dark: dark)) { [weak self] index in
             self?.suggestionModel.selected = index
             self?.acceptSuggestion()
-        })
+        }.inAppLanguage())
         suggestions = panel
         return panel
     }

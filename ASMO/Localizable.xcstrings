@@ -15373,6 +15373,26 @@
           }
         }
       }
+    },
+    "看更早的 %lld 份" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show %lld earlier"
+          }
+        }
+      }
+    },
+    "更早的" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Earlier"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

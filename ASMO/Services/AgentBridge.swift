@@ -733,7 +733,7 @@ final class AgentCommands {
     /// Where the planner's backup is and whether it leaves this Mac.
     private func backupStatus() -> [String: Any] {
         guard let root = library.root else { return ["folder": "", "syncsToGitHub": false] }
-        let folder = root.appendingPathComponent(PlannerSnapshot.folderName).appendingPathComponent(PlannerBackup.deviceFolderName)
+        let folder = PlannerBackup.ownFolder(in: root)
         // A Git repository with a remote: the notes' sync takes the backup off this Mac.
         let config = try? String(contentsOf: root.appendingPathComponent(".git/config"), encoding: .utf8)
         let remote = config?.contains("[remote ") ?? false

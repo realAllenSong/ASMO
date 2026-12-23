@@ -445,7 +445,7 @@ extension NoteTextView {
         let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         let host = NSHostingView(rootView: PictureHoverBar(editable: editable, dark: dark) { [weak self] name in
             self?.hoverAction(name, key: key)
-        })
+        }.inAppLanguage())
         let size = host.fittingSize
         // Top right of the picture, inside it (small pictures: just above).
         let rect = picture.rect

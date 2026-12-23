@@ -131,7 +131,9 @@ struct AgentsScreen: View {
         }
         let names = layout.workingProjects
         if names.isEmpty { return String(localized: "现在没有会话在干活。") }
-        let list = ListFormatter.localizedString(byJoining: names)
+        let joiner = ListFormatter()
+        joiner.locale = AppLanguage.locale
+        let list = joiner.string(from: names) ?? names.joined(separator: ", ")
         return String(localized: "\(list)正在干活。")
     }
 
@@ -348,7 +350,7 @@ struct AgentsScreen: View {
 private func when(_ date: Date?) -> String {
     guard let date else { return "" }
     let calendar = Calendar.current
-    let time = date.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
+    let time = date.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(AppLanguage.locale))
     if calendar.isDateInToday(date) { return String(localized: "今天 \(time)") }
     if calendar.isDateInYesterday(date) { return String(localized: "昨天 \(time)") }
     let day = calendar.dateComponents([.month, .day], from: date)

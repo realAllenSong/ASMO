@@ -875,7 +875,8 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { [weak self] height in
                 DispatchQueue.main.async { self?.setTodaySpace(height) }
             }
-            .frame(maxHeight: .infinity, alignment: .top))
+            .frame(maxHeight: .infinity, alignment: .top)
+            .inAppLanguage())
         if let host = todayHost { host.rootView = root; return }
         let host = NSHostingView(rootView: root)
         host.sizingOptions = []
@@ -1410,7 +1411,7 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
     /// The date in the margin: "11/22 周日" (another year: "25/3/4 周二"; a month's plans: "2027年3月"), today in the
     /// accent colour with 今天 under it.
     private func gutterLabel(_ day: DocDay) -> NSAttributedString {
-        let english = Bundle.main.preferredLocalizations.first?.hasPrefix("en") == true
+        let english = AppLanguage.isEnglish
         let date = day.day
         let thisYear = Calendar.current.component(.year, from: .now)
         let strong = day.isToday ? accent : ink
@@ -1768,7 +1769,7 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
         if let kind = paragraph.kind, kind.readOnly { return nil }
         let index = Calendar.current.component(.weekday, from: date) - 1
         // "每周三" in Chinese; "Every Wednesday" in English (the tag written into the line stays "每周三").
-        let english = Bundle.main.preferredLocalizations.first?.hasPrefix("en") == true
+        let english = AppLanguage.isEnglish
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US")
         let names: [String] = english ? formatter.weekdaySymbols : []

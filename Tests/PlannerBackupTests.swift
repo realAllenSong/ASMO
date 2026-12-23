@@ -171,4 +171,37 @@ struct BackupRankTests {
         let ranked = PlannerSnapshot.ranked([backup("again", tasks: 2, at: 3), backup("real", tasks: 200, at: 1), backup("empty", tasks: 0, at: 9)])
         #expect(ranked.map(\.snapshot.device) == ["real", "again"])
     }
+
+    @Test func aMacSetUpAgainShowsOnceWithItsEarlierOnesBehind() {
+        var now = backup("MacBook Pro (8)", tasks: 90, at: 30), other = backup("Studio", tasks: 50, at: 20)
+        now.snapshot.mac = "aa"; other.snapshot.mac = "bb"
+        let before = backup("MacBook Pro (8)", tasks: 90, at: 10)  // from when backups didn't say which Mac
+        let macs = PlannerSnapshot.byMac(PlannerSnapshot.ranked([before, other, now]))
+        #expect(macs.map(\.latest.snapshot.device) == ["MacBook Pro (8)", "Studio"])
+        #expect(macs[0].earlier.map(\.snapshot.exportedAt) == [before.snapshot.exportedAt] && macs[1].earlier.isEmpty)
+    }
+
+    @Test func twoMacsWithOneNameStayTwoAndARenamedOneStaysOne() {
+        var a = backup("MacBook Pro", tasks: 9, at: 3), b = backup("MacBook Pro", tasks: 9, at: 2), c = backup("Allen's Mac", tasks: 9, at: 1)
+        a.snapshot.mac = "aa"; b.snapshot.mac = "bb"; c.snapshot.mac = "aa"
+        let macs = PlannerSnapshot.byMac([a, b, c])
+        #expect(macs.count == 2 && macs[0].earlier.map(\.snapshot.device) == ["Allen's Mac"])
+    }
+
+    @Test func thisMacsFolderIsFoundByItsIdAlsoAfterARename() {
+        #expect(PlannerSnapshot.ownFolder(among: ["Studio-9999", "Old-Name-1a2b"], device: "New Name", id: "1a2bcc") == "Old-Name-1a2b")
+        #expect(PlannerSnapshot.ownFolder(among: ["Old-Name-1a2b", "New-Name-1a2b"], device: "New Name", id: "1a2bcc") == "New-Name-1a2b")
+        #expect(PlannerSnapshot.ownFolder(among: ["Studio-9999"], device: "New Name", id: "1a2bcc") == "New-Name-1a2b")
+        // One set aside is not the folder being written.
+        let aside = PlannerSnapshot.asideFolder("Mac-1a2b", exportedAt: Date(timeIntervalSince1970: 1_798_000_000))
+        #expect(aside.hasPrefix("Mac-1a2b-2026") && PlannerSnapshot.ownFolder(among: [aside], device: "Mac", id: "1a2bcc") == "Mac-1a2b")
+    }
+
+    @Test func anOlderBackupThatDoesNotSayWhichMacStillOpens() throws {
+        var old = PlannerSnapshot(exportedAt: .now, device: "Mac"); old.mac = "aa"; old.install = "x"
+        var json = try JSONSerialization.jsonObject(with: PlannerSnapshot.encoder().encode(old)) as! [String: Any]
+        json["mac"] = nil; json["install"] = nil
+        let read = try PlannerSnapshot.decoder().decode(PlannerSnapshot.self, from: JSONSerialization.data(withJSONObject: json))
+        #expect(read.mac == nil && read.install == nil && read.device == "Mac")
+    }
 }
