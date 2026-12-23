@@ -10,7 +10,7 @@
 - Data: a local file in ~/Library/Application Support/ASMO; the app is the only writer, and open windows update while an agent works.
 - Install: download the disk image, open it, double-click ASMO; it moves itself to Applications. Homebrew: `brew install --cask realallensong/tap/asmo`. The app sets up the asmo command, the Claude Code / Codex skill and the Claude desktop MCP entry by itself.
 - Updates: checks after launch and every four hours (ModelScope first in mainland China, GitHub elsewhere), downloads in the background, verifies the SHA-256 and the signature, and installs on Restart to Update or when the app quits.
-- Coming back: a new or reinstalled Mac restores from the planner backup kept in the notes folder (an Obsidian vault, any folder, or a GitHub repository).
+- Coming back: a new or reinstalled Mac restores from the planner backup kept in the notes folder (an Obsidian vault, any folder, or a GitHub repository), from the welcome or later from Settings.
 - Agent surface: `asmo today | day | list | search | add | set | done | rm | page | pages | attach | routine | date | undo | mirror | mcp`. Answers are JSON.
 - Day pages: written in Markdown (headings, emphasis, links, lists, checkboxes, quotes, tables, code blocks, pictures by path or URL, mermaid diagrams drawn by a bundled copy of mermaid). Read back as blocks b1, b2… that can be replaced or removed one at a time.
 - Important dates: yearly, Gregorian or Chinese lunar, each kept in a time zone (`asmo date add … --zone Asia/Shanghai`, `asmo date set`); shown and put in Apple Calendar at the moment the day begins there.
