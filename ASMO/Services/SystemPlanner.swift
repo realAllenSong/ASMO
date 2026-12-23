@@ -66,13 +66,23 @@ final class SystemPlanner {
 
     /// A test run on the Mac never reads or writes the person's Calendar and Reminders (EventKitGate).
     private let eventKit = EventKitGate.current
-    var canReadEvents: Bool { eventKit && EKEventStore.authorizationStatus(for: .event) == .fullAccess }
-    var canReadReminders: Bool { eventKit && EKEventStore.authorizationStatus(for: .reminder) == .fullAccess }
+    var canReadEvents: Bool {
+        #if DEBUG
+        if let pretend = PretendCalendar.shared { return pretend.events }
+        #endif
+        return eventKit && EKEventStore.authorizationStatus(for: .event) == .fullAccess
+    }
+    var canReadReminders: Bool {
+        #if DEBUG
+        if let pretend = PretendCalendar.shared { return pretend.reminders }
+        #endif
+        return eventKit && EKEventStore.authorizationStatus(for: .reminder) == .fullAccess
+    }
 
     var visibleCalendars: Set<String> {
-        get { Set(defaults.stringArray(forKey: "eventSources") ?? calendars.map(\.id)) }
+        get { Set(defaults.stringArray(forKey: Self.key("eventSources")) ?? calendars.map(\.id)) }
         set {
-            defaults.set(Array(newValue), forKey: "eventSources")
+            defaults.set(Array(newValue), forKey: Self.key("eventSources"))
             calendarRevision += 1
         }
     }
@@ -82,21 +92,49 @@ final class SystemPlanner {
         set { defaults.set(newValue, forKey: "eventDestination") }
     }
 
+    /// Lines from the calendars and yearly dates the person took off a day (by the line's id: that event on that
+    /// day). Only 逐日 stops showing them.
+    private(set) var hiddenLines: Set<String> = Set(UserDefaults.standard.stringArray(forKey: SystemPlanner.hiddenKey) ?? [])
+    private static let hiddenKey = key("hiddenLines")
+
+    /// Test runs keep their own choices (the settings file is shared with the installed app).
+    private static func key(_ name: String) -> String {
+        ProcessInfo.processInfo.environment["ASMO_TEST_STORE"].map { name + "." + $0 } ?? name
+    }
+
+    func hide(_ line: String) { hiddenLines.insert(line); saveHidden() }
+    func show(_ line: String) { hiddenLines.remove(line); saveHidden() }
+
+    private func saveHidden() {
+        defaults.set(Array(hiddenLines), forKey: Self.hiddenKey)
+        calendarRevision += 1
+    }
+
     var importantCalendars: Set<String> {
-        get { Set(defaults.stringArray(forKey: "importantSources") ?? calendars.filter(\.suggestedImportant).map(\.id)) }
+        get { Set(defaults.stringArray(forKey: Self.key("importantSources")) ?? calendars.filter(\.suggestedImportant).map(\.id)) }
         set {
-            defaults.set(Array(newValue), forKey: "importantSources")
+            defaults.set(Array(newValue), forKey: Self.key("importantSources"))
             calendarRevision += 1
         }
     }
 
     func authorizeEvents() async throws {
+        #if DEBUG
+        if let pretend = PretendCalendar.shared {
+            try await pretend.ask(\.events)
+            refreshCalendars()
+            return
+        }
+        #endif
         guard eventKit else { throw SystemPlannerError.permission }
         if !canReadEvents, try await !store.requestFullAccessToEvents() { throw SystemPlannerError.permission }
         refreshCalendars()
     }
 
     func authorizeReminders() async throws {
+        #if DEBUG
+        if let pretend = PretendCalendar.shared { return try await pretend.ask(\.reminders) }
+        #endif
         guard eventKit else { throw SystemPlannerError.permission }
         if !canReadReminders, try await !store.requestFullAccessToReminders() { throw SystemPlannerError.permission }
         await refreshReminders()
@@ -116,6 +154,13 @@ final class SystemPlanner {
 
     func refreshCalendars() {
         linkedLookup.removeAll()
+        #if DEBUG
+        if PretendCalendar.shared != nil {
+            calendars = canReadEvents ? PretendCalendar.calendars : []
+            calendarRevision += 1
+            return
+        }
+        #endif
         let mirrored = Self.mirrorCalendarIDs
         calendars = canReadEvents ? store.calendars(for: .event).filter { !mirrored.contains($0.calendarIdentifier) }.map {
             SystemCalendar(id: $0.calendarIdentifier, title: "\($0.title) · \($0.source.title)",
@@ -131,7 +176,7 @@ final class SystemPlanner {
     func events(from first: PlanDate, through last: PlanDate, clock: CaptureClock) -> [SystemEvent] {
         guard canReadEvents else { return [] }
         return Self.readEvents(from: first, through: last, calendar: clock.calendar, store: store,
-                               visible: visibleCalendars, important: importantCalendars)
+                               visible: visibleCalendars, important: importantCalendars, hidden: hiddenLines)
     }
 
     func agendaEvents(on days: [PlanDate], calendar: Calendar,
@@ -139,12 +184,13 @@ final class SystemPlanner {
         guard canReadEvents, let first = days.first, let last = days.last else { return ([:], []) }
         let visible = visibleCalendars
         let important = importantCalendars
+        let hidden = hiddenLines
         let read = Task.detached(priority: .userInitiated) {
             // Keep EventKit objects on the worker. The view only receives value snapshots.
             guard !Task.isCancelled else { return ([PlanDate: [SystemEvent]](), Set<UUID>()) }
             let store = EKEventStore()
             let events = Self.readEvents(from: first, through: last, calendar: calendar, store: store,
-                                         visible: visible, important: important)
+                                         visible: visible, important: important, hidden: hidden)
             var linked = Set(events.compactMap(\.asmoID))
             for (id, anchor) in linkedAnchors where !linked.contains(id) {
                 if Task.isCancelled { break }
@@ -167,17 +213,25 @@ final class SystemPlanner {
 
     nonisolated private static func readEvents(from first: PlanDate, through last: PlanDate, calendar: Calendar,
                                                store: EKEventStore, visible: Set<String>,
-                                               important: Set<String>) -> [SystemEvent] {
+                                               important: Set<String>, hidden: Set<String>) -> [SystemEvent] {
         guard let from = first.date(in: calendar), let to = last.date(in: calendar),
               let lastDay = calendar.dateInterval(of: .day, for: to) else { return [] }
         let start = calendar.startOfDay(for: from)
         guard start < lastDay.end else { return [] }
+        /// Taken off its day by the person.
+        func shown(_ event: SystemEvent) -> Bool { !hidden.contains(event.id) && !hidden.contains("occasion-" + event.id) }
+        #if DEBUG
+        if PretendCalendar.on {
+            return PretendCalendar.made(from: start, to: lastDay.end, calendar: calendar, important: important)
+                .filter { visible.contains($0.calendarID) && shown($0) }
+        }
+        #endif
         let sources = store.calendars(for: .event)
         guard !sources.isEmpty else { return [] }
         let predicate = store.predicateForEvents(withStart: start, end: lastDay.end, calendars: sources)
         return store.events(matching: predicate).filter {
             !isMirrored($0) && (visible.contains($0.calendar.calendarIdentifier) || Self.markerID($0) != nil)
-        }.sorted { $0.startDate < $1.startDate }.map { Self.snapshot($0, important: important) }
+        }.sorted { $0.startDate < $1.startDate }.map { Self.snapshot($0, important: important) }.filter(shown)
     }
 
     func refreshReminders() async {

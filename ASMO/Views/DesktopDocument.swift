@@ -15,6 +15,9 @@ struct DocLine: Equatable {
         case archive
         /// Shown for what it is, never written from the page: calendar events, important dates, the history.
         var readOnly: Bool { self == .event || self == .occasion || self == .archive }
+        /// Comes from the calendars or the yearly dates: its words aren't the page's to change, but its line can be
+        /// taken off the page like any other (the calendar keeps the event).
+        var removable: Bool { self == .event || self == .occasion }
     }
     var kind: Kind
     /// Task UUID, "routineUUID|dayKey", event id, "occasion-…" or "archive-…".
@@ -28,6 +31,8 @@ struct DocLine: Equatable {
     var tag: String?
     /// The item it hangs under on the same day (a task's), as stored.
     var parent: String?
+    /// The calendar an event or a holiday comes from, said when the pointer rests on its line.
+    var source: String?
 
     /// What the line should show; when stored data changes elsewhere the line is redrawn.
     var signature: String { "\(depth)|\(time ?? "")|\(title)|\(done)|\(style ?? "")|\(tag ?? "")" }
@@ -486,7 +491,9 @@ final class DocTextView: NSTextView {
             let glyph = layout.glyphIndexForCharacter(at: range.location)
             let line = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
             // The heading's line starts with its space above: the rule sits in that space, nearer the day above.
-            let y = (line.minY + origin.y + 3).rounded(.down) + 0.5
+            // (Height given to the day above for its two-line date belongs above the rule.)
+            let room = coordinator?.labelRoom(above: range.location, in: storage) ?? 0
+            let y = (line.minY + origin.y + 3 + room).rounded(.down) + 0.5
             NSRect(x: left, y: y - 0.5, width: width, height: 1).intersection(rect).fill()
         }
     }
@@ -522,7 +529,7 @@ final class DocTextView: NSTextView {
         let line = layout.lineFragmentRect(forGlyphAt: layout.glyphIndexForCharacter(at: range.location), effectiveRange: nil)
         let origin = textContainerOrigin
         let space = coordinator?.todaySpace ?? 0
-        let frame = NSRect(x: textContainerInset.width, y: (origin.y + line.minY + 10).rounded(),
+        let frame = NSRect(x: textContainerInset.width, y: (origin.y + line.minY + 10 + (coordinator?.todayRoom ?? 0)).rounded(),
                            width: max(0, bounds.width - textContainerInset.width * 2), height: space).integral
         if host.frame != frame { host.frame = frame }
         if host.isHidden { host.isHidden = false }
@@ -909,6 +916,56 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
         spaceTimer = timer
     }
 
+    /// The space above a day's heading (above today's: the room for its top section too).
+    private func headingSpace(today: Bool) -> CGFloat { 16 + (today ? todaySpace + 10 : 0) }
+
+    /// How much of the space above this heading was given to the day above it by `roomForLabels`.
+    func labelRoom(above heading: Int, in storage: NSTextStorage) -> CGFloat {
+        guard parent.scrolls, let style = storage.attribute(.paragraphStyle, at: heading, effectiveRange: nil) as? NSParagraphStyle else { return 0 }
+        if storage.attribute(.asmoToday, at: heading, effectiveRange: nil) != nil { return todayRoom }
+        return max(0, style.paragraphSpacingBefore - headingSpace(today: false))
+    }
+
+    /// What today's heading has above it for yesterday's label (see `roomForLabels`).
+    private(set) var todayRoom: CGFloat = 0
+
+    /// A date in the margin with a second line under it (今天, 明天, 这个月里) is taller than a day with one line:
+    /// that day gets the missing height, or its label ran into the rule and the next date (every new planner's
+    /// first screen). Goes away as soon as the day has a second line.
+    func roomForLabels() {
+        guard parent.scrolls, let view, let storage = view.textStorage, storage.length > 0 else { return }
+        let string = storage.string as NSString
+        var short: Bool?   // whether the day above has a two-line label and only one line of its own
+        var changes: [(NSRange, CGFloat, Bool)] = []
+        storage.enumerateAttribute(.asmoGutter, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
+            guard let label = value as? NSAttributedString else { return }
+            let heading = string.paragraphRange(for: NSRange(location: range.location, length: 0))
+            let today = storage.attribute(.asmoToday, at: range.location, effectiveRange: nil) != nil
+            let extra: CGFloat = short == true ? 20 : 0
+            if today { todayRoom = extra }
+            changes.append((heading, headingSpace(today: today) + extra, today))
+            let first = NSMaxRange(heading)
+            short = false
+            guard label.string.contains("\n"), first < string.length else { return }
+            let next = NSMaxRange(string.paragraphRange(for: NSRange(location: first, length: 0)))
+            short = next < storage.length && storage.attribute(.asmoDay, at: next, effectiveRange: nil) != nil
+        }
+        var edited = false
+        for (heading, space, _) in changes {
+            guard let style = storage.attribute(.paragraphStyle, at: heading.location, effectiveRange: nil) as? NSParagraphStyle,
+                  abs(style.paragraphSpacingBefore - space) > 0.5,
+                  let changed = style.mutableCopy() as? NSMutableParagraphStyle else { continue }
+            if !edited { storage.beginEditing(); edited = true }
+            changed.paragraphSpacingBefore = space
+            storage.addAttribute(.paragraphStyle, value: changed, range: heading)
+        }
+        if edited {
+            storage.endEditing()
+            view.placeToday()
+            view.needsDisplay = true
+        }
+    }
+
     private func applyTodaySpace(_ height: CGFloat) {
         #if DEBUG
         let started = Date.now
@@ -918,7 +975,7 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
         guard let view, let storage = view.textStorage, let range = view.todayHeading() else { return }
         let paragraph = ((storage.attribute(.paragraphStyle, at: range.location, effectiveRange: nil) as? NSParagraphStyle)?
             .mutableCopy() as? NSMutableParagraphStyle) ?? NSMutableParagraphStyle()
-        paragraph.paragraphSpacingBefore = 26 + height
+        paragraph.paragraphSpacingBefore = headingSpace(today: true) + todayRoom
         let paragraphRange = (storage.string as NSString).paragraphRange(for: NSRange(location: range.location, length: 0))
         // What's above the section stays where it is on screen: only what's below it moves (the text system
         // otherwise kept the lines under the caret in place, and the section's top went off the window).
@@ -1274,6 +1331,7 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
             text.append(NSAttributedString(string: "\n", attributes: bodyAttributes))
         }
         storage.setAttributedString(text)
+        roomForLabels()
         linkNotes()
         view.typingAttributes = bodyAttributes
         resetUndo()
@@ -1320,7 +1378,7 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
             paragraph.maximumLineHeight = 1
             paragraph.minimumLineHeight = 1
             let top = day.isToday && todayHost != nil
-            paragraph.paragraphSpacingBefore = 16 + (top ? todaySpace + 10 : 0)
+            paragraph.paragraphSpacingBefore = headingSpace(today: top)
             let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 1), .foregroundColor: NSColor.clear,
                                                              .paragraphStyle: paragraph]
             var marks: [NSAttributedString.Key: Any] = [.asmoDay: day.day.key, .asmoGutter: gutterLabel(day)]
@@ -1438,6 +1496,11 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
         result.addAttribute(.asmoLine, value: line.id, range: content)
         result.addAttribute(.asmoKind, value: line.kind.rawValue, range: content)
         result.append(NSAttributedString(string: "\n", attributes: bodyAttributes))
+        if line.kind.removable {
+            let hint = line.source.map { String(localized: "来自日历「\($0)」。按删除键从逐日拿掉，日历里不变。") }
+                ?? String(localized: "每年的日子。按删除键从这一天拿掉。")
+            result.addAttribute(.toolTip, value: hint, range: content)
+        }
         // One paragraph style for the whole line: a line starting with the checkbox image would otherwise get none,
         // and indented lines (starting with a tab) would be spaced differently. A line that wraps goes on under its
         // own words, not back at the margin: the indent of its tabs and its bullet.
@@ -1670,6 +1733,7 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
                 storage.removeAttribute(.asmoHeld, range: paragraph)
             }
         }
+        roomForLabels()
         (view as? DocTextView)?.updateHashMenu()
         scheduleSync()
     }
@@ -1935,7 +1999,7 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
             let now = paragraphs()
             present = Set(now.compactMap(\.id)).subtracting(emptied)
         }
-        for (id, kind) in kinds where !present.contains(id) && !kind.readOnly && confirmed.contains(id) {
+        for (id, kind) in kinds where !present.contains(id) && (!kind.readOnly || kind.removable) && confirmed.contains(id) {
             if undoneInserts.contains(id) {
                 // A line the store put here, taken away by ⌘Z: the item isn't deleted, its line comes back.
                 undoneInserts.remove(id)
@@ -2414,6 +2478,18 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
                 save()
                 return true
             }
+            // On a calendar event, a holiday or the history (whose words aren't the page's): Return starts the next
+            // bullet under it, like under any line. (At its very start it pushes the line down, below.)
+            if textView.selectedRange().length == 0, cursor > paragraph.location, isFixedLine(paragraph, in: storage) {
+                let end = NSMaxRange(paragraph) - (string.substring(with: paragraph).hasSuffix("\n") ? 1 : 0)
+                let line = NSMutableAttributedString(string: "\n", attributes: bodyAttributes)
+                line.append(bullet(depth: 0))
+                redirecting = true
+                insertStyled(line, in: textView, replacing: NSRange(location: end, length: 0))
+                redirecting = false
+                textView.setSelectedRange(NSRange(location: end + line.length, length: 0))
+                return true
+            }
             // Return on words ⌘Z put back: they are saved again, like any line Return finishes.
             storage.removeAttribute(.asmoHeld, range: paragraph)
             // Lists continue, like in any doc: Return after a bullet (an item or one just typed) starts the next
@@ -2589,7 +2665,14 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
     /// The parts of the page that are fixed: each day's heading (with the line breaks on both sides, so it can't be
     /// merged into the line above or below) and read-only lines (events, important dates, the history).
     /// `readOnly` tells the two apart: typing that lands on a heading goes to that day's first line instead.
-    struct Fixed { var range: NSRange; var heading: Bool }
+    /// `line` is the whole line itself; `removable` lines (events, holidays) can be deleted, but not edited.
+    struct Fixed { var range: NSRange; var heading: Bool; var line: NSRange; var removable = false }
+
+    private func isFixedLine(_ paragraph: NSRange, in storage: NSTextStorage) -> Bool {
+        guard paragraph.location < storage.length else { return false }
+        return (storage.attribute(.asmoKind, at: paragraph.location, effectiveRange: nil) as? String)
+            .flatMap(DocLine.Kind.init)?.readOnly ?? false
+    }
 
     func fixedRanges(near range: NSRange, in storage: NSTextStorage) -> [Fixed] {
         let string = storage.string as NSString
@@ -2604,7 +2687,8 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
                 ?? (paragraph.length > 1 ? (storage.attribute(.asmoKind, at: NSMaxRange(paragraph) - 2, effectiveRange: nil) as? String).flatMap(DocLine.Kind.init) : nil)
             if heading || kind?.readOnly == true {
                 let start = max(0, paragraph.location - 1)
-                result.append(Fixed(range: NSRange(location: start, length: NSMaxRange(paragraph) - start), heading: heading))
+                result.append(Fixed(range: NSRange(location: start, length: NSMaxRange(paragraph) - start), heading: heading,
+                                    line: paragraph, removable: !heading && kind?.removable == true))
             }
             location = NSMaxRange(paragraph)
             if paragraph.length == 0 { break }
@@ -2653,14 +2737,48 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
         }
         let hits = fixed.filter { NSIntersectionRange(range, $0.range).length > 0 }
         guard !hits.isEmpty else { return finishChange(textView, range: range, replacement: replacementString) }
+        // Backspace at the start of the line under a calendar line: up to that line's end (an empty line goes, as
+        // in any list). A second Backspace then takes the calendar line away.
+        if text.isEmpty, range.length == 1, hits.count == 1, let hit = hits.first, !hit.heading,
+           range.location == NSMaxRange(hit.line) - 1 {
+            let string = storage.string as NSString
+            let below = string.paragraphRange(for: NSRange(location: min(NSMaxRange(range), string.length), length: 0))
+            let words = Self.stripMarker(string.substring(with: below).trimmed).trimmed
+            // Never the day's last line: there is always one to write on.
+            let next = NSMaxRange(below)
+            let last = next >= string.length || storage.attribute(.asmoDay, at: next, effectiveRange: nil) != nil
+            let end = range.location
+            DispatchQueue.main.async { [weak self, weak textView] in
+                guard let self, let textView, let storage = textView.textStorage, NSMaxRange(below) <= storage.length else { return }
+                if words.isEmpty, below.length > 0, !last {
+                    self.redirecting = true
+                    textView.insertText("", replacementRange: below)
+                    self.redirecting = false
+                }
+                textView.setSelectedRange(NSRange(location: min(end, storage.length), length: 0))
+            }
+            return false
+        }
+        // An event or a holiday deleted (a key in its line, or a selection over the whole of it): its line goes.
+        let gone = hits.filter { hit in
+            guard hit.removable else { return false }
+            let end = NSMaxRange(hit.line) - 1
+            let covered = range.location <= hit.line.location && NSMaxRange(range) >= end
+            let inside = text.isEmpty && range.location >= hit.line.location && NSMaxRange(range) <= NSMaxRange(hit.line)
+            return covered || inside
+        }.map(\.line)
+        let kept = hits.filter { hit in !gone.contains(hit.line) }
         // What's left of the edit once the fixed parts are taken out.
         var pieces: [NSRange] = []
-        var cursor = range.location
-        for hit in hits.sorted(by: { $0.range.location < $1.range.location }) {
-            if hit.range.location > cursor { pieces.append(NSRange(location: cursor, length: hit.range.location - cursor)) }
+        let whole = gone.reduce(range) { NSUnionRange($0, $1) }
+        var cursor = whole.location
+        for hit in kept.sorted(by: { $0.range.location < $1.range.location }) {
+            // The break above a fixed line stays, unless it is the end of a line that goes.
+            let from = gone.contains { NSMaxRange($0) == hit.line.location } ? hit.line.location : hit.range.location
+            if from > cursor { pieces.append(NSRange(location: cursor, length: from - cursor)) }
             cursor = max(cursor, NSMaxRange(hit.range))
         }
-        if cursor < NSMaxRange(range) { pieces.append(NSRange(location: cursor, length: NSMaxRange(range) - cursor)) }
+        if cursor < NSMaxRange(whole) { pieces.append(NSRange(location: cursor, length: NSMaxRange(whole) - cursor)) }
         // Only fixed text selected (part of a date): typing over it is typing on it.
         if pieces.isEmpty, let last = hits.last, last.range.length > 1 {
             return self.textView(textView, shouldChangeTextIn: NSRange(location: last.range.location + 1, length: 0), replacementString: replacementString)
@@ -2962,7 +3080,7 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
         defer {
             applying = false
             if !asStored.isEmpty { markSynced(ids: asStored) }
-            if changed { linkNotes(); view.setNeedsDisplay(view.visibleRect) }
+            if changed { roomForLabels(); linkNotes(); view.setNeedsDisplay(view.visibleRect) }
         }
         // Redraw or remove, bottom-up.
         for (index, paragraph) in list.enumerated().reversed() where !paragraph.isHeading {

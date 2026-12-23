@@ -14288,6 +14288,56 @@
           }
         }
       }
+    },
+    "来自日历「%@」。按删除键从逐日拿掉，日历里不变。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "From the calendar “%@”. Press Delete to take it off this page; the calendar keeps it."
+          }
+        }
+      }
+    },
+    "每年的日子。按删除键从这一天拿掉。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A yearly date. Press Delete to take it off this day."
+          }
+        }
+      }
+    },
+    "已从这一天拿掉" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Taken off this day"
+          }
+        }
+      }
+    },
+    "已从逐日拿掉「%@」，日历里还在" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” is off this page. Your calendar still has it."
+          }
+        }
+      }
+    },
+    "不再显示「%@」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop showing “%@”"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

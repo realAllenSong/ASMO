@@ -3911,8 +3911,9 @@ struct PlannerView: View {
         // dates cost a calendar conversion each). A date kept in another time zone shows on the local day it
         // begins there, with the local time: a birthday in China starts at 11:00 the morning before in New York.
         let recent = day >= index.since
+        let hidden = system.hiddenLines
         for (record, start) in recent ? occasions(on: day, signature: index.occasionSignature) : []
-            where occasionTitles.insert(record.title).inserted {
+            where !hidden.contains("occasion-\(record.id)|\(day.key)") && occasionTitles.insert(record.title).inserted {
             let elsewhere = start.minute != 0 || start.there != day
             let zone = ImportantDateTimeZone.label(for: record.rule.timeZoneID)
             top.append((-1, .distantPast, "occasion-\(record.id)", [DocLine(
@@ -3932,19 +3933,20 @@ struct PlannerView: View {
         for event in (journalEvents.days[day] ?? []) where event.asmoID.map({ !ids.contains($0) }) ?? true {
             if event.importantKind != nil {
                 guard recent, occasionTitles.insert(event.title).inserted else { continue }
-                top.append((-1, event.start, "occasion-" + event.id, [DocLine(kind: .occasion, id: "occasion-" + event.id, title: event.title)]))
+                top.append((-1, event.start, "occasion-" + event.id, [DocLine(kind: .occasion, id: "occasion-" + event.id, title: event.title,
+                                                                                         source: event.calendarTitle)]))
                 continue
             }
             let start = event.allDay ? nil : PlanDate.from(event.start, calendar: calendar, includeTime: true).minuteOfDay
             top.append((start, event.start, event.id, [DocLine(kind: .event, id: event.id, time: start.map { PlannerClockTime.label($0) },
-                                                     title: event.title)]))
+                                                     title: event.title, source: event.calendarTitle)]))
         }
         // Apple Reminders made elsewhere: shown like events (they're checked off in Reminders or the calendar).
-        for reminder in index.reminders[day] ?? [] {
+        for reminder in index.reminders[day] ?? [] where !hidden.contains("reminder-" + reminder.id) {
             top.append((reminder.schedule?.minuteOfDay, .distantFuture, "reminder-" + reminder.id,
                         [DocLine(kind: .event, id: "reminder-" + reminder.id,
                                  time: reminder.schedule?.minuteOfDay.map { PlannerClockTime.label($0) },
-                                 title: reminder.title, done: reminder.completed)]))
+                                 title: reminder.title, done: reminder.completed, source: String(localized: "提醒事项"))]))
         }
         top.sort { ($0.minute ?? 10_000, $0.order, $0.key) < ($1.minute ?? 10_000, $1.order, $1.key) }
         var lines = top.flatMap(\.lines)
@@ -4042,6 +4044,8 @@ struct PlannerView: View {
                     // A repeating line deleted: it stops repeating from this day (or, one tap away, just this day).
                     // ⌘Z on the page brings the line back and the repeating with it.
                     deletedTasks[line.id] = stopRoutine(instance.routine, from: day, instance: instance)
+                } else if line.kind.removable {
+                    takeOffPage(line, day: day)
                 }
             },
             saveNotes: { day, data, pending, anchors in
@@ -5476,6 +5480,24 @@ struct PlannerView: View {
             }
             return "\(day.month)/\(day.day ?? 1) \(weekday)"
         }
+    }
+
+    /// A calendar event, a holiday or a yearly date deleted from the page: 逐日 stops showing it, the calendar keeps
+    /// it. One tap away: not showing that whole calendar (where the holidays nobody asked for come from).
+    private func takeOffPage(_ line: DocLine, day: PlanDate) {
+        let event = (journalEvents.days[day] ?? []).first { line.id == $0.id || line.id == "occasion-" + $0.id }
+        let bring = { system.show(line.id) }
+        system.hide(line.id)
+        deletedTasks[line.id] = bring
+        guard let event else {
+            announce(String(localized: "已从这一天拿掉"), undo: bring)
+            return
+        }
+        announce(String(localized: "已从逐日拿掉「\(event.title)」，日历里还在"), undo: bring,
+                 other: (String(localized: "不再显示「\(event.calendarTitle)」"), {
+                     system.visibleCalendars.remove(event.calendarID)
+                     bring()
+                 }))
     }
 
     private func announce(_ text: String, undo: (() -> Void)? = nil, other: (label: String, action: () -> Void)? = nil) {
