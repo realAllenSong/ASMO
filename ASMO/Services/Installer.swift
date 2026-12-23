@@ -70,7 +70,7 @@ enum Installer {
 
     /// Copies this app into place and opens it. The copy is made beside the target and checked before anything there
     /// is replaced; what it replaces goes to the Trash.
-    static func install(from source: URL) async throws {
+    static func install(from source: URL, inPlace: @escaping @MainActor () -> Void) async throws {
         let files = FileManager.default
         let folder = folder()
         try? files.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -81,7 +81,8 @@ enum Installer {
         // A newer one is installed already (an old download opened again): that one opens, nothing is put back.
         let mine = version(source)
         if files.fileExists(atPath: target.path), let there = version(target), let mine, there.compare(mine, options: .numeric) == .orderedDescending {
-            reopen(target, from: source)
+            await inPlace()
+            await reopen(target, from: source)
             return
         }
         do {
@@ -110,28 +111,38 @@ enum Installer {
         } catch { throw Problem.copy(error.localizedDescription) }
         // macOS has checked this very app (it is running) and its copy is intact: it opens without being asked again.
         try? await Task.detached { try run("/usr/bin/xattr", ["-dr", "com.apple.quarantine", target.path]) }.value
-        reopen(target, from: source)
+        await inPlace()
+        await reopen(target, from: source)
     }
 
     private static func version(_ app: URL) -> String? {
         Bundle(url: app)?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
     }
 
-    /// Once this copy has quit: opens the installed one, ejects the disk image it came on, and puts a copy left in
-    /// Downloads in the Trash (two copies is how people end up opening the wrong one).
-    private static func reopen(_ target: URL, from source: URL) {
-        let original = original(of: source)
-        var after = "while /bin/kill -0 \(ProcessInfo.processInfo.processIdentifier) 2>/dev/null; do /bin/sleep 0.1; done\n"
+    /// Opens the installed one and stays until its window is there, so the screen never goes empty in between. Once
+    /// this copy has quit, the disk image it came on is ejected; a copy left in Downloads goes to the Trash (two
+    /// copies is how people end up opening the wrong one).
+    @MainActor
+    private static func reopen(_ target: URL, from source: URL) async {
+        let how = NSWorkspace.OpenConfiguration()
+        how.createsNewApplicationInstance = true
         #if DEBUG
         // A test's own home folder and store go along, so the copy it opens stays away from the real planner, and in the
         // background.
-        let along = ["CFFIXED_USER_HOME", "ASMO_TEST_STORE"].compactMap { key in
-            ProcessInfo.processInfo.environment[key].map { " --env " + quoted("\(key)=\($0)") }
-        }.joined() + (ProcessInfo.processInfo.environment["ASMO_TEST_INSTALL"] == nil ? "" : " -g")
-        #else
-        let along = ""
+        let environment = ProcessInfo.processInfo.environment
+        if environment["ASMO_TEST_INSTALL"] != nil {
+            how.activates = false
+            how.environment = environment.filter { ["CFFIXED_USER_HOME", "ASMO_TEST_STORE", "ASMO_TEST_FIRST"].contains($0.key) }
+        }
         #endif
-        after += "/usr/bin/open -n\(along) \(quoted(target.path))\n"
+        let opened = try? await NSWorkspace.shared.openApplication(at: target, configuration: how)
+        if let opened {
+            for _ in 0..<120 where !opened.isTerminated && !hasWindow(opened.processIdentifier) { try? await Task.sleep(for: .seconds(0.05)) }
+        }
+
+        let original = original(of: source)
+        var after = "while /bin/kill -0 \(ProcessInfo.processInfo.processIdentifier) 2>/dev/null; do /bin/sleep 0.1; done\n"
+        if opened == nil { after += "/usr/bin/open -n \(quoted(target.path))\n" }
         if let volume = InstallPlace.volume(of: original.path) {
             after += "for i in 1 2 3 4 5; do /usr/bin/hdiutil detach \(quoted(volume)) -quiet && break; /bin/sleep 1; done\n"
         } else if InstallPlace.isDownload(original.path, home: NSHomeDirectory()) {
@@ -141,6 +152,16 @@ enum Installer {
         shell.executableURL = URL(fileURLWithPath: "/bin/bash")
         shell.arguments = ["-c", after]
         try? shell.run()
+    }
+
+    /// Its main window is on the screen.
+    private static func hasWindow(_ process: pid_t) -> Bool {
+        let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        return windows.contains { window in
+            guard window[kCGWindowOwnerPID as String] as? pid_t == process, window[kCGWindowLayer as String] as? Int == 0,
+                  let bounds = window[kCGWindowBounds as String] as? [String: Any] else { return false }
+            return (bounds["Width"] as? Double ?? 0) > 600
+        }
     }
 
     private static func quoted(_ path: String) -> String { "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'" }
@@ -189,9 +210,14 @@ private final class InstallModel: ObservableObject {
         phase = .installing
         Task {
             do {
-                try await Installer.install(from: source)
-                phase = .done
-                try? await Task.sleep(for: .seconds(0.7))
+                try await Installer.install(from: source) { self.phase = .done }
+                // 逐日 is up: this window fades from behind it.
+                if let window = NSApp.modalWindow {
+                    await NSAnimationContext.runAnimationGroup { step in
+                        step.duration = 0.25
+                        window.animator().alphaValue = 0
+                    }
+                }
                 NSApp.stopModal()
             } catch Installer.Problem.stillOpen {
                 phase = .failed(String(localized: "已经装好的逐日还开着。先退出它，再点一次。"))
@@ -215,7 +241,7 @@ private struct InstallView: View {
         VStack(spacing: 0) {
             Image(nsImage: NSWorkspace.shared.icon(forFile: Bundle.main.bundlePath)).resizable().frame(width: 104, height: 104)
                 .padding(.top, 34)
-            Text(verbatim: Bundle.main.preferredLocalizations.first?.hasPrefix("en") == true ? "ASMO" : "逐日").font(.system(size: 24, weight: .semibold)).foregroundStyle(theme.ink).padding(.top, 10)
+            Text(verbatim: AppLanguage.isEnglish ? "ASMO" : "逐日").font(.system(size: 24, weight: .semibold)).foregroundStyle(theme.ink).padding(.top, 10)
             Text(line).font(.system(size: 13)).foregroundStyle(failed ? .orange : theme.quiet)
                 .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 6).padding(.horizontal, 34)

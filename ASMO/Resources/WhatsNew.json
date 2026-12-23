@@ -1,5 +1,16 @@
 [
   {
+    "version": "2.18.2",
+    "en": [
+      "Nothing flashes during setup: ASMO opens straight on the welcome, and choosing a language changes the words in place.",
+      "One backup per Mac when you restore. Earlier ones are a click away."
+    ],
+    "zh": [
+      "设置过程不再闪屏：打开就是引导，选语言时文字直接换过去。",
+      "恢复时每台 Mac 只列一份最新的备份，更早的点一下就能看到。"
+    ]
+  },
+  {
     "version": "2.18.1",
     "en": [
       "Installing is one double-click: ASMO moves itself to Applications and opens."

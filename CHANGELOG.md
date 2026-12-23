@@ -2,6 +2,17 @@
 
 Every release of ASMO (逐日), newest first. Downloads are on [GitHub Releases](https://github.com/realAllenSong/ASMO/releases). 中文版：[CHANGELOG.zh.md](CHANGELOG.zh.md)
 
+## 2.18.2 · 2026-12-23
+
+### Highlights
+- Nothing flashes during setup: ASMO opens straight on the welcome, and choosing a language changes the words in place.
+- One backup per Mac when you restore. Earlier ones are a click away.
+
+### Changes
+- Choosing a language in the welcome no longer closes and reopens the app. The menu bar changes with it.
+- Installing keeps its window until ASMO's own is on screen.
+- A Mac keeps one backup folder, also after ASMO is removed and installed again. If you start fresh instead of restoring, the old backup is set aside, never overwritten.
+
 ## 2.18.1 · 2026-12-23
 
 ### Highlights
