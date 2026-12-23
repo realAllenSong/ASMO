@@ -33,6 +33,11 @@ struct OnboardingView: View {
     @State private var restoredSaid: String? = UserDefaults.standard.string(forKey: PlannerBackup.saidKey)
     @State private var adding: Person?
     @State private var goingOn: Task<Void, Never>?
+    /// The screen that is done and goes on by itself: it shows no button, also while it fades out.
+    @State private var advancing: Step?
+    /// One screen is gone before the next comes: two texts never lie over each other.
+    @State private var showing = true
+    @State private var changing: Task<Void, Never>?
     /// Gone through before (opened again from Settings): it can be closed, and leaves the days alone.
     @State private var again = Onboarding.done
 
@@ -74,7 +79,7 @@ struct OnboardingView: View {
             system.refreshCalendars()
             connectedNow()
         }
-        .onDisappear { goingOn?.cancel() }
+        .onDisappear { goingOn?.cancel(); changing?.cancel() }
         #if DEBUG
         .onReceive(NotificationCenter.default.publisher(for: Self.press)) { note in debugPress(note.object as? String ?? "") }
         #endif
@@ -107,7 +112,16 @@ struct OnboardingView: View {
     private func go(_ next: Step) {
         goingOn?.cancel()
         goingOn = nil
-        withAnimation(reduceMotion ? nil : .smooth(duration: 0.4)) { step = next.rawValue }
+        if advancing == next { advancing = nil }
+        if reduceMotion { step = next.rawValue; return }
+        changing?.cancel()
+        withAnimation(.easeOut(duration: 0.13)) { showing = false }
+        changing = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(0.14))
+            guard !Task.isCancelled else { return }
+            step = next.rawValue
+            withAnimation(.smooth(duration: 0.36)) { showing = true }
+        }
     }
 
     /// The step after this one that has something to say.
@@ -137,6 +151,7 @@ struct OnboardingView: View {
     private func goOnSoon() {
         let from = now
         goingOn?.cancel()
+        advancing = from
         goingOn = Task { @MainActor in
             try? await Task.sleep(for: .seconds(0.9))
             if !Task.isCancelled, now == from { forward() }
@@ -179,7 +194,8 @@ struct OnboardingView: View {
                 .frame(maxWidth: 430, alignment: .leading)
                 .frame(maxWidth: .infinity, minHeight: max(300, height - 190), alignment: .leading)
                 .id(now)
-                .transition(reduceMotion ? .opacity : .asymmetric(insertion: .opacity.combined(with: .offset(y: 14)), removal: .opacity))
+                .opacity(showing ? 1 : 0)
+                .offset(y: showing ? 0 : 10)
             }
             .scrollBounceBehavior(.basedOnSize)
             .scrollIndicators(.never)
@@ -197,6 +213,7 @@ struct OnboardingView: View {
             }
         }
         .frame(height: 20)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: position)
         .accessibilityElement()
         .accessibilityLabel(String(localized: "第 \(position + 1) 步，共 \(4) 步"))
     }
@@ -262,7 +279,7 @@ struct OnboardingView: View {
             if let restoredSaid { Text(restoredSaid).font(.system(size: 13, weight: .medium)).foregroundStyle(theme.accent).fixedSize(horizontal: false, vertical: true) }
             head("手机上也能收到提醒", "逐日用你 Mac 自带的「日历」和「提醒事项」同步。iPhone 和手表到点会响，在手机上打勾，这边也跟着完成。手机上不用装 App。")
             if connected {
-                if goingOn != nil { done(String(localized: "已连上")) } else {
+                if advancing == .connect { done(String(localized: "已连上")) } else {
                     VStack(alignment: .leading, spacing: 14) {
                         done(String(localized: "已连上"))
                         main("继续") { forward() }
@@ -381,7 +398,7 @@ struct OnboardingView: View {
                 place("用一个已有的文件夹…", other.map(short) ?? String(localized: "Logseq、Bear、Typora、iA Writer 的 Markdown 文件夹都行"), "folder", chosen: other != nil) { pickFolder() }
             }
             BackupOffer(library: library, theme: theme, resumeWelcome: Step.people.rawValue)
-            if picked != nil, goingOn == nil { main("继续") { forward() } }
+            if picked != nil, advancing != .notes { main("继续") { forward() } }
         }
         .onAppear { vaults = NotesLibrary.obsidianVaults() }
     }
