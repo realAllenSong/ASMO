@@ -49,14 +49,15 @@ The `asmo` command is the other way in. Any agent that can run a shell command (
   <br/><sub>A note: tables, callouts, formulas and diagrams drawn in place, all of it plain Markdown that Obsidian opens too.</sub>
 </p>
 
-## What's new in 2.16
+## What's new in 2.17
 
-- **What's new, once:** after an update, a small note says what changed, when you're not in the middle of writing; Settings ▸ Updates ▸ What's New shows it again.
+- **Install with a double-click:** a disk image, and ASMO moves itself to Applications.
+- **A new welcome:** one thing a screen, calendars connected in place, and an example page you can edit at the end.
+- **Coming back:** the welcome finds your backup (Obsidian vault, any folder, GitHub) and puts everything back.
+- **Any MacBook, any window:** it works at half a screen and at every size.
 - **长期目标 at the top of today (2.15):** your long-term goals and their steps above each day's to-dos, folded to one line or opened in even columns, written in place with a click.
-- **Updates like Claude's Mac app (2.15):** downloaded and checked in the background, then Restart to Update at the top right, or installed when you quit; in mainland China from ModelScope first.
-- **Reminders read like the page (2.15):** 「2-3点 开会」 added in Reminders becomes 开会 from 14:00 to 15:00.
 
-2.14 brought planner backups, restore on a new Mac and note tabs; 2.13 focus writing, private notes and ⌘F find. All changes: [CHANGELOG](CHANGELOG.md) · [Releases](https://github.com/realAllenSong/ASMO/releases)
+2.16 shows what's new after an update; 2.15 brought quiet background updates; 2.14 planner backups, restore on a new Mac and note tabs; 2.13 focus writing, private notes and ⌘F find. All changes: [CHANGELOG](CHANGELOG.md) · [Releases](https://github.com/realAllenSong/ASMO/releases)
 
 ## Features
 
@@ -94,8 +95,8 @@ brew install --cask realallensong/tap/asmo
 
 Or by hand:
 
-1. Download `ASMO-v….zip` from the [website](https://asmo.entropinia.com/) (ModelScope in mainland China, dl.entropinia.com elsewhere) or [Releases](https://github.com/realAllenSong/ASMO/releases/latest), unzip it and move **ASMO** to Applications. It is signed with a Developer ID and notarized by Apple.
-2. Open it. That's all.
+1. Download `ASMO-v….dmg` from the [website](https://asmo.entropinia.com/) (ModelScope in mainland China, dl.entropinia.com elsewhere) or [Releases](https://github.com/realAllenSong/ASMO/releases/latest). It is signed with a Developer ID and notarized by Apple.
+2. Open it and double-click **ASMO**: it moves itself to Applications and opens. That's all.
 
 When it opens, ASMO connects the assistants on your Mac by itself: it puts the `asmo` command in `~/.local/bin`, gives Claude Code and Codex the skill (when they are installed), and registers its MCP server with the Claude desktop app (when it is installed; restart that app once to load it). **Settings ▸ AI assistants** shows what is connected.
 
@@ -113,7 +114,7 @@ cd ASMO
 script/install.sh      # builds, replaces /Applications/ASMO.app, installs asmo, the skill and the MCP entry
 ```
 
-`script/release.sh` builds the signed, notarized zip (it needs a Developer ID certificate and a notarytool profile); once the release is published, `script/update-cask.sh <version>` points the Homebrew cask at it. An iPhone app builds from the same source (`script/install-iphone.sh`, with your own Apple developer team), but the agent features are Mac-only for now. Until the phone app syncs directly, use Calendar and Reminders on the phone.
+`script/release.sh` builds the signed, notarized disk image and zip (it needs a Developer ID certificate and a notarytool profile); once the release is published, `script/update-cask.sh <version>` points the Homebrew cask at it. An iPhone app builds from the same source (`script/install-iphone.sh`, with your own Apple developer team), but the agent features are Mac-only for now. Until the phone app syncs directly, use Calendar and Reminders on the phone.
 
 ## Use it from an agent
 

@@ -49,14 +49,15 @@
   <br/><sub>一篇笔记：表格、提示框、公式和图表就地画出来，底下全是普通的 Markdown，Obsidian 也能打开。</sub>
 </p>
 
-## 2.16 新功能
+## 2.17 新功能
 
-- **更新后告诉你变了什么**：更新之后，在你没在写东西的时候弹一个小窗，说清这次的变化，只说一次；设置 ▸ 更新 ▸ 新功能 随时再看。
+- **双击就装好**：下载磁盘映像，逐日会自己放进「应用程序」。
+- **全新的引导**：一屏只做一件事，日历当场连上，最后给你一页可以随便改的示例。
+- **找回以前的内容**：引导会找到你的备份（Obsidian 笔记库、任意文件夹、GitHub），把内容放回来。
+- **各种 MacBook 和窗口大小**：半屏也好用。
 - **长期目标在今天最上面（2.15）**：长期目标和它们的每一步放在每天的待办之上，收成一行或展开成整齐的几栏，点一下就地修改。
-- **更新像 Claude 的 Mac app（2.15）**：后台下载并校验，右上角出现「重启以更新」，不点就在退出时装上；中国大陆优先走魔搭（ModelScope）。
-- **提醒事项也按页面的方式读（2.15）**：在「提醒事项」里写「2-3点 开会」，会变成 14:00 到 15:00 的「开会」。
 
-2.14 带来了日程备份、新 Mac 一步恢复和笔记标签页；2.13 带来了专注写作、私密笔记和 ⌘F 查找。全部更新：[更新记录](CHANGELOG.zh.md) · [Releases](https://github.com/realAllenSong/ASMO/releases)
+2.16 会在更新后告诉你变了什么；2.15 带来了后台自动更新；2.14 带来了日程备份、新 Mac 一步恢复和笔记标签页；2.13 带来了专注写作、私密笔记和 ⌘F 查找。全部更新：[更新记录](CHANGELOG.zh.md) · [Releases](https://github.com/realAllenSong/ASMO/releases)
 
 ## 功能
 
@@ -94,8 +95,8 @@ brew install --cask realallensong/tap/asmo
 
 或者手动：
 
-1. 从[官网](https://asmo.entropinia.com/?lang=zh)（国内走魔搭，其他地区走 dl.entropinia.com）或 [Releases](https://github.com/realAllenSong/ASMO/releases/latest) 下载 `ASMO-v….zip`，解压后把 **逐日** 拖进「应用程序」。它用 Developer ID 签名，并经过 Apple 公证。
-2. 打开它。就这样。
+1. 从[官网](https://asmo.entropinia.com/?lang=zh)（国内走魔搭，其他地区走 dl.entropinia.com）或 [Releases](https://github.com/realAllenSong/ASMO/releases/latest) 下载 `ASMO-v….dmg`。它用 Developer ID 签名，并经过 Apple 公证。
+2. 打开它，双击里面的 **逐日**：它会自己放进「应用程序」并打开。就这样。
 
 打开时，逐日会自己连好这台 Mac 上的助手：把 `asmo` 命令放到 `~/.local/bin`，给 Claude Code 和 Codex 装上 skill（已安装时），并把 MCP 服务注册到 Claude 桌面版（已安装时；重启一次 Claude 桌面版即可加载）。**设置 ▸ AI 助手** 里能看到哪些已经连上。
 
@@ -113,7 +114,7 @@ cd ASMO
 script/install.sh      # 构建、替换 /Applications/ASMO.app，并装好 asmo、skill 和 MCP 配置
 ```
 
-`script/release.sh` 构建签名并公证的 zip（需要 Developer ID 证书和 notarytool 配置）。iPhone 版可以从同一份源码构建（`script/install-iphone.sh`，需要你自己的 Apple 开发者团队），但 agent 功能目前只在 Mac 上。在手机 app 能直接同步之前，手机上请用日历和提醒事项。
+`script/release.sh` 构建签名并公证的磁盘映像和 zip（需要 Developer ID 证书和 notarytool 配置）。iPhone 版可以从同一份源码构建（`script/install-iphone.sh`，需要你自己的 Apple 开发者团队），但 agent 功能目前只在 Mac 上。在手机 app 能直接同步之前，手机上请用日历和提醒事项。
 
 ## 让 agent 来用
 
