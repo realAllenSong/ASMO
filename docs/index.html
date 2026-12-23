@@ -12,6 +12,15 @@
   <link rel="alternate" hreflang="en" href="https://asmo.entropinia.com/" />
   <link rel="alternate" hreflang="zh-CN" href="https://asmo.entropinia.com/zh/" />
   <link rel="alternate" hreflang="x-default" href="https://asmo.entropinia.com/" />
+  <script>
+    /* One address per language: Chinese readers go to /zh/. ?lang= decides for one visit, then an earlier click, then the browser. */
+    (function () {
+      var l = (/[?&]lang=(en|zh)/.exec(location.search) || [])[1];
+      if (!l) { try { l = localStorage.getItem("asmo-lang"); } catch (e) {} }
+      if (!l) l = /^zh/i.test(navigator.language || "") ? "zh" : "en";
+      if (l === "zh" && location.protocol !== "file:") location.replace("/zh/" + location.search.replace(/([?&])lang=zh(&|$)/, "$1").replace(/[?&]$/, "") + location.hash);
+    })();
+  </script>
   <meta name="robots" content="index, follow" />
 
   <meta property="og:type" content="website" />
@@ -471,11 +480,17 @@ MD</pre>
         document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
         document.querySelectorAll(".lang button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.lang === lang)); });
       }
-      // Only a click on EN / 中文 is remembered; ?lang=zh or ?lang=en picks the language for one visit.
+      // Each language has its own page. Only a click on EN / 中文 is remembered; it arrives at the section being read.
       document.querySelectorAll(".lang button").forEach(function (b) {
         b.addEventListener("click", function () {
-          apply(b.dataset.lang);
+          if (b.getAttribute("aria-pressed") === "true") return;
+          var at = "";
+          document.querySelectorAll("nav a[href^='#']").forEach(function (a) {
+            var s = document.querySelector(a.getAttribute("href"));
+            if (s && s.getBoundingClientRect().top < innerHeight / 2) at = a.getAttribute("href");
+          });
           try { localStorage.setItem("asmo-lang", b.dataset.lang); } catch (e) {}
+          location.href = (b.dataset.lang === "zh" ? "/zh/" : "/?lang=en") + at;
         });
       });
       var asked = (location.search.match(/[?&]lang=(en|zh)/) || [])[1];

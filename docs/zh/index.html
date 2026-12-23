@@ -418,8 +418,13 @@ MD</pre>
   <script>
     // This page is Chinese as written. EN goes to the English one, and the choice is remembered there.
     document.querySelector('.lang [data-lang="en"]').addEventListener("click", function () {
+      var at = "";
+      document.querySelectorAll("nav a[href^='#']").forEach(function (a) {
+        var s = document.querySelector(a.getAttribute("href"));
+        if (s && s.getBoundingClientRect().top < innerHeight / 2) at = a.getAttribute("href");
+      });
       try { localStorage.setItem("asmo-lang", "en"); } catch (e) {}
-      location.href = "/?lang=en";
+      location.href = "/?lang=en" + at;
     });
   </script>
 </body>

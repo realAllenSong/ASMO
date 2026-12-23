@@ -183,12 +183,19 @@ def home():
     z = re.sub(r'(<meta (?:name="description"|property="og:description"|name="twitter:description") content=")[^"]*', lambda m: m[1] + desc, z)
     z = re.sub(r'(<meta (?:property="og:title"|name="twitter:title") content=")[^"]*', lambda m: m[1] + title, z)
     z = re.sub(r'((?:src|href|poster)=")assets/', r"\1/assets/", z)
+    z, sent = re.subn(r"  <script>\n    /\* One address per language.*?</script>\n", "", z, flags=re.S)
+    if sent != 1: sys.exit("home page changed: the script that opens /zh/ is gone")
     a = z.index("  <script>\n    (function () {\n      \"use strict\";\n\n      var ZH"); b = z.index("</script>", a) + len("</script>")
     z = z[:a] + """  <script>
     // This page is Chinese as written. EN goes to the English one, and the choice is remembered there.
     document.querySelector('.lang [data-lang="en"]').addEventListener("click", function () {
+      var at = "";
+      document.querySelectorAll("nav a[href^='#']").forEach(function (a) {
+        var s = document.querySelector(a.getAttribute("href"));
+        if (s && s.getBoundingClientRect().top < innerHeight / 2) at = a.getAttribute("href");
+      });
       try { localStorage.setItem("asmo-lang", "en"); } catch (e) {}
-      location.href = "/?lang=en";
+      location.href = "/?lang=en" + at;
     });
   </script>""" + z[b:]
     out[DOCS / "zh/index.html"] = z.replace("<!DOCTYPE html>\n", "<!DOCTYPE html>\n<!-- Written by script/site/build.py from docs/index.html. Edit that one. -->\n", 1)
