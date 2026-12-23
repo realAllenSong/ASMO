@@ -2,6 +2,20 @@
 
 Every release of ASMO (逐日), newest first. Downloads are on [GitHub Releases](https://github.com/realAllenSong/ASMO/releases). 中文版：[CHANGELOG.zh.md](CHANGELOG.zh.md)
 
+## 2.18 · 2026-12-23
+
+### Highlights
+- The welcome asks your language, then whether you've used ASMO before: pick where to restore from, or set up step by step.
+- Set up as new by mistake? Settings can bring your earlier days back at any time.
+- One look, the dark one. Diagrams and drawings are dark too.
+
+### Changes
+- The first screen is Chinese or English, and it takes effect at once. Each question goes on with one click, and you can always go back.
+- Coming back: choose an Obsidian vault, a folder or GitHub, see what each backup holds, then restore. What's on this Mac now is saved first.
+- Fixed: after restoring a backup, history you had imported is no longer written into the days a second time.
+- The light look and its setting are gone. The picture files themselves don't change: a day's diagram copied elsewhere is still on white.
+- Agents shows only for people who have lately used Claude Code or Codex on this Mac, or who have Rosetta.
+
 ## 2.17 · 2026-12-23
 
 ### Highlights

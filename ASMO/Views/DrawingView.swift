@@ -181,7 +181,7 @@ enum DrawingPreviews {
             throw PageMarkdown.Failure(message: (answer?["error"] as? String) ?? "The drawing could not be shown.")
         }
         image.size = NSSize(width: CGFloat(rep.pixelsWide) / 2, height: CGFloat(rep.pixelsHigh) / 2)
-        return image
+        return PictureLook.dark(image)
     }
 }
 #endif

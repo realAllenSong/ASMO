@@ -11,16 +11,16 @@ caches="$HOME/Library/Caches/com.realallensong.asmo"
 asmo=".build/release/asmo"
 swift build -c release --product asmo > /dev/null
 
-/usr/bin/pkill -f "Debug/ASMO.app" 2>/dev/null || true
-sleep 0.7
-/usr/bin/open -g -n --env ASMO_TEST_STORE=demo "$app" --args -AppleLanguages "(en)" -desktopAppearance light
+/usr/bin/open -g -n --env ASMO_TEST_STORE=demo "$app" --args -AppleLanguages "(en)"
 sleep 4
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$app" || true
+# Quit at the end by its own number: never another copy.
+pid=$(pgrep -n -f "$app/Contents/MacOS/ASMO")
 # The days, whatever was showing when the app was last left (notes, a note).
 printf 'note:days' > "$caches/asmo-nav.txt"; sleep 1.5
 
-# Each frame from the same place: today's heading at the top of the window.
-snap() { printf 'ed:scrollto:· Today' > "$caches/asmo-nav.txt"; sleep 1; script/snapshot.sh "$work/$1.png"; }
+# Each frame from the same place: today at the top of the window.
+snap() { printf 'note:days' > "$caches/asmo-nav.txt"; sleep 1; script/snapshot.sh "$work/$1.png"; }
 
 # Start from the demo store's own items: what an earlier clip added is taken out first.
 for title in "Run" "Call with Li about the lease"; do
@@ -65,7 +65,7 @@ W_CHAT = 500
 mono = ImageFont.truetype("/System/Library/Fonts/SFNSMono.ttf", 17)
 sans = ImageFont.truetype("/System/Library/Fonts/SFNS.ttf", 19)
 small = ImageFont.truetype("/System/Library/Fonts/SFNS.ttf", 15)
-INK, QUIET, ACCENT, BG, CARD = (32, 30, 28), (120, 116, 110), (120, 84, 214), (246, 244, 239), (255, 255, 255)
+INK, QUIET, ACCENT, BG, CARD = (243, 239, 233), (182, 174, 165), (229, 101, 74), (28, 26, 24), (44, 41, 39)
 prompt = ("I'm running from 9 to 10 tonight, and tomorrow at 3 I have a call with Li "
           "about the lease. Put my lease questions on tomorrow's page.")
 steps = [
@@ -91,7 +91,7 @@ def chat(typed, shown, done):
     y = 64
     lines = wrap(prompt[:typed], sans, W_CHAT - 92)
     box = 22 + 28 * len(lines)
-    d.rounded_rectangle((28, y, W_CHAT - 28, y + box), 12, fill=CARD, outline=(226, 222, 214))
+    d.rounded_rectangle((28, y, W_CHAT - 28, y + box), 12, fill=CARD, outline=(60, 56, 53))
     for n, line in enumerate(lines):
         d.text((46, y + 12 + 28 * n), line, font=sans, fill=INK)
     y += box + 26
@@ -126,7 +126,7 @@ frame(len(prompt), 3, True, 3, 3600)
 
 listing = []
 for n, (image, ms) in enumerate(frames):
-    image = image.resize((1600, round(image.height * 1600 / image.width)), Image.LANCZOS)
+    image = image.resize((1600, round(image.height * 800 / image.width) * 2), Image.LANCZOS)  # (video needs even sides)
     image.save(f"{work}/f{n:03d}.png")
     listing.append(f"file '{work}/f{n:03d}.png'\nduration {ms / 1000}")
 listing.append(f"file '{work}/f{len(frames) - 1:03d}.png'")
@@ -139,7 +139,7 @@ subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "concat", "-safe", "
                 "-vf", "fps=30,format=yuv420p", "-c:v", "libx264", "-crf", "24", "-preset", "slow", "-movflags", "+faststart",
                 out.replace(".gif", ".mp4")], check=True)
 PY
-/usr/bin/pkill -f "Debug/ASMO.app" 2>/dev/null || true
+kill "$pid" 2>/dev/null || true
 
 mv assets/demo.mp4 docs/assets/
 ls -la assets/demo.gif docs/assets/demo.mp4

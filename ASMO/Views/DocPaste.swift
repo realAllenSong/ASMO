@@ -218,6 +218,7 @@ enum DocPaste {
             let identity = storage.attributes(at: placed.location, effectiveRange: nil)
                 .filter { $0.key == .asmoLine || $0.key == .asmoKind }
             if view.shouldChangeText(in: placed, replacementString: page.string) {
+                PictureLook.darkenDiagrams(in: page)
                 storage.replaceCharacters(in: placed, with: page)
                 let words = page.string.trimmingCharacters(in: .newlines)
                 if !identity.isEmpty, !words.isEmpty, !words.contains("\n") {

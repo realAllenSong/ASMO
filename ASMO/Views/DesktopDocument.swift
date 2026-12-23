@@ -1285,7 +1285,10 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
                 }
                 Self.neutralizeInk(note, ink: ink, quiet: quiet)
                 let dark = theme.dark
-                MainActor.assumeIsolated { DocPaste.redrawCards(in: note, dark: dark) }
+                MainActor.assumeIsolated {
+                    DocPaste.redrawCards(in: note, dark: dark)
+                    PictureLook.darkenDiagrams(in: note)
+                }
                 note.enumerateAttribute(.foregroundColor, in: NSRange(location: 0, length: note.length)) { value, range, _ in
                     if value == nil { note.addAttribute(.foregroundColor, value: ink, range: range) }
                 }

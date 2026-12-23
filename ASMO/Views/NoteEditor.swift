@@ -1728,7 +1728,7 @@ final class NoteTextView: NSTextView {
             NSGraphicsContext.saveGraphicsState()
             if picture.panel {
                 let card = NSBezierPath(roundedRect: frame, xRadius: 8, yRadius: 8)
-                NSColor.white.setFill(); card.fill()
+                PictureLook.paper.setFill(); card.fill()
                 card.addClip()
             }
             picture.image.draw(in: frame, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true,

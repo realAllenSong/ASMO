@@ -1,5 +1,18 @@
 [
   {
+    "version": "2.18",
+    "en": [
+      "The welcome asks your language, then whether you've used ASMO before: pick where to restore from, or set up step by step.",
+      "Set up as new by mistake? Settings can bring your earlier days back at any time.",
+      "One look, the dark one. Diagrams and drawings are dark too."
+    ],
+    "zh": [
+      "引导先问语言，再问你是不是老用户：老用户直接选从哪里找回，新用户一步步设置。",
+      "走了新用户的流程也没关系，设置里随时能把以前的内容找回来。",
+      "逐日只留一种外观：深色。流程图和手绘图也跟着变深。"
+    ]
+  },
+  {
     "version": "2.17",
     "en": [
       "Installing is a double-click: ASMO moves itself to Applications.",

@@ -49,15 +49,15 @@ The `asmo` command is the other way in. Any agent that can run a shell command (
   <br/><sub>A note: tables, callouts, formulas and diagrams drawn in place, all of it plain Markdown that Obsidian opens too.</sub>
 </p>
 
-## What's new in 2.17
+## What's new in 2.18
 
 - **Install with a double-click:** a disk image, and ASMO moves itself to Applications.
-- **A new welcome:** one thing a screen, calendars connected in place, and an example page you can edit at the end.
-- **Coming back:** the welcome finds your backup (Obsidian vault, any folder, GitHub) and puts everything back.
-- **Any MacBook, any window:** it works at half a screen and at every size.
+- **A new welcome:** your language first, then new or returning. New: calendars connected in place, and an example page you can edit at the end.
+- **Coming back:** pick where your backup is (Obsidian vault, any folder, GitHub) and everything returns, from the welcome or later from Settings.
+- **One look, the dark one:** diagrams and drawings included.
 - **长期目标 at the top of today (2.15):** your long-term goals and their steps above each day's to-dos, folded to one line or opened in even columns, written in place with a click.
 
-2.16 shows what's new after an update; 2.15 brought quiet background updates; 2.14 planner backups, restore on a new Mac and note tabs; 2.13 focus writing, private notes and ⌘F find. All changes: [CHANGELOG](CHANGELOG.md) · [Releases](https://github.com/realAllenSong/ASMO/releases)
+2.17 made the window work at half a screen and on every MacBook; 2.16 shows what's new after an update; 2.15 brought quiet background updates; 2.14 planner backups, restore on a new Mac and note tabs; 2.13 focus writing, private notes and ⌘F find. All changes: [CHANGELOG](CHANGELOG.md) · [Releases](https://github.com/realAllenSong/ASMO/releases)
 
 ## Features
 

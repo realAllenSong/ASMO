@@ -439,6 +439,8 @@ final class NotesLibrary: ObservableObject {
             words = words.replacingOccurrences(of: #"!\[\[[^\]]*\]\]|!\[[^\]]*\]\([^)]*\)"#, with: "", options: .regularExpression)
             words = words.replacingOccurrences(of: #"\[\[([^\]|#]*)(#[^\]|]*)?\|?([^\]]*)\]\]"#, with: "$1$3", options: .regularExpression)
             words = words.replacingOccurrences(of: #"\[([^\]]*)\]\([^)]*\)"#, with: "$1", options: .regularExpression)
+            // "> [!tip] Title": the kind of callout isn't part of what it says.
+            if line.kind == .quote { words = words.replacingOccurrences(of: #"^\s*>?\s*\[![^\]]+\][+-]?"#, with: "", options: .regularExpression) }
             words = words.replacingOccurrences(of: #"\*\*|__|~~|==|`"#, with: "", options: .regularExpression)
             words = words.trimmingCharacters(in: .whitespaces)
             if !words.isEmpty { lines.append(words) }

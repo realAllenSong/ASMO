@@ -347,7 +347,7 @@ enum PageMarkdown {
               let context = CGContext(data: nil, width: Int(size.width * scale), height: Int(size.height * scale), bitsPerComponent: 8,
                                       bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        // On white, so it reads the same in the light and the dark look.
+        // On white, as shared and as other apps show it; 逐日 turns it dark on screen (PictureLook).
         context.setFillColor(.white)
         context.fill(CGRect(x: 0, y: 0, width: size.width * scale, height: size.height * scale))
         context.scaleBy(x: scale, y: scale)
@@ -371,7 +371,7 @@ enum PageMarkdown {
         return (properties[kCGImagePropertyPNGDictionary] as? [CFString: Any])?[kCGImagePropertyPNGDescription] as? String
     }
 
-    private static func diagramSource(_ attachment: NSTextAttachment) -> String? {
+    static func diagramSource(_ attachment: NSTextAttachment) -> String? {
         guard let note = pictureNote(attachment), note.hasPrefix(diagramMark) else { return nil }
         return String(note.dropFirst(diagramMark.count))
     }
