@@ -628,7 +628,7 @@ enum Onboarding {
         let environment = ProcessInfo.processInfo.environment
         if environment["ASMO_TEST_FIRST"] != nil, environment["ASMO_TEST_STORE"] == "fresh",
            defaults.object(forKey: "restoreResume.fresh") == nil {  // (not when a restore has just reopened it)
-            for name in ["onboardingDone", "hiddenLines", "eventSources", "importantSources", "examplePage", "restoreSaid", "restoreResume"] {
+            for name in ["onboardingDone", "hiddenLines", "eventSources", "importantSources", "examplePage", "restoreSaid", "restoreResume", "archiveInPages"] {
                 defaults.removeObject(forKey: name + ".fresh")
             }
         }

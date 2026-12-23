@@ -5655,9 +5655,9 @@ struct PlannerView: View {
         #if os(macOS)
         // Imported history is stored once as each day's own page, like any saved document: nothing is parsed at
         // launch. Only a document imported since (not yet in the pages) is read, then written into its days.
-        let movedKey = "archiveInPages." + (ProcessInfo.processInfo.environment["ASMO_TEST_STORE"] ?? "main")
+        let movedKey = PlannerBackup.archivesInPagesKey
         var moved = Set(UserDefaults.standard.stringArray(forKey: movedKey) ?? [])
-        let fresh = archives.filter { !moved.contains($0.digest + ":" + String($0.defaultYear)) }
+        let fresh = archives.filter { !moved.contains(PlannerSnapshot.Archive.pageMark(digest: $0.digest, defaultYear: $0.defaultYear)) }
         guard !fresh.isEmpty else {
             if !archivedDays.isEmpty { archivedDays = [:]; ArchiveIndexCache.clear() }
             return
@@ -5677,7 +5677,7 @@ struct PlannerView: View {
         }.value
         guard !Task.isCancelled else { return }
         writeHistoryPages(parsed)
-        moved.formUnion(fresh.map { $0.digest + ":" + String($0.defaultYear) })
+        moved.formUnion(fresh.map { PlannerSnapshot.Archive.pageMark(digest: $0.digest, defaultYear: $0.defaultYear) })
         UserDefaults.standard.set(Array(moved), forKey: movedKey)
         archivedDays = [:]
         ArchiveIndexCache.clear()
@@ -5725,22 +5725,23 @@ struct PlannerView: View {
         let titles = Dictionary(grouping: tasks.filter { $0.schedule?.dayOnly.day != nil }) { $0.schedule!.dayOnly }
         let font = NSFont.systemFont(ofSize: 15)
         for (day, entries) in days {
+            let page = pages[day.key]
+            let old = page?.rtfd.flatMap { try? NSAttributedString(data: $0, options: [.documentType: NSAttributedString.DocumentType.rtfd], documentAttributes: nil) }
+            if old == nil, page?.rtfd?.isEmpty == false { continue }  // (a page that can't be read is left as it is)
+            let written = HistoryPage.lines(of: old?.string ?? "")
             var seen = Set((titles[day] ?? []).map { $0.title.trimmed })
             let text = NSMutableAttributedString()
             for item in entries where !item.entry.body.trimmed.isEmpty && !promoted.contains(item.entry.id) {
                 let entry = JournalArchiveText(edits[item.recordKey] ?? item.entry.body)
                 guard seen.insert(entry.text.trimmed).inserted else { continue }
-                for line in entry.text.components(separatedBy: .newlines).map(\.trimmed) where !line.isEmpty {
+                for line in HistoryPage.missingLines(of: entry.text, in: written) {
                     var attributes: [NSAttributedString.Key: Any] = [.font: font]
                     if entry.completed { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
                     text.append(NSAttributedString(string: line + "\n", attributes: attributes))
                 }
             }
             guard text.length > 0 else { continue }
-            let page = pages[day.key]
-            if let data = page?.rtfd, let old = try? NSAttributedString(data: data, options: [.documentType: NSAttributedString.DocumentType.rtfd], documentAttributes: nil) {
-                text.append(old)
-            }
+            if let old { text.append(old) }
             guard let data = try? text.data(from: NSRange(location: 0, length: text.length),
                                             documentAttributes: [.documentType: NSAttributedString.DocumentType.rtfd]) else { continue }
             if let page { page.rtfd = data; page.updatedAt = .now }

@@ -101,6 +101,10 @@ final class PlannerBackup: ObservableObject {
         }
     }
 
+    /// Which imported documents' history is in the pages. It is in the backup too: without it a restored planner
+    /// wrote all of it into the pages a second time.
+    static var archivesInPagesKey: String { "archiveInPages." + (ProcessInfo.processInfo.environment["ASMO_TEST_STORE"] ?? "main") }
+
     // MARK: Reading the planner
 
     static func snapshot(_ context: ModelContext) throws -> PlannerSnapshot {
@@ -115,6 +119,8 @@ final class PlannerBackup: ObservableObject {
         snapshot.archives = try context.fetch(FetchDescriptor<ArchiveDocument>()).map {
             .init(digest: $0.digest, title: $0.title, raw: $0.raw, defaultYear: $0.defaultYear, addedAt: $0.addedAt)
         }
+        let marks = Set(snapshot.archives.map(\.pageMark))
+        snapshot.archivesInPages = (UserDefaults.standard.stringArray(forKey: archivesInPagesKey) ?? []).filter(marks.contains).sorted()
         snapshot.journalEdits = try context.fetch(FetchDescriptor<JournalArchiveEdit>()).map {
             .init(recordKey: $0.recordKey, body: $0.body, updatedAt: $0.updatedAt)
         }
@@ -344,6 +350,7 @@ final class PlannerBackup: ObservableObject {
             context.insert(page)
         }
         try context.save()
+        UserDefaults.standard.set(snapshot.historyAlreadyInPages, forKey: archivesInPagesKey)
         return snapshot
     }
 }

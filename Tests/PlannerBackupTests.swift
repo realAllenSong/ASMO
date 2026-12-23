@@ -44,6 +44,35 @@ struct PlannerBackupTests {
         #expect(!snapshot.isEmpty)
     }
 
+    /// A restored planner used to write its imported history into the pages a second time.
+    @Test func restoredHistoryIsNotWrittenAgain() throws {
+        var snapshot = sample()
+        snapshot.archives = [.init(digest: "d1", title: "旧日程", raw: "…", defaultYear: 2024, addedAt: .init(timeIntervalSince1970: 1)),
+                             .init(digest: "d2", title: "刚导入", raw: "…", defaultYear: 2025, addedAt: .init(timeIntervalSince1970: 2))]
+        // A backup from before 2.17.1 doesn't say: its pages have it.
+        #expect(snapshot.historyAlreadyInPages == ["d1:2024", "d2:2025"])
+        var old = try #require(JSONSerialization.jsonObject(with: PlannerSnapshot.encoder().encode(snapshot)) as? [String: Any])
+        old["archivesInPages"] = nil
+        let back = try PlannerSnapshot.decoder().decode(PlannerSnapshot.self, from: JSONSerialization.data(withJSONObject: old))
+        #expect(back.historyAlreadyInPages.count == 2)
+        // One that says is taken at its word: a document imported just before the backup still gets written.
+        snapshot.archivesInPages = ["d1:2024"]
+        let said = try PlannerSnapshot.decoder().decode(PlannerSnapshot.self, from: PlannerSnapshot.encoder().encode(snapshot))
+        #expect(said.historyAlreadyInPages == ["d1:2024"])
+        // No pages at all: nothing has been written yet.
+        snapshot.archivesInPages = nil
+        snapshot.pages = []
+        #expect(snapshot.historyAlreadyInPages.isEmpty)
+    }
+
+    @Test func writingHistoryTwiceChangesNothing() {
+        let entry = "跑步 5 公里\n  买菜  \n\n"
+        let first = HistoryPage.missingLines(of: entry, in: HistoryPage.lines(of: "自己写的一行\n"))
+        #expect(first == ["跑步 5 公里", "买菜"])
+        let page = first.joined(separator: "\n") + "\n自己写的一行\n"
+        #expect(HistoryPage.missingLines(of: entry, in: HistoryPage.lines(of: page)).isEmpty)
+    }
+
     @Test func findsTheNewestBackupInANotesFolder() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("asmo-backup-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }

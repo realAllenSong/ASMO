@@ -13,6 +13,9 @@ public struct PlannerSnapshot: Codable, Equatable, Sendable {
     public var tasks: [Task] = []
     public var dayNotes: [DayNote] = []
     public var archives: [Archive] = []
+    /// The imported documents (`Archive.pageMark`) whose history is written in the pages already. Nil in a backup from
+    /// before 2.17.1, which didn't say.
+    public var archivesInPages: [String]?
     public var journalEdits: [JournalEdit] = []
     public var receipts: [String] = []
     public var dates: [ImportantDate] = []
@@ -24,6 +27,12 @@ public struct PlannerSnapshot: Codable, Equatable, Sendable {
     public init(exportedAt: Date, device: String) {
         self.exportedAt = exportedAt
         self.device = device
+    }
+
+    /// The documents whose history must not be written into the pages again after this is restored. A backup that
+    /// doesn't say was made by a Mac, which writes the history in as soon as a document is imported.
+    public var historyAlreadyInPages: [String] {
+        archivesInPages ?? (pages.contains(where: \.hasFile) ? archives.map(\.pageMark) : [])
     }
 
     public struct Task: Codable, Equatable, Sendable {
@@ -72,6 +81,8 @@ public struct PlannerSnapshot: Codable, Equatable, Sendable {
         public init(digest: String, title: String, raw: String, defaultYear: Int, addedAt: Date) {
             self.digest = digest; self.title = title; self.raw = raw; self.defaultYear = defaultYear; self.addedAt = addedAt
         }
+        public var pageMark: String { Self.pageMark(digest: digest, defaultYear: defaultYear) }
+        public static func pageMark(digest: String, defaultYear: Int) -> String { digest + ":" + String(defaultYear) }
     }
 
     public struct JournalEdit: Codable, Equatable, Sendable {
