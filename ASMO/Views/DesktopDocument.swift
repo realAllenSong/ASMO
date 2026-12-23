@@ -205,11 +205,13 @@ extension NSAttributedString.Key {
     static let asmoHeld = NSAttributedString.Key("asmo.held")
 }
 
+#if os(macOS)
 extension NSPasteboard.PasteboardType {
     /// Lines copied from the days as the list they are ("- " items, a tab for each level), for pasting into a
     /// note (长期目标 written in place) as a list, not as bare words.
     static let asmoOutline = NSPasteboard.PasteboardType("com.realallensong.asmo.outline")
 }
+#endif
 
 // MARK: View
 
