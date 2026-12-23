@@ -71,6 +71,24 @@ final class NotesLibrary: ObservableObject {
         return ObsidianList.paths(data).map { URL(fileURLWithPath: $0, isDirectory: true) }
     }
 
+    /// The old guess, only for someone who used 逐日 before the welcome existed and never chose a folder:
+    /// Obsidian vaults on this Mac: on the Desktop, in Documents (and one level below) and in Obsidian's iCloud folder.
+    nonisolated static func vaults() -> [URL] {
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let places = ["Desktop", "Documents", "Library/Mobile Documents/iCloud~md~obsidian/Documents"].map { home.appendingPathComponent($0) }
+        var found: [URL] = []
+        func look(in folder: URL, depth: Int) {
+            let children = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey],
+                                                                         options: [.skipsHiddenFiles])) ?? []
+            for child in children where (try? child.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
+                if FileManager.default.fileExists(atPath: child.appendingPathComponent(".obsidian").path) { found.append(child) }
+                else if depth > 0 { look(in: child, depth: depth - 1) }
+            }
+        }
+        for place in places { look(in: place, depth: place.lastPathComponent == "Desktop" ? 0 : 1) }
+        return found
+    }
+
     func choose(_ folder: URL) {
         if ProcessInfo.processInfo.environment["ASMO_TEST_STORE"] == nil { UserDefaults.standard.set(folder.path, forKey: Self.folderKey) }
         root = folder
