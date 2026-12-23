@@ -29,11 +29,22 @@
       })
       .catch(function () { clearTimeout(timer); return null; });
   }
-  (function next(i) {
-    if (i >= order.length) return;
-    get(order[i]).then(function (url) {
-      if (!url) return next(i + 1);
-      document.querySelectorAll("a[data-dl]").forEach(function (a) { a.href = url; });
+  function first(i) {
+    return i >= order.length ? Promise.resolve(null) : get(order[i]).then(function (url) { return url || first(i + 1); });
+  }
+  var links = document.querySelectorAll("a[data-dl]");
+  var found = first(0).then(function (url) {
+    if (url) links.forEach(function (a) { a.href = url; });
+    return url;
+  });
+  // Clicked before the file is known: the click waits for it and downloads, it never lands on the releases page
+  // unless no mirror answers.
+  links.forEach(function (a) {
+    a.addEventListener("click", function (e) {
+      if (/\.(dmg|zip)$/.test(a.href) || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      e.preventDefault();
+      a.setAttribute("aria-busy", "true");
+      found.then(function (url) { a.removeAttribute("aria-busy"); location.href = url || a.href; });
     });
-  })(0);
+  });
 })();
