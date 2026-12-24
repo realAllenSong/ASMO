@@ -57,11 +57,14 @@
       "description": "A free, open-source planner for macOS, written like a document, that syncs both ways with Apple Calendar and Reminders and that coding agents can read and change through the asmo command line and an MCP server.",
       "featureList": [
         "A page for every day in one document",
-        "Two-way sync with Apple Calendar and Reminders",
+        "Two-way sync with Apple Calendar and Reminders, one reminder per to-do",
+        "Reads times as they are written, in Chinese and English",
         "Markdown notes; opens an Obsidian vault",
         "Command line and MCP server for Claude Code, Codex and Claude",
+        "Undo for changes made by agents",
         "Chinese lunar dates, each in its own time zone",
-        "Undo for changes made by agents"
+        "Backup beside the notes; restore on a new Mac",
+        "Updates that go back by themselves when the new version fails to open"
       ],
       "url": "https://asmo.entropinia.com/",
       "image": "https://asmo.entropinia.com/assets/og.png",
@@ -125,6 +128,22 @@
         },
         {
           "@type": "Question",
+          "name": "Can I keep using Obsidian?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes. Point ASMO at your vault and both apps edit the same Markdown files. Drawings are saved the way Obsidian's Excalidraw plugin saves them, so they open on both sides."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "What does ASMO leave out?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "An iPhone app to download, Windows and Android, shared lists, time tracking, dragging blocks on a timeline, weekly and monthly notes, and a light theme."
+          }
+        },
+        {
+          "@type": "Question",
           "name": "How does it update?",
           "acceptedAnswer": {
             "@type": "Answer",
@@ -136,7 +155,7 @@
           "name": "Which Macs are supported?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Apple silicon Macs with macOS 15 or later. On the iPhone, your items are in Calendar and Reminders; an iPhone app builds from the same source but doesn't sync directly yet."
+            "text": "Apple silicon Macs with macOS 15 or later. There is no iPhone app to download: on the phone, your items are in Apple's own Calendar and Reminders."
           }
         }
       ]
@@ -221,6 +240,10 @@
     h2 { font: 700 clamp(28px, 3.6vw, 42px)/1.12 var(--sans); letter-spacing: -0.02em; margin: 10px 0 16px; max-width: 22ch; }
     .sec > .wrap > p { color: var(--t2); max-width: 64ch; font-size: 17px; }
     .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 36px; }
+    h1 span, h1 em, h2 { text-wrap: balance; }
+    .sec > .wrap > p.fine { font-size: 13px; color: var(--t3); }
+    .grp { font-size: 20px; margin-top: 44px; }
+    .grp + .grid { margin-top: 16px; }
     .grid.two { grid-template-columns: 1fr 1fr; }
     @media (max-width: 900px) { .grid, .grid.two { grid-template-columns: 1fr; } }
     .card { background: var(--card); border: 1px solid var(--line-1); border-radius: 12px; padding: 22px; }
@@ -236,6 +259,15 @@
     .list li { padding-left: 22px; position: relative; color: var(--t2); }
     .list li::before { content: ""; position: absolute; left: 4px; top: 10px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
     .list b { color: var(--ink); }
+
+    .tbl { overflow-x: auto; margin: 32px 0 12px; border: 1px solid var(--line-1); border-radius: 12px; background: var(--card); }
+    table { border-collapse: collapse; width: 100%; min-width: 860px; font-size: 15px; line-height: 1.5; }
+    th, td { text-align: left; vertical-align: top; padding: 14px 16px; border-bottom: 1px solid var(--line-1); width: 21%; }
+    th:first-child { width: 16%; }
+    td { color: var(--t2); }
+    td.me { color: var(--ink); }
+    .me { background: var(--accent-soft); }
+    tbody tr:last-child > * { border-bottom: 0; }
 
     details { background: var(--card); border: 1px solid var(--line-1); border-radius: 12px; padding: 16px 20px; }
     details + details { margin-top: 10px; }
@@ -266,10 +298,10 @@
     <div class="wrap nav-in">
       <a class="brand" href="#top"><img src="assets/icon.png" alt="" /><span>ASMO <small>逐日</small></span></a>
       <nav class="links" aria-label="Sections">
+        <a href="#details" data-i18n="nav.details">Details</a>
         <a href="#agents" data-i18n="nav.agents">Agents</a>
-        <a href="#pages" data-i18n="nav.pages">Pages</a>
         <a href="#calendar" data-i18n="nav.calendar">By hand</a>
-        <a href="#install" data-i18n="nav.install">Install</a>
+        <a href="#compare" data-i18n="nav.compare">Compare</a>
         <a href="#faq" data-i18n="nav.faq">FAQ</a>
       </nav>
       <div class="nav-r">
@@ -287,9 +319,9 @@
   <main>
     <section class="hero wrap">
       <p class="eyebrow"><i aria-hidden="true"></i><span data-i18n="hero.eyebrow">Free · Open source · For Claude Code, Codex and MCP</span></p>
-      <h1><span data-i18n="hero.h1a">Tell your agent your day.</span><em data-i18n="hero.h1b">It lands in your calendar.</em></h1>
+      <h1><span data-i18n="hero.h1a">Write your day down.</span><em data-i18n="hero.h1b">Your phone and agents keep up.</em></h1>
       <div class="hero-row">
-        <p class="lede" data-i18n="hero.lede">ASMO is a planner for macOS that you write like a document: one long page of days, where finished lines become to-dos. They go to Apple Calendar and Reminders, and from there to your phone. Claude Code, Codex or any MCP app can read your days and change them too. The app runs no model of its own.</p>
+        <p class="lede" data-i18n="hero.lede">ASMO is a planner for macOS that you write like a document: one long page, a day after another. A line with a time becomes an event in Apple Calendar, any other line a reminder. Check it off on your phone and the page follows. Claude Code, Codex and any MCP app can read and change the same days, and you can undo what they did. No account, and no model inside the app.</p>
         <div class="cta">
           <div class="cta-btns">
             <a class="btn btn-ink" href="https://github.com/realAllenSong/ASMO/releases/latest" rel="noopener" data-dl data-i18n="hero.cta1">Download for macOS</a>
@@ -304,14 +336,46 @@
       </figure>
     </section>
 
+    <section class="sec" id="details">
+      <div class="wrap">
+        <p class="kicker" data-i18n="dt.kicker">The details</p>
+        <h2 data-i18n="dt.h2">The small things, thought through.</h2>
+        <p data-i18n="dt.p">You open a planner every day, so small mistakes add up: the wrong nine thirty, one errand reminding you seven times, a birthday you catch half a day late. Here is what ASMO does about them.</p>
+        <h3 class="grp" data-i18n="dt.g1">When you write</h3>
+        <div class="grid">
+          <div class="card"><span class="step" data-i18n="dw.c1s">9:30-10 read</span><h3 data-i18n="dw.c1h">It knows which nine thirty you mean</h3><p data-i18n="dw.c1p">Written at seven in the evening, this line goes in at 21:30. Written at eight in the morning, it means 9:30. “Buy 3 apples” and “chapters 2&#8209;3” are not times. The tests hold 85 lines like these, in Chinese and English.</p></div>
+          <div class="card"><span class="step" data-i18n="dw.c2s">⌘Z</span><h3 data-i18n="dw.c2h">Only a time can move a line</h3><p data-i18n="dw.c2p">Lines with a time stand first, in order. Everything else stays where you put it, in your words. Change the time and the line moves; undo works like in any editor.</p></div>
+          <div class="card"><span class="step" data-i18n="dw.c3s">er dian ban</span><h3 data-i18n="dw.c3h">Chinese input is left alone</h3><p data-i18n="dw.c3p">While you are still choosing characters, the page puts off its redraws, and an agent's change waits its turn. Half-typed pinyin stays where it is.</p></div>
+        </div>
+        <h3 class="grp" data-i18n="dt.g2">On your phone</h3>
+        <div class="grid">
+          <div class="card"><span class="step" data-i18n="dp.c1s">1 to-do, 1 reminder</span><h3 data-i18n="dp.c1h">The phone shows each thing once</h3><p data-i18n="dp.c1p">A to-do you didn't get to moves on to today and takes its reminder with it, so old copies don't pile up. An appointment whose time has passed stays on its day.</p></div>
+          <div class="card"><span class="step" data-i18n="dp.c2s">2-3pm lunch with Mei</span><h3 data-i18n="dp.c2h">Reminders understands you too</h3><p data-i18n="dp.c2p">Type that line into the 逐日 list on your phone and it arrives as an event from 14:00 to 15:00. A tick made there counts here, even if the day has turned over in between.</p></div>
+          <div class="card"><span class="step" data-i18n="dp.c3s">逐日</span><h3 data-i18n="dp.c3h">It removes only what it wrote</h3><p data-i18n="dp.c3p">ASMO keeps to a calendar and a list of its own. Your other calendars are left alone, and a fresh install can't empty the ones you have.</p></div>
+        </div>
+        <h3 class="grp" data-i18n="dt.g3">With family and agents</h3>
+        <div class="grid">
+          <div class="card"><span class="step" data-i18n="do.c1s">22nd there, 21st here</span><h3 data-i18n="do.c1h">Birthdays start where the person lives</h3><p data-i18n="do.c1p">A birthday in China on the 22nd shows up in New York at 11:00 on the 21st, the moment the day begins there. Chinese lunar birthdays come back on the right date each year.</p></div>
+          <div class="card"><span class="step" data-i18n="do.c2s">you + agent + Git</span><h3 data-i18n="do.c2h">One note, several hands</h3><p data-i18n="do.c2p">When you and an agent change the same note, the lines are joined and both are kept, yours first. The agent's edit appears in the note you have open.</p></div>
+          <div class="card"><span class="step" data-i18n="do.c3s">private: true</span><h3 data-i18n="do.c3h">Private notes ask first</h3><p data-i18n="do.c3p">An agent that asks ASMO for a private note needs your yes, which lasts half an hour. Search hides those lines from it. (An agent allowed to open the folder itself can still read the file.)</p></div>
+        </div>
+        <h3 class="grp" data-i18n="dt.g4">When something goes wrong</h3>
+        <div class="grid">
+          <div class="card"><span class="step" data-i18n="dg.c1s">asmo undo</span><h3 data-i18n="dg.c1h">Take back what an agent did</h3><p data-i18n="dg.c1p">The last change, then the one before it, up to a hundred, until ASMO restarts.</p></div>
+          <div class="card"><span class="step" data-i18n="dg.c2s">90 seconds</span><h3 data-i18n="dg.c2h">A bad update undoes itself</h3><p data-i18n="dg.c2p">After Restart to Update, the new version has 90 seconds to open properly. If it doesn't, the old one comes back by itself and that version isn't offered again.</p></div>
+          <div class="card"><span class="step" data-i18n="dg.c3s">Half a minute</span><h3 data-i18n="dg.c3h">A new Mac picks up where you were</h3><p data-i18n="dg.c3p">Your days are backed up beside your notes about half a minute after a change. Choose that folder on a new Mac, or your private GitHub repository, and they are back.</p></div>
+        </div>
+      </div>
+    </section>
+
     <section class="sec" id="agents">
       <div class="wrap">
         <p class="kicker" data-i18n="ag.kicker">For agents</p>
         <h2 data-i18n="ag.h2">Your agent does the thinking. ASMO keeps the days.</h2>
-        <p data-i18n="ag.p">Coding agents already understand what you mean. ASMO gives them a place to put it: a command line for agents with a shell, and an MCP server for apps without one. Dates and times arrive as fields, so nothing is guessed, and every change can be undone.</p>
+        <p data-i18n="ag.p">Coding agents already understand what you mean. ASMO gives them a place to put it: a command line for agents with a shell, and an MCP server with 36 tools for apps without one. Dates and times arrive as fields, so nothing is guessed, and every change can be undone.</p>
         <div class="grid">
           <div class="card"><span class="step">asmo + skill</span><h3 data-i18n="ag.c1h">Claude Code and Codex</h3><p data-i18n="ag.c1p">A skill teaches them the asmo command. Open a session in any folder and say what your day looks like.</p></div>
-          <div class="card"><span class="step">asmo mcp</span><h3 data-i18n="ag.c2h">The Claude desktop app</h3><p data-i18n="ag.c2p">The same abilities as MCP tools: read a day, add tasks, write a page, undo. Registered for you by asmo setup.</p></div>
+          <div class="card"><span class="step">asmo mcp</span><h3 data-i18n="ag.c2h">The Claude desktop app</h3><p data-i18n="ag.c2p">The same abilities as MCP tools: read a day, add tasks, write a page, undo. ASMO registers them the first time it opens.</p></div>
           <div class="card"><span class="step">live</span><h3 data-i18n="ag.c3h">Changes show as they happen</h3><p data-i18n="ag.c3p">The app is the only writer of its data. An open calendar or page redraws the moment the agent writes.</p></div>
         </div>
         <p style="margin-top:28px" data-i18n="ag.tab"><b>What agents are doing has a tab of its own (⌘3).</b> One sentence of who is at work, a breathing dot for each session, and a button that opens that very session in the Claude app, the Codex app or its terminal. What a session left for you is a plain line under it, and fades away once it's done. No counts, nothing to tick. Your days stay yours: nothing an agent generates is put on them.</p>
@@ -352,18 +416,39 @@ MD</pre>
       <div class="wrap">
         <p class="kicker" data-i18n="ca.kicker">By hand, too</p>
         <h2 data-i18n="ca.h2">Write your days like a document.</h2>
-        <p data-i18n="ca.p">Without an agent, ASMO is one long page of days, laid out like a journal: the date in the margin, the day beside it. A line with a bullet is a to-do, a line with a time is on your schedule, everything else is notes.</p>
+        <p data-i18n="ca.p">Without an agent, ASMO is one long page of days, laid out like a journal: the date in the margin, the day beside it. Every line is a to-do, a line with a time is on your schedule, headings and quotes are notes.</p>
         <div class="grid">
-          <div class="card"><h3 data-i18n="ca.c1h">Only times move</h3><p data-i18n="ca.c1p">Every line is a bullet, nested with Tab, kept as you wrote it. Timed items go first in time order, the time read however you wrote it: 2-3点, 二到三点, 2pm-3pm. Strike a line or click its bullet to check it off.</p></div>
-          <div class="card"><h3 data-i18n="ca.c4h">Calendar and Reminders, both ways</h3><p data-i18n="ca.c4p">From today on, timed items become events and the rest become reminders, in iCloud and on your phone. Changes made there come back within seconds, new ones included. Each to-do has one reminder, which moves with it.</p></div>
-          <div class="card"><h3 data-i18n="ca.c2h">Repeats with one button</h3><p data-i18n="ca.c2p">Daily, weekdays, weekly on that day or monthly on that date, with no syntax to learn. Each day's one is in Reminders too, to check off on the phone.</p></div>
-          <div class="card"><h3 data-i18n="ca.c3h">Months in a sidebar</h3><p data-i18n="ca.c3p">Jump to any month from the contents, two years ahead included. Birthdays return every year, Gregorian or lunar, at the moment the day begins in their time zone.</p></div>
-          <div class="card"><h3 data-i18n="ca.c7h">Notes beside the days</h3><p data-i18n="ca.c7p">A folder of Markdown notes with a home page of what to go on with and what you wrote before. Headings from the toolbar, tables, callouts, formulas, diagrams, Excalidraw drawings and [[links]], drawn in place. Type # in a day to join a line to a note, opened right there. An Obsidian vault works as it is, and syncs through Git.</p></div>
+          <div class="card"><h3 data-i18n="ca.c1h">Long-term goals, above today</h3><p data-i18n="ca.c1p">Your goals and their next steps sit on top of today's list, folded to one line or open in columns. Click to edit.</p></div>
+          <div class="card"><h3 data-i18n="ca.c4h">Calendar and Reminders, both ways</h3><p data-i18n="ca.c4p">From today on, items with a time are events and the rest are reminders, in iCloud and on your phone. What you change or add there comes back.</p></div>
+          <div class="card"><h3 data-i18n="ca.c2h">Repeats with one button</h3><p data-i18n="ca.c2p">Daily, weekdays, weekly on that day or monthly on that date, with no syntax to learn. Skip one day without stopping the rest.</p></div>
+          <div class="card"><h3 data-i18n="ca.c7h">Notes beside the days</h3><p data-i18n="ca.c7p">A folder of Markdown notes, with tables, callouts, formulas, diagrams and Excalidraw drawings shown in place. Type # in a day to join a line to a note.</p></div>
+          <div class="card"><h3 data-i18n="ca.c8h">Your Obsidian vault, as it is</h3><p data-i18n="ca.c8p">ASMO edits the same files, so you can use both. It also imports from Notion, Apple Notes and Evernote, and leaves the originals alone.</p></div>
+          <div class="card"><h3 data-i18n="ca.c9h">Git sync that stays careful</h3><p data-i18n="ca.c9p">A notes folder that is a Git repository is pulled every ten minutes and pushed two minutes after you write. A pull that would conflict is called off, so no note is left half merged.</p></div>
+          <div class="card"><h3 data-i18n="ca.c3h">Find any day or line</h3><p data-i18n="ca.c3p">Months are listed in a sidebar, two years ahead included. ⌘P searches notes and days together and opens the line itself.</p></div>
           <div class="card"><h3 data-i18n="ca.c5h">English and Chinese</h3><p data-i18n="ca.c5p">The interface follows your Mac, or pick a language in Settings. What you write stays exactly as you wrote it.</p></div>
-          <div class="card"><h3 data-i18n="ca.c6h">Yours</h3><p data-i18n="ca.c6p">Your data is a local file on your Mac. No account and no server of ASMO's own; your other devices are reached through your own iCloud.</p></div>
+          <div class="card"><h3 data-i18n="ca.c6h">Yours</h3><p data-i18n="ca.c6p">Your days are a local file and your notes are plain Markdown. No account and no server of ASMO's own; your other devices are reached through your own iCloud.</p></div>
         </div>
         <img class="shot" src="assets/notes-home.png" width="1600" height="1011" loading="lazy" alt="The notes' home page: a search box for notes and days, the notes to go on with, a few lines from older notes, and every folder" />
         <img class="shot" src="assets/notes.png" width="1600" height="1011" loading="lazy" alt="A note with a callout, a table, formulas and a mermaid diagram drawn in place, its contents beside the text" />
+      </div>
+    </section>
+
+    <section class="sec" id="compare">
+      <div class="wrap">
+        <p class="kicker" data-i18n="cp.kicker">Compare</p>
+        <h2 data-i18n="cp.h2">Next to other planners.</h2>
+        <div class="tbl" tabindex="0"><table>
+          <thead><tr data-i18n="cp.head"><th></th><th class='me'>ASMO</th><th>NotePlan</th><th>Things 3</th><th>Todoist</th></tr></thead>
+          <tbody data-i18n="cp.rows"><tr><th scope='row'>Price</th><td class='me'>Free</td><td>$12 a month or $99 a year</td><td>$49.99 once for the Mac</td><td>Free plan; Pro from $5 a month</td></tr><tr><th scope='row'>Source code</th><td class='me'>Open, AGPL-3.0</td><td>Closed</td><td>Closed</td><td>Closed</td></tr><tr><th scope='row'>Calendar and Reminders</th><td class='me'>Every to-do, both ways: timed lines are events, the rest are reminders</td><td>Time blocks become events with Create Events; tasks you send to Reminders sync both ways</td><td>Shows your events; to-dos are not sent to Calendar</td><td>Connects to Google or Outlook Calendar</td></tr><tr><th scope='row'>Coding agents</th><td class='me'>A command line and an MCP server on your Mac, set up by the app</td><td>An MCP server on your Mac, plus a remote one</td><td>An MCP server on your Mac (beta), plus a cloud one that adds to-dos</td><td>An MCP server at Todoist, plus a command line</td></tr><tr><th scope='row'>On the phone</th><td class='me'>In Apple's Calendar and Reminders; no app of its own</td><td>iPhone and iPad apps, and the web</td><td>iPhone, iPad and Watch apps, sold separately</td><td>Apps for iPhone, Android and more</td></tr></tbody>
+        </table></div>
+        <p class="fine" data-i18n="cp.src">Checked on 24 December 2026 on each product's own pages. NotePlan: <a href='https://noteplan.co/pricing' rel='noopener'>price</a>, <a href='https://help.noteplan.co/article/282-reminder-task-sync' rel='noopener'>reminders</a>, <a href='https://help.noteplan.co/article/217-sync-timeblocks-with-your-calendar' rel='noopener'>events</a>, <a href='https://help.noteplan.co/article/277-how-to-install-the-noteplan-mcp-server' rel='noopener'>MCP</a>. Things: <a href='https://apps.apple.com/us/app/things-3/id904280696?mt=12' rel='noopener'>price and apps</a>, <a href='https://culturedcode.com/things/support/articles/2803583/' rel='noopener'>calendar</a>, <a href='https://culturedcode.com/things/support/articles/8842121/' rel='noopener'>MCP</a>. Todoist: <a href='https://www.todoist.com/pricing' rel='noopener'>price</a>, <a href='https://www.todoist.com/help/articles/use-the-calendar-integration-rCqwLCt3G' rel='noopener'>calendar</a>, <a href='https://www.todoist.com/help/todoist/todoist-and-ai/use-todoist-in-claude-code-b1USJ4HB3' rel='noopener'>MCP</a>, <a href='https://www.todoist.com/downloads' rel='noopener'>apps</a>.</p>
+        <h3 class="grp" data-i18n="cp.else">Pick another app if</h3>
+        <ul class="list" style="margin-top:16px">
+          <li data-i18n="cp.e1"><b>you want a full app on the iPhone or iPad.</b> NotePlan and Things have one.</li>
+          <li data-i18n="cp.e2"><b>you also use Windows or Android.</b> Todoist runs on both. ASMO is Mac only.</li>
+          <li data-i18n="cp.e3"><b>you plan by dragging blocks on a timeline, or by week and month.</b> NotePlan does both.</li>
+          <li data-i18n="cp.e4"><b>you share lists with a team, or track your hours.</b> ASMO does neither.</li>
+        </ul>
       </div>
     </section>
 
@@ -388,8 +473,10 @@ MD</pre>
           <details><summary data-i18n="fq.q2">Does the app use AI?</summary><p data-i18n="fq.a2">No model runs inside ASMO. The agent you already use does the understanding; ASMO stores exactly what it is told. Lines you write by hand are turned into dated items by date-and-time rules.</p></details>
           <details><summary data-i18n="fq.q3">What does my agent send, and to whom?</summary><p data-i18n="fq.a3">ASMO only receives commands on your Mac. What your agent sends to its own provider is between you and that agent.</p></details>
           <details><summary data-i18n="fq.q4">Can I undo what an agent did?</summary><p data-i18n="fq.a4">Yes. asmo undo (or the undo MCP tool) takes back the last change, and the ones before it, until the app is restarted.</p></details>
+          <details><summary data-i18n="fq.q7">Can I keep using Obsidian?</summary><p data-i18n="fq.a7">Yes. Point ASMO at your vault and both apps edit the same Markdown files. Drawings are saved the way Obsidian's Excalidraw plugin saves them, so they open on both sides.</p></details>
+          <details><summary data-i18n="fq.q8">What does ASMO leave out?</summary><p data-i18n="fq.a8">An iPhone app to download, Windows and Android, shared lists, time tracking, dragging blocks on a timeline, weekly and monthly notes, and a light theme.</p></details>
           <details><summary data-i18n="fq.q6">How does it update?</summary><p data-i18n="fq.a6">ASMO checks for a new version shortly after it opens and every four hours: from our mirrors in mainland China, from GitHub Releases elsewhere, each the other's backup. A new version downloads in the background and is checked (the published SHA-256 and the same developer's signature); then Restart to Update appears. Your data is not touched.</p></details>
-          <details><summary data-i18n="fq.q5">Which Macs are supported?</summary><p data-i18n="fq.a5">Apple silicon Macs with macOS 15 or later. On the iPhone, your items are in Calendar and Reminders; an iPhone app builds from the same source but doesn't sync directly yet.</p></details>
+          <details><summary data-i18n="fq.q5">Which Macs are supported?</summary><p data-i18n="fq.a5">Apple silicon Macs with macOS 15 or later. There is no iPhone app to download: on the phone, your items are in Apple's own Calendar and Reminders.</p></details>
         </div>
       </div>
     </section>
@@ -428,45 +515,143 @@ MD</pre>
       "use strict";
 
       var ZH = {
-        "nav.agents": "Agent", "nav.pages": "页面", "nav.calendar": "手写", "nav.install": "安装", "nav.faq": "常见问题", "nav.dl": "下载",
+        "nav.details": "细节",
+        "nav.agents": "Agent",
+        "nav.calendar": "手写",
+        "nav.compare": "对比",
+        "nav.faq": "常见问题",
+        "nav.dl": "下载",
         "hero.eyebrow": "免费 · 开源 · 适用于 Claude Code、Codex 和 MCP",
-        "hero.h1a": "把今天告诉你的 agent，", "hero.h1b": "它就落进你的日历。",
-        "hero.lede": "逐日是一个像写文档一样用的 macOS 计划本：每一天排在同一页长文档里，写完的行变成待办，自动进 Apple 日历和提醒事项，手机上也能看到。Claude Code、Codex 或任何 MCP 应用也能读取和修改你的每一天。app 本身不运行任何模型。",
-        "hero.cta1": "下载 macOS 版", "hero.cta2": "查看源码",
+        "hero.h1a": "写下今天要做的事，",
+        "hero.h1b": "手机和 agent 都跟得上。",
+        "hero.lede": "逐日是一个像写文档一样用的 macOS 计划本：一页长文档，一天接着一天。写了时间的行进 Apple 日历，其余的进提醒事项；在手机上勾掉，这一页也跟着变。Claude Code、Codex 或任何 MCP 应用都能读写同样的每一天，改错了可以撤回。不用注册，app 里不跑任何模型。",
+        "hero.cta1": "下载 macOS 版",
+        "hero.cta2": "查看源码",
         "hero.fine": "免费，以 AGPL-3.0 协议开源。需要 Apple 芯片的 Mac，macOS 15 或更高版本。已签名并经过 Apple 公证。",
         "hero.cap": "左边的对话面板是为这段视频绘制的。右边的 app 画面是同样的命令执行时逐日的真实快照，内容为虚构。",
-        "ag.kicker": "给 agent 用", "ag.h2": "思考交给 agent，逐日负责记住每一天。",
-        "ag.p": "coding agent 本来就懂你的意思。逐日给它一个落地的地方：有 shell 的 agent 用命令行，没有 shell 的应用用 MCP 服务。日期和时间按字段传入，不靠猜；每一次修改都能撤销。",
-        "ag.c1h": "Claude Code 和 Codex", "ag.c1p": "一个 skill 教会它们使用 asmo 命令。在任意目录开一个会话，说出你今天的安排即可。",
-        "ag.c2h": "Claude 桌面版", "ag.c2p": "同样的能力以 MCP 工具提供：读取某天、添加事项、写页面、撤销。asmo setup 会帮你注册。",
-        "ag.c3h": "改动实时出现", "ag.c3p": "只有 app 写自己的数据。agent 一写入，打开着的日历或页面就会立刻刷新。",
-        "ag.tab": "<b>agent 在做什么，有自己的标签页（⌘3）。</b>一句话说谁在干活，每个会话前一个呼吸的小点，一个按钮直接打开那个会话（Claude 桌面版、Codex 桌面版或它的终端）。会话留给你的事就是它下面的一行字，做完了自己淡出。不数数，也不用打勾。你的日程只属于你：agent 生成的东西不会放进去。",
-        "pg.kicker": "每天的页面", "pg.h2": "用 Markdown 写笔记，保存成能继续编辑的页面。",
-        "pg.l1": "<b>用 Markdown 写。</b>标题、强调、链接、列表、勾选框、引用、表格和代码块，都会变成当天页面上的真实格式。",
-        "pg.l2": "<b>画图不需要模型。</b>mermaid 代码块由 app 自带的 mermaid 绘制，图表源码保存在图片里。",
-        "pg.l3": "<b>图片用路径或链接。</b>截图、照片和设计稿会按页面宽度缩放。",
-        "pg.l4": "<b>一次改一块。</b>agent 把页面读成 b1、b2……这样的块，可以只替换或删除其中一块。",
-        "ca.kicker": "也能手写", "ca.h2": "像写文档一样写每一天。", "ca.p": "不用 agent 时，逐日就是一页长长的文档，排成日记的样子：日期在左边，那天的事在旁边。带圆点的一行是待办，带时间的一行进日程，其余都是笔记。",
-        "ca.c1h": "只按时间排", "ca.c1p": "每一行都是圆点事项，Tab 缩进，照你写的保存。有时间的按时间排在前面，时间怎么写都认：2-3点、二到三点、2pm-3pm。划掉一行或点一下圆点就算完成。",
-        "ca.c2h": "一个按钮设重复", "ca.c2p": "每天、工作日、每周这一天或每月这一号，不用学任何语法。每天那一条也在提醒事项里，可以在手机上勾掉。",
-        "ca.c3h": "侧边栏按月跳转", "ca.c3p": "从目录跳到任何一个月，包括未来两年。生日每年自动出现，支持公历和农历，按对方时区那一天开始的时刻提醒。",
-        "ca.c4h": "日历和提醒事项，双向同步", "ca.c4p": "从今天起，有时间的事项是日历日程，其余是提醒事项，通过 iCloud 到你的手机。在那边的修改几秒内就回来，新建的也会。每条待办只有一条提醒，顺延时跟着走。",
-        "ca.c7h": "日程旁边就是笔记", "ca.c7p": "一个 Markdown 笔记文件夹，首页列出接着写的和以前写过的。工具栏设标题，表格、提示框、公式、图表、Excalidraw 画板和 [[链接]] 就地画出来。在日程里打 # 就能把一行连到笔记，就地打开。Obsidian 的笔记库直接能用，并通过 Git 同步。",
-        "ca.c5h": "中文和英文", "ca.c5p": "界面跟随系统，也可以在设置里选语言。你写的内容保持原样，不会被翻译。",
-        "ca.c6h": "数据是你的", "ca.c6p": "数据是你 Mac 上的一个本地文件。没有账号，逐日没有自己的服务器；到其他设备走的是你自己的 iCloud。",
-        "in.kicker": "安装", "in.h2": "下载、打开，然后直接说。",
-        "in.s1h": "下载", "in.s1p": "下载磁盘映像（国内走魔搭，其他地区走 dl.entropinia.com，GitHub Releases 作为备用）；或者运行 <code>brew install --cask realallensong/tap/asmo</code>。已经过 Apple 签名和公证。",
-        "in.s2h": "打开它", "in.s2p": "双击磁盘映像里的逐日，它会自己放进「应用程序」，再连好这台 Mac 上的 Claude Code、Codex 和 Claude 桌面版；设置里能看到连接状态。",
-        "in.s3h": "跟 agent 说", "in.s3p": "开一个新会话，说出你今天的安排。新版本点一下就能装：逐日会自己检查更新。",
-        "fq.kicker": "常见问题", "fq.h2": "直接回答。",
-        "fq.q1": "免费吗？", "fq.a1": "免费。逐日以 AGPL-3.0 协议开源，没有账号、订阅或使用限制，源码在 GitHub 上。",
-        "fq.q2": "app 用 AI 吗？", "fq.a2": "逐日内部不运行任何模型。理解由你已经在用的 agent 完成，逐日只按收到的内容原样保存。你手写的行，会按日期和时间规则变成带日期的事项。",
-        "fq.q3": "我的 agent 会把什么发给谁？", "fq.a3": "逐日只在你的 Mac 上接收命令。你的 agent 把什么发给它的服务商，是你和那个 agent 之间的事。",
-        "fq.q4": "agent 做的修改能撤销吗？", "fq.a4": "能。asmo undo（或 MCP 里的 undo 工具）撤回上一次修改，可以连续撤回，直到 app 重启为止。",
-        "fq.q6": "怎么更新？", "fq.a6": "逐日打开后不久、以及之后每四小时检查一次新版本：国内从镜像，其他地区从 GitHub Releases，互为备用。新版本在后台下载并校验（和公布的 SHA-256 一致，并且由同一位开发者签名），然后出现「重启以更新」。你的数据不受影响。",
-        "fq.q5": "支持哪些 Mac？", "fq.a5": "macOS 15 及以上、Apple 芯片的 Mac。在 iPhone 上，你的事项在日历和提醒事项里；iPhone 版可以从同一份源码构建，但还不能直接同步。",
-        "cta.h": "写下你的一天，agent 也能帮你写。", "cta.fine": "Apple 芯片，macOS 15 或更高版本。以 AGPL-3.0 协议开源。下载走镜像：国内用魔搭，其他地区用 dl.entropinia.com；GitHub Releases 作为备用。", "cta.src": "阅读源码",
-        "foot.rel": "版本发布", "foot.issues": "报告问题", "foot.guides": "指南", "foot.tt": "作者的另一个项目：ThunderTalk"
+        "dt.kicker": "细节",
+        "dt.h2": "小事都替你想过了。",
+        "dt.p": "计划本天天要打开，小毛病攒起来最烦人：九点半认成了早上，一件事在手机上提醒七遍，家人的生日晚了半天才想起来。逐日是这样处理的。",
+        "dt.g1": "写的时候",
+        "dw.c1s": "9点半到10点 看书",
+        "dw.c1h": "知道你说的是哪个九点半",
+        "dw.c1p": "晚上七点写这一行，记的是 21:30；早上八点写，就是 9:30。「买3个苹果」「读2-3章」不会被当成时间。这样的句子，测试里放了 85 条，中英文都有。",
+        "dw.c2s": "⌘Z",
+        "dw.c2h": "只有时间会挪动一行",
+        "dw.c2p": "有时间的排在前面，按先后来。其余的你放在哪里就在哪里，一个字也不改。改了时间，这一行才会动；撤销和普通编辑器一样。",
+        "dw.c3s": "er dian ban",
+        "dw.c3h": "拼音打到一半，不会被打断",
+        "dw.c3p": "字还没选好的时候，页面先不刷新，agent 的改动也排队等着。打了一半的拼音不会丢。",
+        "dt.g2": "在手机上",
+        "dp.c1s": "一件事，一条提醒",
+        "dp.c1h": "手机上每件事只有一条",
+        "dp.c1p": "没做完的待办顺延到今天，提醒也跟着走，旧的不会越攒越多。已经过了时间的约会，留在原来那天。",
+        "dp.c2s": "2-3点 跟小林聊天",
+        "dp.c2h": "在提醒事项里写，也认得",
+        "dp.c2p": "在手机的「逐日」列表里写下这一行，到了 Mac 上就是 14:00 到 15:00 的日程。在那边打的勾这边也算数，中间过了零点也一样。",
+        "dp.c3s": "逐日",
+        "dp.c3h": "只删自己写进去的",
+        "dp.c3p": "逐日只用自己的一个日历和一个列表，别的日历不碰。重新装一遍，也不会把手机里原有的清空。",
+        "dt.g3": "家人和 agent",
+        "do.c1s": "那边 22 号，这边 21 号",
+        "do.c1h": "生日按对方那边的时间算",
+        "do.c1p": "国内 22 号的生日，在纽约是 21 号上午 11 点出现，也就是那边零点。农历生日每年自动换算成当年的日子。",
+        "do.c2s": "你 + agent + Git",
+        "do.c2h": "一篇笔记，几边一起改",
+        "do.c2p": "你和 agent 同时改了一篇笔记，会逐行合并，两边都留下，你的在前。agent 写的内容，直接出现在你打开的那一篇里。",
+        "do.c3s": "private: true",
+        "do.c3h": "私密笔记要先问你",
+        "do.c3p": "agent 通过逐日读私密笔记，得你点头，一次管半小时；搜索也不会把里面的内容给它看。（如果你允许 agent 直接打开那个文件夹，它还是能读到文件。）",
+        "dt.g4": "出了岔子",
+        "dg.c1s": "asmo undo",
+        "dg.c1h": "agent 改错了，撤回",
+        "dg.c1p": "先撤最近一次，再撤前一次，最多一百步，直到逐日重启。",
+        "dg.c2s": "90 秒",
+        "dg.c2h": "更新坏了，自己退回去",
+        "dg.c2p": "点了「重启以更新」，新版本要在 90 秒内正常打开。没做到，旧版本自己回来，那个版本也不再推给你。",
+        "dg.c3s": "半分钟",
+        "dg.c3h": "换了 Mac，接着写",
+        "dg.c3p": "改动之后约半分钟，日程就在笔记文件夹里备份好。新 Mac 上选那个文件夹，或者你自己的私有 GitHub 仓库，内容就回来了。",
+        "ag.kicker": "给 agent 用",
+        "ag.h2": "思考交给 agent，逐日负责记住每一天。",
+        "ag.p": "coding agent 本来就懂你的意思。逐日给它一个落地的地方：有 shell 的 agent 用命令行，没有 shell 的应用用 MCP 服务，一共 36 个工具。日期和时间按字段传入，不靠猜；每一次修改都能撤销。",
+        "ag.c1h": "Claude Code 和 Codex",
+        "ag.c1p": "一个 skill 教会它们使用 asmo 命令。在任意目录开一个会话，说出你今天的安排即可。",
+        "ag.c2h": "Claude 桌面版",
+        "ag.c2p": "同样的能力以 MCP 工具提供：读取某天、添加事项、写页面、撤销。逐日第一次打开时自己注册好。",
+        "ag.c3h": "改动实时出现",
+        "ag.c3p": "只有 app 写自己的数据。agent 一写入，打开着的日历或页面就会立刻刷新。",
+        "ag.tab": "<b>agent 在做什么，有自己的标签页（⌘3）。<\/b>一句话说谁在干活，每个会话前一个呼吸的小点，一个按钮直接打开那个会话（Claude 桌面版、Codex 桌面版或它的终端）。会话留给你的事就是它下面的一行字，做完了自己淡出。不数数，也不用打勾。你的日程只属于你：agent 生成的东西不会放进去。",
+        "pg.kicker": "每天的页面",
+        "pg.h2": "用 Markdown 写笔记，保存成能继续编辑的页面。",
+        "pg.l1": "<b>用 Markdown 写。<\/b>标题、强调、链接、列表、勾选框、引用、表格和代码块，都会变成当天页面上的真实格式。",
+        "pg.l2": "<b>画图不需要模型。<\/b>mermaid 代码块由 app 自带的 mermaid 绘制，图表源码保存在图片里。",
+        "pg.l3": "<b>图片用路径或链接。<\/b>截图、照片和设计稿会按页面宽度缩放。",
+        "pg.l4": "<b>一次改一块。<\/b>agent 把页面读成 b1、b2……这样的块，可以只替换或删除其中一块。",
+        "ca.kicker": "也能手写",
+        "ca.h2": "像写文档一样写每一天。",
+        "ca.p": "不用 agent 时，逐日就是一页长长的文档，排成日记的样子：日期在左边，那天的事在旁边。每一行都是待办，带时间的一行进日程，标题和引用是笔记。",
+        "ca.c1h": "长期目标，放在今天上面",
+        "ca.c1p": "长期目标和它们的下一步就在今天的待办上面，可以收成一行，也可以展开成几栏，点一下就能改。",
+        "ca.c4h": "日历和提醒事项，双向同步",
+        "ca.c4p": "从今天起，有时间的事项是日历日程，其余是提醒事项，通过 iCloud 到你的手机。在那边改的、新建的，都会回来。",
+        "ca.c2h": "一个按钮设重复",
+        "ca.c2p": "每天、工作日、每周这一天或每月这一号，不用学任何语法。某一天不做，单独跳过就行。",
+        "ca.c7h": "日程旁边就是笔记",
+        "ca.c7p": "一个 Markdown 笔记文件夹，表格、提示框、公式、图表和 Excalidraw 画板都就地画出来。在日程里打 #，就能把一行连到笔记。",
+        "ca.c8h": "Obsidian 的库直接打开",
+        "ca.c8p": "改的是同一份文件，两边可以一起用。Notion、Apple 备忘录和印象笔记也能导入，原来的不动。",
+        "ca.c9h": "Git 同步，稳着来",
+        "ca.c9p": "笔记文件夹是 Git 仓库的话，每十分钟拉取一次，写完两分钟后推送。拉取有冲突就整个取消，不会留下合并到一半的笔记。",
+        "ca.c3h": "哪一天、哪一行，都找得到",
+        "ca.c3p": "侧边栏按月份列好，包括未来两年。⌘P 把笔记和日程放在一起搜，打开就停在那一行。",
+        "ca.c5h": "中文和英文",
+        "ca.c5p": "界面跟随系统，也可以在设置里选语言。你写的内容保持原样，不会被翻译。",
+        "ca.c6h": "数据是你的",
+        "ca.c6p": "日程是你 Mac 上的一个本地文件，笔记是普通的 Markdown。没有账号，逐日没有自己的服务器；到其他设备走的是你自己的 iCloud。",
+        "cp.kicker": "对比",
+        "cp.h2": "和别的计划软件放在一起看。",
+        "cp.head": "<th><\/th><th class='me'>逐日<\/th><th>NotePlan<\/th><th>Things 3<\/th><th>Todoist<\/th>",
+        "cp.rows": "<tr><th scope='row'>价格<\/th><td class='me'>免费<\/td><td>每月 12 美元，或每年 99 美元<\/td><td>Mac 版 49.99 美元，买断<\/td><td>有免费版；Pro 每月 5 美元起<\/td><\/tr><tr><th scope='row'>源码<\/th><td class='me'>开源，AGPL-3.0<\/td><td>不开源<\/td><td>不开源<\/td><td>不开源<\/td><\/tr><tr><th scope='row'>日历和提醒事项<\/th><td class='me'>每条待办都双向同步：有时间的是日程，其余是提醒<\/td><td>打开 Create Events 后，时间块变成日程；你发到提醒事项的任务会双向同步<\/td><td>能显示日程，待办不会写进日历<\/td><td>连接 Google 或 Outlook 日历<\/td><\/tr><tr><th scope='row'>coding agent<\/th><td class='me'>命令行和 MCP 都在你的 Mac 上，app 自己装好<\/td><td>MCP 在你的 Mac 上，另有远程版<\/td><td>MCP 在你的 Mac 上（测试版），另有只能添加待办的云端版<\/td><td>MCP 在 Todoist 的服务器上，另有命令行<\/td><\/tr><tr><th scope='row'>手机上<\/th><td class='me'>在系统的日历和提醒事项里，没有自己的 App<\/td><td>iPhone、iPad 版和网页版<\/td><td>iPhone、iPad、手表版，另外购买<\/td><td>iPhone、安卓等都有<\/td><\/tr>",
+        "cp.src": "2026 年 12 月 24 日按各家官方页面核对。NotePlan：<a href='https://noteplan.co/pricing' rel='noopener'>价格<\/a>、<a href='https://help.noteplan.co/article/282-reminder-task-sync' rel='noopener'>提醒事项<\/a>、<a href='https://help.noteplan.co/article/217-sync-timeblocks-with-your-calendar' rel='noopener'>日程<\/a>、<a href='https://help.noteplan.co/article/277-how-to-install-the-noteplan-mcp-server' rel='noopener'>MCP<\/a>。Things：<a href='https://apps.apple.com/us/app/things-3/id904280696?mt=12' rel='noopener'>价格和应用<\/a>、<a href='https://culturedcode.com/things/support/articles/2803583/' rel='noopener'>日历<\/a>、<a href='https://culturedcode.com/things/support/articles/8842121/' rel='noopener'>MCP<\/a>。Todoist：<a href='https://www.todoist.com/pricing' rel='noopener'>价格<\/a>、<a href='https://www.todoist.com/help/articles/use-the-calendar-integration-rCqwLCt3G' rel='noopener'>日历<\/a>、<a href='https://www.todoist.com/help/todoist/todoist-and-ai/use-todoist-in-claude-code-b1USJ4HB3' rel='noopener'>MCP<\/a>、<a href='https://www.todoist.com/downloads' rel='noopener'>应用<\/a>。",
+        "cp.else": "这些情况，选别的更合适",
+        "cp.e1": "<b>手机或 iPad 上也要一个完整的 App。<\/b>NotePlan 和 Things 都有。",
+        "cp.e2": "<b>还要用 Windows 或安卓。<\/b>Todoist 两边都有，逐日只有 Mac 版。",
+        "cp.e3": "<b>习惯在时间线上拖着排，或者按周、按月写计划。<\/b>NotePlan 两样都行。",
+        "cp.e4": "<b>要和团队共用清单，或者记录工时。<\/b>逐日都没有。",
+        "in.kicker": "安装",
+        "in.h2": "下载、打开，然后直接说。",
+        "in.s1h": "下载",
+        "in.s1p": "下载磁盘映像（国内走魔搭，其他地区走 dl.entropinia.com，GitHub Releases 作为备用）；或者运行 <code>brew install --cask realallensong/tap/asmo<\/code>。已经过 Apple 签名和公证。",
+        "in.s2h": "打开它",
+        "in.s2p": "双击磁盘映像里的逐日，它会自己放进「应用程序」，再连好这台 Mac 上的 Claude Code、Codex 和 Claude 桌面版；设置里能看到连接状态。",
+        "in.s3h": "跟 agent 说",
+        "in.s3p": "开一个新会话，说出你今天的安排。新版本点一下就能装：逐日会自己检查更新。",
+        "fq.kicker": "常见问题",
+        "fq.h2": "直接回答。",
+        "fq.q1": "免费吗？",
+        "fq.a1": "免费。逐日以 AGPL-3.0 协议开源，没有账号、订阅或使用限制，源码在 GitHub 上。",
+        "fq.q2": "app 用 AI 吗？",
+        "fq.a2": "逐日内部不运行任何模型。理解由你已经在用的 agent 完成，逐日只按收到的内容原样保存。你手写的行，会按日期和时间规则变成带日期的事项。",
+        "fq.q3": "我的 agent 会把什么发给谁？",
+        "fq.a3": "逐日只在你的 Mac 上接收命令。你的 agent 把什么发给它的服务商，是你和那个 agent 之间的事。",
+        "fq.q4": "agent 做的修改能撤销吗？",
+        "fq.a4": "能。asmo undo（或 MCP 里的 undo 工具）撤回上一次修改，可以连续撤回，直到 app 重启为止。",
+        "fq.q7": "还能继续用 Obsidian 吗？",
+        "fq.a7": "能。让逐日打开你的库，两边改的是同一份 Markdown。画板按 Obsidian 的 Excalidraw 插件的格式保存，两边都能打开。",
+        "fq.q8": "逐日没有什么？",
+        "fq.a8": "没有可以下载的 iPhone 版，没有 Windows 和安卓版，没有共享清单、工时记录、拖动排时间块、周笔记和月笔记，也没有浅色界面。",
+        "fq.q6": "怎么更新？",
+        "fq.a6": "逐日打开后不久、以及之后每四小时检查一次新版本：国内从镜像，其他地区从 GitHub Releases，互为备用。新版本在后台下载并校验（和公布的 SHA-256 一致，并且由同一位开发者签名），然后出现「重启以更新」。你的数据不受影响。",
+        "fq.q5": "支持哪些 Mac？",
+        "fq.a5": "macOS 15 及以上、Apple 芯片的 Mac。没有可以下载的 iPhone 版：在手机上，你的事项就在系统自带的日历和提醒事项里。",
+        "cta.h": "写下你的一天，agent 也能帮你写。",
+        "cta.fine": "Apple 芯片，macOS 15 或更高版本。以 AGPL-3.0 协议开源。下载走镜像：国内用魔搭，其他地区用 dl.entropinia.com；GitHub Releases 作为备用。",
+        "cta.src": "阅读源码",
+        "foot.rel": "版本发布",
+        "foot.issues": "报告问题",
+        "foot.guides": "指南",
+        "foot.tt": "作者的另一个项目：ThunderTalk"
       };
       var EN = {};
       var nodes = Array.prototype.slice.call(document.querySelectorAll("[data-i18n]"));

@@ -8,6 +8,8 @@ REPO = ("https://github.com/realAllenSong/ASMO", "ASMO README")
 REPO_ZH = ("https://github.com/realAllenSong/ASMO/blob/main/README.zh.md", "逐日 README")
 NP_PRICE = "https://noteplan.co/pricing"
 NP_MCP = "https://help.noteplan.co/article/277-how-to-install-the-noteplan-mcp-server"
+NP_REMIND = "https://help.noteplan.co/article/282-reminder-task-sync"
+NP_EVENTS = "https://help.noteplan.co/article/217-sync-timeblocks-with-your-calendar"
 NP_REMOTE = "https://help.noteplan.co/article/283-use-noteplan-in-claude-on-iphone-ipad-and-the-web-remote-connector"
 THINGS_MCP = "https://culturedcode.com/things/support/articles/8842121/"
 THINGS_CAL = "https://culturedcode.com/things/support/articles/2803583/"
@@ -31,7 +33,7 @@ AP_BDAY_ZH = "https://support.apple.com/zh-cn/guide/contacts/adrbk1453/mac"
 
 GUIDES = [
 # ---------------------------------------------------------------- planners with an MCP server
-dict(slug="planner-with-mcp-mac", lang="en", updated="2026-12-23",
+dict(slug="planner-with-mcp-mac", lang="en", updated="2026-12-24", published="2026-12-23",
   kicker="Planners for coding agents",
   h1="Mac planners with an MCP server, compared",
   title="Mac planners with an MCP server, compared (December 2026) | ASMO",
@@ -41,7 +43,7 @@ dict(slug="planner-with-mcp-mac", lang="en", updated="2026-12-23",
   head=["", "Where the MCP server runs", "Apple Calendar and Reminders", "Price (US)", "Source code"],
   rows=[
     ["ASMO", "On your Mac. Claude Code and Codex use the <code>asmo</code> command instead", "Both ways: timed items are events, the rest are reminders", "Free", "Open, AGPL-3.0"],
-    ["NotePlan", "On your Mac (3.22 and later), plus a remote one for the phone and web", "Events beside the note; reminders can be checked off", "$12 a month or $99 a year", "Closed"],
+    ["NotePlan", "On your Mac (3.22 and later), plus a remote one for the phone and web", "Time blocks can become events; tasks you send to Reminders sync both ways", "$12 a month or $99 a year", "Closed"],
     ["Things", "On your Mac (3.26 and later, beta), plus a cloud one that adds to-dos", "Shows events; does not send to-dos to Calendar", "$49.99 once for the Mac", "Closed"],
     ["ThisDay", "On your Mac, off until you turn it on", "Shows calendars and Reminders lists; can write tasks to Reminders", "$34.99 once for the Mac, after a trial", "Closed"],
     ["Todoist", "Todoist's server, plus a command line", "Calendars connect through your Todoist account", "Free plan; Pro from $5 a month", "Closed"],
@@ -69,9 +71,9 @@ dict(slug="planner-with-mcp-mac", lang="en", updated="2026-12-23",
     ("Which of them are free?", "ASMO is free and open source with no account. Todoist has a free plan that includes its MCP server. Open Sunsama can be self-hosted free for personal use."),
     ("Does a planner with an MCP server need its own AI?", "No. The model is the agent you already use. ASMO runs no model at all and stores what it is told."),
   ],
-  sources=[REPO, (NP_MCP, "NotePlan: install the MCP server"), (NP_PRICE, "NotePlan pricing"), (THINGS_MCP, "Things: using AI apps"), (THINGS_CAL, "Things: connecting your calendars"), (THINGS_APP, "Things 3 on the Mac App Store"), (THISDAY, "ThisDay facts"), (TODOIST, "Todoist pricing"), (TODOIST_CC, "Todoist in Claude Code"), (SUNSAMA, "Sunsama pricing"), (SUNSAMA_MCP, "Sunsama MCP"), (OPENS, "Open Sunsama"), (OPENS_GH, "Open Sunsama on GitHub")]),
+  sources=[REPO, (NP_MCP, "NotePlan: install the MCP server"), (NP_REMIND, "NotePlan: reminders and tasks"), (NP_EVENTS, "NotePlan: time blocks as events"), (NP_PRICE, "NotePlan pricing"), (THINGS_MCP, "Things: using AI apps"), (THINGS_CAL, "Things: connecting your calendars"), (THINGS_APP, "Things 3 on the Mac App Store"), (THISDAY, "ThisDay facts"), (TODOIST, "Todoist pricing"), (TODOIST_CC, "Todoist in Claude Code"), (SUNSAMA, "Sunsama pricing"), (SUNSAMA_MCP, "Sunsama MCP"), (OPENS, "Open Sunsama"), (OPENS_GH, "Open Sunsama on GitHub")]),
 
-dict(slug="planner-with-mcp-mac", lang="zh", updated="2026-12-23",
+dict(slug="planner-with-mcp-mac", lang="zh", updated="2026-12-24", published="2026-12-23",
   kicker="给 agent 用的日程",
   h1="能接 Claude Code 的 Mac 待办和日程软件，对比",
   title="能接 Claude Code 的 Mac 待办和日程软件对比（2026 年 12 月）| 逐日 ASMO",
@@ -82,7 +84,7 @@ dict(slug="planner-with-mcp-mac", lang="zh", updated="2026-12-23",
   rows=[
     ["逐日", "你的 Mac 上；Claude Code 和 Codex 直接用 <code>asmo</code> 命令", "双向同步：有时间的进日历，其余进提醒事项", "免费", "开源，AGPL-3.0"],
     ["滴答清单", "滴答清单的服务器", "数据在滴答清单账号里", "有免费版，高级会员另付费", "不开源"],
-    ["NotePlan", "你的 Mac 上（3.22 起），另有给手机和网页用的远程版", "日程显示在笔记旁边，提醒事项可以勾掉", "每月 12 美元，或每年 99 美元", "不开源"],
+    ["NotePlan", "你的 Mac 上（3.22 起），另有给手机和网页用的远程版", "时间块可以变成日程；发到提醒事项的任务双向同步", "每月 12 美元，或每年 99 美元", "不开源"],
     ["Things", "你的 Mac 上（3.26 起，测试版），另有只能添加待办的云端版", "能显示日程，待办不会写进日历", "Mac 版 49.99 美元，买断（美区）", "不开源"],
     ["Todoist", "Todoist 的服务器，另有命令行工具", "在 Todoist 账号里连接日历", "有免费版；Pro 每月 5 美元起", "不开源"],
     ["Sunsama", "Sunsama 的服务器", "用账号里连接的日历", "每月 17 美元起", "不开源"],
@@ -108,7 +110,7 @@ dict(slug="planner-with-mcp-mac", lang="zh", updated="2026-12-23",
     ("哪些是免费的？", "逐日免费开源，不用注册。滴答清单和 Todoist 有免费版。"),
     ("有 MCP 的日程软件，自己要带 AI 吗？", "不用。模型就是你已经在用的 agent。逐日自己不运行任何模型，只按收到的内容保存。"),
   ],
-  sources=[REPO_ZH, (DIDA, "滴答清单 MCP"), (NP_MCP, "NotePlan：安装 MCP"), (NP_PRICE, "NotePlan 价格"), (THINGS_MCP, "Things：接入 AI 应用"), (THINGS_CAL, "Things：连接日历"), (THINGS_APP, "Things 3，Mac App Store"), (TODOIST, "Todoist 价格"), (TODOIST_CC, "在 Claude Code 里用 Todoist"), (SUNSAMA, "Sunsama 价格"), (SUNSAMA_MCP, "Sunsama MCP")]),
+  sources=[REPO_ZH, (DIDA, "滴答清单 MCP"), (NP_MCP, "NotePlan：安装 MCP"), (NP_REMIND, "NotePlan：任务和提醒事项"), (NP_EVENTS, "NotePlan：时间块变成日程"), (NP_PRICE, "NotePlan 价格"), (THINGS_MCP, "Things：接入 AI 应用"), (THINGS_CAL, "Things：连接日历"), (THINGS_APP, "Things 3，Mac App Store"), (TODOIST, "Todoist 价格"), (TODOIST_CC, "在 Claude Code 里用 Todoist"), (SUNSAMA, "Sunsama 价格"), (SUNSAMA_MCP, "Sunsama MCP")]),
 
 # ---------------------------------------------------------------- open source
 dict(slug="open-source-planner-mac", lang="en", updated="2026-12-23",
@@ -184,7 +186,7 @@ dict(slug="open-source-planner-mac", lang="zh", updated="2026-12-23",
   sources=[REPO_ZH, (SP, "Super Productivity，GitHub"), (VIK, "Vikunja 价格和功能"), (VIK_GH, "Vikunja，GitHub"), (OPENS_GH, "Open Sunsama，GitHub"), (ODP, "Obsidian Day Planner，GitHub")]),
 
 # ---------------------------------------------------------------- NotePlan
-dict(slug="noteplan-alternative", lang="en", updated="2026-12-23",
+dict(slug="noteplan-alternative", lang="en", updated="2026-12-24", published="2026-12-23",
   kicker="NotePlan alternative",
   h1="A free, open-source alternative to NotePlan",
   title="A free, open-source alternative to NotePlan for Mac | ASMO",
@@ -196,8 +198,8 @@ dict(slug="noteplan-alternative", lang="en", updated="2026-12-23",
     ["Price", "Free", "$12 a month or $99 a year"],
     ["Source code", "Open, AGPL-3.0", "Closed"],
     ["Days", "One continuous document, a day after another", "One note per day, plus weekly, monthly and yearly notes"],
-    ["Apple Calendar", "Lines with a time become events, both ways", "Events shown beside the note; time blocks by dragging"],
-    ["Apple Reminders", "Every other to-do is a reminder, both ways", "Lists shown beside the note; checking off goes both ways"],
+    ["Apple Calendar", "Lines with a time become events, both ways", "Events shown beside the note; time blocks become events with Create Events"],
+    ["Apple Reminders", "Every other to-do is a reminder, both ways", "A task you send with <code>@remind</code> or the menu, then both ways"],
     ["Notes", "Any Markdown folder; an Obsidian vault opens as it is", "Plain Markdown files in NotePlan's folder"],
     ["Phone", "Through Calendar and Reminders, no app of its own", "iPhone and iPad apps, and the web"],
     ["AI agents", "Command line and local MCP server, with undo", "Local MCP server, plus a remote one for the phone and web"],
@@ -205,7 +207,7 @@ dict(slug="noteplan-alternative", lang="en", updated="2026-12-23",
   body="""
 <h2>Reasons to pick ASMO</h2>
 <ul>
-<li><strong>To-dos leave the app.</strong> They are real events and reminders in iCloud, so the watch and the lock screen show them with nothing installed.</li>
+<li><strong>Every to-do reaches the phone by itself.</strong> Each line is a real event or reminder in iCloud as soon as you write it, with nothing to send and nothing to install on the phone.</li>
 <li><strong>You write lines, and times are read from them.</strong> "Call Li 3pm" goes on the schedule. “2-3点” works as well.</li>
 <li><strong>Your vault stays put.</strong> Point ASMO at an Obsidian folder and both apps edit the same files.</li>
 <li><strong>It keeps Chinese lunar dates.</strong> Birthdays by the lunar calendar come back every year, in the person's own time zone.</li>
@@ -225,9 +227,9 @@ dict(slug="noteplan-alternative", lang="en", updated="2026-12-23",
     ("Does ASMO have an iPhone app?", "Not one you can download. Your to-dos appear in Apple's Calendar and Reminders on the phone, and changes made there come back to the Mac."),
     ("Can Claude Code use both?", "Yes. ASMO installs a command and a skill for Claude Code by itself. NotePlan 3.22 and later has a built-in MCP server you add with a command."),
   ],
-  sources=[REPO, (NP_PRICE, "NotePlan pricing"), ("https://noteplan.co/", "NotePlan website"), (NP_MCP, "NotePlan: install the MCP server"), (NP_REMOTE, "NotePlan: remote connector")]),
+  sources=[REPO, (NP_PRICE, "NotePlan pricing"), ("https://noteplan.co/", "NotePlan website"), (NP_MCP, "NotePlan: install the MCP server"), (NP_REMOTE, "NotePlan: remote connector"), (NP_REMIND, "NotePlan: reminders and tasks"), (NP_EVENTS, "NotePlan: time blocks as events")]),
 
-dict(slug="noteplan-alternative", lang="zh", updated="2026-12-23",
+dict(slug="noteplan-alternative", lang="zh", updated="2026-12-24", published="2026-12-23",
   kicker="NotePlan 替代",
   h1="NotePlan 的免费开源替代",
   title="NotePlan 的免费开源替代：Mac 上的逐日 ASMO",
@@ -239,8 +241,8 @@ dict(slug="noteplan-alternative", lang="zh", updated="2026-12-23",
     ["价格", "免费", "每月 12 美元，或每年 99 美元"],
     ["源码", "开源，AGPL-3.0", "不开源"],
     ["每一天", "一页长文档，一天接着一天", "每天一篇笔记，另有周、月、年笔记"],
-    ["苹果日历", "写了时间的行就是日程，双向同步", "日程显示在笔记旁边，拖动任务排时间块"],
-    ["提醒事项", "其余待办都是提醒，双向同步", "清单显示在笔记旁边，勾选两边同步"],
+    ["苹果日历", "写了时间的行就是日程，双向同步", "日程显示在笔记旁边；打开 Create Events 后，时间块会变成日程"],
+    ["提醒事项", "其余待办都是提醒，双向同步", "用 <code>@remind</code> 或菜单发过去的任务，之后双向同步"],
     ["笔记", "任何 Markdown 文件夹，Obsidian 的库直接打开", "NotePlan 文件夹里的 Markdown 文件"],
     ["手机", "通过系统日历和提醒事项，没有单独的 App", "有 iPhone、iPad 版和网页版"],
     ["AI agent", "命令行和本地 MCP，能撤回", "本地 MCP，另有给手机和网页用的远程版"],
@@ -248,7 +250,7 @@ dict(slug="noteplan-alternative", lang="zh", updated="2026-12-23",
   body="""
 <h2>选逐日的理由</h2>
 <ul>
-<li><strong>待办不困在 App 里。</strong>它们是 iCloud 里真正的日程和提醒，手表和锁屏上直接能看到，什么都不用装。</li>
+<li><strong>待办自己到手机上。</strong>写下一行，就是 iCloud 里真正的日程或提醒，不用一条条发过去，手机上也不用装什么。</li>
 <li><strong>写一行就行，时间它自己认。</strong>“下午3点给李总打电话”进日程，“2-3点”、“二到三点”也认得。</li>
 <li><strong>笔记不用搬。</strong>让逐日打开你的 Obsidian 文件夹，两边改的是同一份文件。</li>
 <li><strong>认得农历。</strong>农历生日每年都会出现，按对方的时区提醒。</li>
@@ -268,7 +270,7 @@ dict(slug="noteplan-alternative", lang="zh", updated="2026-12-23",
     ("逐日有 iPhone 版吗？", "目前没有可以下载的。待办会出现在手机的系统日历和提醒事项里，在那边改了，Mac 上也会跟着变。"),
     ("Claude Code 两个都能用吗？", "都能。逐日会自己给 Claude Code 装好命令和技能；NotePlan 3.22 起自带 MCP，用一条命令添加。"),
   ],
-  sources=[REPO_ZH, (NP_PRICE, "NotePlan 价格"), ("https://noteplan.co/", "NotePlan 官网"), (NP_MCP, "NotePlan：安装 MCP"), (NP_REMOTE, "NotePlan：远程连接")]),
+  sources=[REPO_ZH, (NP_PRICE, "NotePlan 价格"), ("https://noteplan.co/", "NotePlan 官网"), (NP_MCP, "NotePlan：安装 MCP"), (NP_REMOTE, "NotePlan：远程连接"), (NP_REMIND, "NotePlan：任务和提醒事项"), (NP_EVENTS, "NotePlan：时间块变成日程")]),
 
 # ---------------------------------------------------------------- lunar birthdays
 dict(slug="lunar-birthday-reminder-mac", lang="en", updated="2026-12-23",

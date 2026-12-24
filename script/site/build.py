@@ -138,8 +138,10 @@ def between(text, start, end, new):
 def app(lang):
     d = {"en": "A free, open-source planner for macOS, written like a document, that syncs both ways with Apple Calendar and Reminders and that coding agents can read and change through the asmo command line and an MCP server.",
          "zh": "免费开源的 macOS 计划本，像写文档一样写每一天，和苹果日历、提醒事项双向同步，coding agent 可以通过 asmo 命令行和 MCP 读写。"}[lang]
-    feats = {"en": ["A page for every day in one document", "Two-way sync with Apple Calendar and Reminders", "Markdown notes; opens an Obsidian vault", "Command line and MCP server for Claude Code, Codex and Claude", "Chinese lunar dates, each in its own time zone", "Undo for changes made by agents"],
-             "zh": ["每天一页，连成一份文档", "和苹果日历、提醒事项双向同步", "Markdown 笔记，直接打开 Obsidian 库", "命令行和 MCP，Claude Code、Codex、Claude 都能用", "农历日子，按各自的时区", "agent 的修改可以撤回"]}[lang]
+    feats = {"en": ["A page for every day in one document", "Two-way sync with Apple Calendar and Reminders, one reminder per to-do", "Reads times as they are written, in Chinese and English", "Markdown notes; opens an Obsidian vault",
+                    "Command line and MCP server for Claude Code, Codex and Claude", "Undo for changes made by agents", "Chinese lunar dates, each in its own time zone", "Backup beside the notes; restore on a new Mac", "Updates that go back by themselves when the new version fails to open"],
+             "zh": ["每天一页，连成一份文档", "和苹果日历、提醒事项双向同步，每件事只有一条提醒", "中文、英文写的时间都认得", "Markdown 笔记，直接打开 Obsidian 库",
+                    "命令行和 MCP，Claude Code、Codex、Claude 都能用", "agent 的修改可以撤回", "农历日子，按各自的时区", "日程备份在笔记旁边，换 Mac 能恢复", "新版本打不开时自动退回旧版本"]}[lang]
     return {"@type": "SoftwareApplication", "@id": SITE + "/#app", "name": "ASMO (逐日)", "alternateName": ["ASMO", "逐日"], "operatingSystem": "macOS 15 or later", "applicationCategory": "ProductivityApplication",
             "description": d, "featureList": feats, "url": SITE + "/", "image": SITE + "/assets/og.png", "screenshot": SITE + "/assets/document.png", "downloadUrl": DL,
             "license": "https://www.gnu.org/licenses/agpl-3.0.html", "isAccessibleForFree": True, "inLanguage": ["en", "zh-CN"],

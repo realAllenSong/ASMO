@@ -5,9 +5,9 @@
 <h1 align="center">ASMO · 逐日</h1>
 
 <p align="center">
-  A planner for macOS written like a document, that your coding agent can use.<br/>
-  Write your days in one long page; to-dos go to Apple Calendar and Reminders, and from there to your phone.<br/>
-  Free and open source. No account, no server of its own, no model inside the app.
+  Write your day down. Your phone and agents keep up.<br/>
+  A planner for macOS written like a document, synced both ways with Apple Calendar and Reminders,<br/>
+  that Claude Code, Codex and any MCP app can use. Free, open source, no account.
 </p>
 
 <p align="center">
@@ -29,16 +29,89 @@
 
 ---
 
-ASMO is one long document of your days, laid out like a journal: each day's date sits in the margin, its things to do beside it. Under each date, every line is a bulleted item, kept exactly as you wrote it, and Tab nests it under the one above. A line with a time goes on your schedule, the time read however it's written ("2-3点", "二到三点", "2pm-3pm", at the start of the line or the end), and timed items stand first, in time order. That is the only thing ASMO moves. Headings and quotes stay notes. Strike a line or click its bullet to check it off.
+ASMO is one long page of days, laid out like a journal: the date in the margin, the day beside it. Every line you write is an item. A line with a time becomes an event in Apple Calendar, any other line a reminder, and through iCloud they are on your iPhone and watch. Check one off there and the page follows.
 
-Your items are kept in Apple Calendar (the ones with a time) and Reminders (the rest), in a calendar and a list named 逐日. That is how they reach your iPhone, watch and anything else signed in to iCloud. It works both ways: check something off, move it, delete it or add one on the phone, and the document follows within seconds.
-
-The `asmo` command is the other way in. Any agent that can run a shell command (Claude Code, Codex) can read your days and change them: add and move items, check things off, and write a day's page in Markdown with pictures, tables and diagrams. Apps without a shell, such as the Claude desktop app, get the same thing through an MCP server. The app itself runs no language model: the agent you already use does the thinking, and ASMO stores exactly what it is told.
+Agents work on the same page. Claude Code and Codex use the `asmo` command, other apps its MCP server: they read a day, add and move items, and write notes in Markdown, and `asmo undo` takes any of it back. The app itself runs no language model.
 
 <p align="center">
   <img src="assets/document.png" width="800" alt="ASMO's document: today's items with times and repeat tags, a finished one struck through, then a page of notes with a checklist and a diagram, and the next days below; a month contents sidebar on the left" />
   <br/><sub>The document, with made-up items.</sub>
 </p>
+
+**Contents:** [The details](#the-details) · [What's new](#whats-new-in-2182) · [Features](#features) · [Compared with other planners](#compared-with-other-planners) · [What it leaves out](#what-it-leaves-out) · [Install](#install) · [Use it from an agent](#use-it-from-an-agent) · [Privacy](#privacy) · [FAQ](#faq) · [Troubleshooting](#troubleshooting)
+
+## The details
+
+You open a planner every day, so small mistakes add up. These are the ones ASMO takes care of.
+
+**When you write**
+
+- **It knows which nine thirty you mean.** "9:30-10 read" written at seven in the evening goes in at 21:30; at eight in the morning it means 9:30. "2-3pm", "2-3点" and "二到三点" are read anywhere in the line, and "buy 3 apples" is not a time. The [tests](Tests/TimeRangeFormsTests.swift) hold 85 lines like these.
+- **Only a time can move a line.** Timed lines stand first, in order. The rest stay where you put them, in your words, and ⌘Z undoes like in any editor.
+- **Chinese input is left alone.** While you are still choosing characters, the page puts off its redraws and an agent's change waits its turn.
+
+**On your phone**
+
+- **The phone shows each thing once.** A to-do you didn't get to moves on to today and takes its reminder with it. An appointment whose time has passed stays on its day.
+- **Reminders understands you too.** Type "2-3pm lunch with Mei" into the 逐日 list on the phone and it arrives as an event from 14:00 to 15:00. A tick made there counts here, even if the day has turned over in between.
+- **It removes only what it wrote.** ASMO keeps to a calendar and a list of its own, so a fresh install can't empty the ones you have.
+
+**With family and agents**
+
+- **Birthdays start where the person lives.** A birthday in China on the 22nd shows up in New York at 11:00 on the 21st, the moment the day begins there. Chinese lunar birthdays come back on the right date each year.
+- **One note, several hands.** When you and an agent change the same note, the [lines are joined](ASMO/Domain/TextMerge.swift) and both are kept, yours first.
+- **Private notes ask first.** An agent that asks ASMO for a private note needs your yes, which lasts half an hour, and search hides those lines from it. (An agent allowed to open the folder itself can still read the file.)
+
+**When something goes wrong**
+
+- **Agents can be undone.** `asmo undo` takes back the last change, then the one before it, up to a hundred, until ASMO restarts.
+- **A bad update undoes itself.** After Restart to Update, the new version has 90 seconds to open properly. If it doesn't, the old one comes back by itself and that version isn't offered again.
+- **A new Mac picks up where you were.** Your days are backed up beside your notes about half a minute after a change. Choose that folder on a new Mac, or your private GitHub repository, and they are back.
+
+## What's new in 2.18.2
+
+- **Install with one double-click:** ASMO moves itself to Applications and opens. Nothing to drag.
+- **A new welcome:** your language first, then new or returning. New: calendars connected in place, and an example page you can edit.
+- **Coming back:** pick where your backup is (Obsidian vault, any folder, GitHub) and everything returns, one backup per Mac.
+- **One look, the dark one:** diagrams and drawings included.
+
+Earlier versions: [CHANGELOG](CHANGELOG.md) · [Releases](https://github.com/realAllenSong/ASMO/releases)
+
+## Features
+
+**Days**
+
+- **One page:** today first, and it runs on as you scroll, past and future. A sidebar lists the months, two years ahead included.
+- **Long-term goals:** your goals and their steps above today's list, folded to one line or open in columns, edited in place.
+- **Repeats:** a button makes a line daily, weekdays, weekly or monthly. Skip one day without stopping the rest.
+- **Important dates:** birthdays, anniversaries and holidays every year, Gregorian or Chinese lunar, each in its own time zone, with an alert in Apple Calendar.
+- **Subtasks and formatting:** Tab nests a line under the one above. Bold, colours, checkboxes, links, pictures, tables and mermaid diagrams on any day.
+
+**Calendar, Reminders and the phone**
+
+- **Both ways:** from today on, items with a time are events and the rest are reminders. What you change, delete or add there comes back.
+- **Repeats on the phone:** written a week ahead, one for each day, so checking one off marks that day done.
+
+**Notes**
+
+- **A folder of Markdown files:** an Obsidian vault works as it is, and both apps can edit it. `[[links]]`, tables edited in the cell, callouts, code, footnotes, formulas (KaTeX) and mermaid, all drawn on your Mac.
+- **Joined to your days:** type `#` in a line to link it to a note, or make a new one. A `[[note]]` in a day opens in a small window right there.
+- **Drawings:** Excalidraw is built in and saves the way Obsidian's plugin does.
+- **Search:** ⌘P finds a note, a line in any note, or a to-do on any day. A search over 800 notes takes about 10 ms.
+- **Import:** Notion, Apple Notes and Evernote exports become Markdown, with their pictures; nothing in the other app changes. Logseq, Bear, Typora and iA Writer folders open directly.
+- **Git:** a folder that is a repository is pulled every ten minutes and pushed two minutes after you write. A pull that would conflict is called off, so no note is left half merged.
+
+**Agents**
+
+- **Set up by the app:** the `asmo` command, a skill for Claude Code and Codex, and an MCP server with 36 tools for the Claude desktop app.
+- **Live:** what an agent writes appears in the page or note you have open.
+- **A tab for their work (⌘3):** who is at work, what each session left for you, and a button that opens that very session. Your days stay yours.
+
+**The app**
+
+- **Small and native:** Swift, about 9 MB to download and 17 MB installed.
+- **English and Chinese:** the interface follows your Mac, or pick one in Settings. What you write is never translated.
+- **Quiet updates:** downloaded in the background, checked against the published SHA-256 and the developer's signature, installed when you choose or when you quit.
 
 <p align="center">
   <img src="assets/notes-home.png" width="800" alt="The notes' home page in ASMO: a search box for notes and days, cards of the notes to go on with, a few lines from older notes to read again, and every folder with its notes" />
@@ -50,37 +123,27 @@ The `asmo` command is the other way in. Any agent that can run a shell command (
   <br/><sub>A note: tables, callouts, formulas and diagrams drawn in place, all of it plain Markdown that Obsidian opens too.</sub>
 </p>
 
-## What's new in 2.18.2
+## Compared with other planners
 
-- **Install with one double-click:** ASMO moves itself to Applications and opens. Nothing to drag.
-- **A new welcome:** nothing flashes, and the words change in place. Your language first, then new or returning. New: calendars connected in place, and an example page you can edit at the end.
-- **Coming back:** pick where your backup is (Obsidian vault, any folder, GitHub) and everything returns, one backup per Mac, from the welcome or later from Settings.
-- **One look, the dark one:** diagrams and drawings included.
-- **长期目标 at the top of today (2.15):** your long-term goals and their steps above each day's to-dos, folded to one line or opened in even columns, written in place with a click.
+| | ASMO | NotePlan | Things 3 | Todoist |
+| --- | --- | --- | --- | --- |
+| Price | Free | $12 a month or $99 a year | $49.99 once for the Mac | Free plan; Pro from $5 a month |
+| Source code | Open, AGPL-3.0 | Closed | Closed | Closed |
+| Calendar and Reminders | Every to-do, both ways: timed lines are events, the rest are reminders | Time blocks become events with Create Events; tasks you send to Reminders sync both ways | Shows your events; to-dos are not sent to Calendar | Connects to Google or Outlook Calendar |
+| Coding agents | A command line and an MCP server on your Mac, set up by the app | An MCP server on your Mac, plus a remote one | An MCP server on your Mac (beta), plus a cloud one that adds to-dos | An MCP server at Todoist, plus a command line |
+| On the phone | In Apple's Calendar and Reminders; no app of its own | iPhone and iPad apps, and the web | iPhone, iPad and Watch apps, sold separately | Apps for iPhone, Android and more |
 
-2.17 made the window work at half a screen and on every MacBook; 2.16 shows what's new after an update; 2.15 brought quiet background updates; 2.14 planner backups, restore on a new Mac and note tabs; 2.13 focus writing, private notes and ⌘F find. All changes: [CHANGELOG](CHANGELOG.md) · [Releases](https://github.com/realAllenSong/ASMO/releases)
+Checked on 24 December 2026 on each product's own pages. NotePlan: [price](https://noteplan.co/pricing), [reminders](https://help.noteplan.co/article/282-reminder-task-sync), [events](https://help.noteplan.co/article/217-sync-timeblocks-with-your-calendar), [MCP](https://help.noteplan.co/article/277-how-to-install-the-noteplan-mcp-server). Things: [price and apps](https://apps.apple.com/us/app/things-3/id904280696?mt=12), [calendar](https://culturedcode.com/things/support/articles/2803583/), [MCP](https://culturedcode.com/things/support/articles/8842121/). Todoist: [price](https://www.todoist.com/pricing), [calendar](https://www.todoist.com/help/articles/use-the-calendar-integration-rCqwLCt3G), [MCP](https://www.todoist.com/help/todoist/todoist-and-ai/use-todoist-in-claude-code-b1USJ4HB3), [apps](https://www.todoist.com/downloads).
 
-## Features
+Pick **NotePlan** or **Things** if you want a full app on the iPhone or iPad, **NotePlan** if you plan by dragging blocks on a timeline or by week and month, and **Todoist** if you also use Windows or Android. More comparisons are in the [guides](https://asmo.entropinia.com/guides/).
 
-- **One document:** days follow each other in one scrolling page, today first, and it runs on as you scroll: every day ahead is there to write on. Days behind today are all there too, written on or not. A sidebar lists the months by year (a year folds away), two years ahead included, and **This month** brings you back.
-- **A plain bullet editor:** every line is an item the moment you write it, Tab and ⇧Tab nest it at any depth, and ⌘Z undoes like any editor. Only times move things: timed items go first in time order, and a timed sub-item stays under its parent. Nothing is merged, re-filed or reworded; headings, quotes and pictures stay as written. A time without morning or evening reads the way it's said: one to six is the afternoon, and today a morning hour already gone by is the evening ("10" written at 7 pm is 10 pm).
-- **Notes:** a folder of Markdown files beside the days, for everything that isn't tied to a day, so an Obsidian vault works as it is. Their home page shows the notes to go on with, a few lines written long ago to read again (new ones every day), and every folder with what's in it. A note is edited as Markdown with a live preview (the marks show on the line you're on): Text and Heading 1–4 from the toolbar, like a word processor, with the open note's headings listed under it in the sidebar to jump to; `[[links]]` with suggestions as you type, `![[pictures]]` (paste or drop one in), checklists, highlights, tables drawn as tables, callouts (`> [!tip]`), coloured code, footnotes, formulas (`$…$` and `$$`, drawn by a copy of KaTeX in the app), mermaid diagrams, and other notes shown inside a note (`![[note]]`).
-- **Bring your notes:** any folder of Markdown works as it is (Obsidian, Logseq, Bear's export, Typora, iA Writer). From other apps, **Settings ▸ Notes ▸ Import** (or the welcome, or `asmo import`) brings them in as Markdown, into 导入/<app>: a Notion export ("Markdown & CSV": the ids Notion puts on every name go, links between pages follow, each database becomes a table), everything in Apple Notes (macOS asks once; locked notes are left out), and Evernote exports (.enex, with their pictures and tags). Nothing in the other app changes. 石墨, Feishu and Yuque have no bulk Markdown export: export a page as Markdown and drop it in the folder.
-- **Drawings:** Excalidraw is built in. Open a drawing from the vault or start one from the toolbar, and it's saved the way Obsidian's Excalidraw plugin saves it, so the same file opens there; a note that embeds it shows it as a picture.
-- **Days and notes, joined:** type `#` in a line of the days for a short menu: make it repeat (daily, weekdays, weekly, monthly), keep it every year as a birthday or an anniversary, or join it to a note, an existing one or a new one named after the line. A `[[note]]` in a line opens the note in a small window right there, to write in, with a button to open it full size. On the phone the line shows without the link, and the note's name is in its notes.
-- **Search everything:** ⌘P finds a note by name, a line in any note, or a to-do on any day, and opens it at that line.
-- **Notes sync through Git:** a folder that's a Git repository is committed, pulled and pushed by itself, so Obsidian on the phone sees what you wrote. The days never go there; they go to Apple Calendar and Reminders.
-- **Formatting:** on the days, bold, italic, underline, strike, highlight, colours, headings, lists, checkboxes, links and pictures from the toolbar, or Markdown as you type. In a note, the toolbar writes Markdown: paragraph styles, lists, quotes, callouts, tables, formulas, code, drawings.
-- **Repeats without syntax:** the repeat button turns the line into a routine: daily, weekdays, weekly on that day, or monthly on that date. Routines can be skipped for one day.
-- **Subtasks:** items nest up to three levels; an indented line belongs to the one above.
-- **Important dates, in their own time zone:** birthdays, anniversaries and holidays come back every year, in the Gregorian or the Chinese lunar calendar. Each is kept in a time zone and shown when its day begins there: a birthday in China on the 22nd is at 11:00 on the 21st in New York. It is put in Apple Calendar at that moment, with an alert.
-- **Apple Calendar and Reminders, both ways:** from today on, items with a time are events and the rest are reminders. Repeating items are there too, a week ahead, one for each day: check one off on the phone and that day is done here. Changes made there come back, including new ones added to the 逐日 list or calendar. A to-do left undone rolls over to today and takes its reminder with it, so the phone shows each thing once. Finished items are kept as completed.
-- **The `asmo` command:** everything above from the command line, with JSON answers, including importing years of pages at once (`asmo page import`). Open windows update while the agent works.
-- **Markdown pages:** agents write notes as Markdown: headings, emphasis, links, lists, checkboxes, quotes, tables, code blocks, pictures by file path or URL, and mermaid diagrams drawn by a copy of mermaid that ships in the app.
-- **Undo:** `asmo undo` takes back the last change an agent made, and the one before it, until the app is restarted.
-- **Updates itself:** a new version is one click: ASMO checks our mirrors in mainland China and GitHub Releases elsewhere, then swaps itself in place.
-- **English and Chinese:** the interface follows your Mac, or pick a language in Settings. What you write is never translated.
-- **Private:** your data is a local file on your Mac. ASMO has no server or account; what reaches your other devices goes through your own iCloud Calendar and Reminders.
+## What it leaves out
+
+- An iPhone app to download. On the phone you use Apple's Calendar and Reminders.
+- Windows, Android, Intel Macs, and macOS before 15.
+- Shared lists for a team, and time tracking.
+- Dragging blocks on a timeline, and weekly or monthly notes.
+- A light theme.
 
 ## Install
 
@@ -183,7 +246,7 @@ asmo note search pricing
 
 ### MCP
 
-`asmo mcp` is an MCP server on stdin and stdout with the same abilities as tools (`day`, `add_tasks`, `update_task`, `write_page`, `undo` and others). The install script registers it with the Claude desktop app; for any other MCP client, add:
+`asmo mcp` is an MCP server on stdin and stdout with the same abilities as tools (`day`, `add_tasks`, `update_task`, `write_page`, `undo` and others). ASMO registers it with the Claude desktop app by itself; for any other MCP client, add:
 
 ```json
 { "mcpServers": { "asmo": { "command": "/Users/you/.local/bin/asmo", "args": ["mcp"] } } }
@@ -191,51 +254,11 @@ asmo note search pricing
 
 ### The Agents view
 
-Everything agents generate for you lives in a tab of its own (the speech-bubble button in the rail, or ⌘3), never on the planner's days, which stay yours. Nothing in it counts at you: it opens with one sentence of who is at work ("ASMO, Rosetta and Open-Jarvis are at work."), and the rail button shows a small dot only when something new waits that you haven't seen.
-
-- **At work**: each session at work, with a breathing dot, what you last said there, the app it lives in, and 去会话, which takes you into that very session: in the Claude app or the Codex app by the app's own link, in a terminal to its tab, or, once it has stopped, a new terminal window that resumes it.
-- Under each session, what it left for you (things only you can do: install, grant a permission, review, decide) as plain lines; a click shows the note, 去处理 goes to the session. There is nothing to tick: when it's done, the agent closes it and the line fades away.
-- **Stopped, waiting for you**: a session that ended its turn on a question to you, or stopped with work left.
-- **Left earlier**, folded: what sessions no longer running left you. What nobody picks up goes by itself after three days.
-- **Idle sessions**, folded.
-- Questions agents asked with `asmo ask` (Rosetta's memory review) are the only thing answered here, with the two buttons the question gives.
-
-Nothing is ever sent to an agent.
-
-Without Rosetta, 逐日 reads Claude Code's and Codex's own session files on this Mac (the newest of the last seven days, and only their first line and last part): who is at work, what you last said there and which app each runs in, with 去会话. Hand-offs and the memory review come from Rosetta. With Rosetta, or another source, 逐日 runs a command that prints the sessions as JSON (`rosetta sessions --json`) or reads a JSON file, off the main thread with a 20-second limit: when the tab opens, every minute while it shows, and every five minutes once you have opened it. To name another source, or to hide the sessions, set it once:
-
-```bash
-defaults write com.realallensong.asmo agentsSource "my-sessions --json"     # a command
-defaults write com.realallensong.asmo agentsSource ~/state/sessions.json    # a file
-defaults write com.realallensong.asmo agentsSource off                      # no sessions
-```
-
-The JSON (every field but `sessions` and each session's `id` may be left out):
-
-```json
-{
-  "days": 7,
-  "sessions": [{
-    "id": "d3ff75cb-…", "client": "claude", "project": "my-app", "cwd": "/Users/you/Code/my-app",
-    "title": "Agents view", "state": "working", "last_active": "2026-11-28T21:13:26",
-    "todos": [{"text": "Write the view", "status": "in_progress"}],
-    "open": [], "replaced": [], "dropped": false, "waiting": "", "needs_you": [], "interrupted": false,
-    "pid": 29036, "doing": "what you last said there", "app": "claude-desktop"
-  }],
-  "handoffs": [{"id": "aa1f88d0", "text": "Review the README", "note": "README.md", "project": "my-app",
-                "session": "d3ff75cb-…", "done": false, "created_at": "2026-11-28T20:00:04"}],
-  "handoff_done": ["/path/to/tool", "handoff", "--done", "{id}"],
-  "handoff_undo": ["/path/to/tool", "handoff", "--undo", "{id}"],
-  "handoff_add": ["/path/to/tool", "handoff", "{text}", "--project", "{project}", "--session", "{session}", "--cwd", "{cwd}"],
-  "errors": {"cursor": "database is locked"}
-}
-```
-
-`state` is `working`, `idle` or `ended`; `last_active` is local time or ISO 8601; `open` lists steps still open when a session stopped, `replaced` steps a later plan dropped, `dropped` says it stopped with either, `waiting` (non-empty) that it ended its turn on a question to you, and `pid` its live process (used only to bring its window forward). `resume` may give the command that continues a session. A hand-off sits under the session it names, else at the top of its project. A source that ranks its hand-offs sets `"handoffs_ranked": true` and puts what it ranked past its cap in `handoffs_more`: those fold under one 「其余 N 条」 line, and 逐日 then hides nothing by age (without it, a hand-off nobody picks up goes after three days). The `handoff_*` commands are how 逐日 ticks one off, takes the tick back, or makes a leftover a hand-off; each is run directly with its arguments filled in, never through a shell, and without them hand-offs are shown read-only. A question asked with `asmo ask --project P --session ID` shows under that project and session; one without goes under a project named after its asker.
+What agents are doing has a tab of its own (⌘3). It opens with one sentence of who is at work; each session shows what you last said there, what it left for you, and a button that opens that very session. ASMO reads Claude Code's and Codex's own session files on your Mac, and nothing is ever sent to an agent. To show another source or hide the sessions, see [The Agents view](reference/agents-view.md).
 
 ## System requirements
 
-- A Mac with Apple silicon (M1 or later) and macOS 15 Sequoia or later. About 22 MB on disk.
+- A Mac with Apple silicon (M1 or later) and macOS 15 Sequoia or later. About 17 MB on disk.
 - To have your items on the iPhone: Calendar and Reminders turned on for iCloud, on the Mac and the phone. Without iCloud, everything still works on the Mac.
 - For agents: Claude Code, Codex or the Claude desktop app, if you want them to plan with you. ASMO itself needs no account and runs no model.
 - To build it yourself: Xcode 26.
@@ -249,7 +272,17 @@ The JSON (every field but `sessions` and each session's `id` may be left out):
 
 ## Privacy
 
-ASMO makes two kinds of network requests of its own: the update check (GitHub Releases and our mirrors dl.entropinia.com and modelscope.cn), and a preview when you paste a link. Calendar and Reminders sync goes through macOS (EventKit) to whatever account holds the 逐日 calendar and list, normally your iCloud; you can turn it off with `asmo mirror off`. Pictures referenced by URL in a page are downloaded by the `asmo` command on your Mac. Whatever your agent sends to its own provider is between you and that agent; ASMO only receives the commands.
+ASMO has no server of its own, and your days are a local file. The app goes online for the update check (GitHub Releases and our mirrors dl.entropinia.com and modelscope.cn; the mirror also tells it which country the network is in, to pick the nearest download), for the preview and pictures when you paste a link or part of a web page, and, if your notes folder is a Git repository, for syncing with your own remote. Calendar and Reminders sync goes through macOS (EventKit) to whatever account holds the 逐日 calendar and list, normally your iCloud; you can turn it off with `asmo mirror off`. Pictures referenced by URL in a page are downloaded by the `asmo` command on your Mac. Whatever your agent sends to its own provider is between you and that agent; ASMO only receives the commands.
+
+## FAQ
+
+**Can I keep using Obsidian?** Yes. Point ASMO at your vault and both apps edit the same Markdown files. Drawings open on both sides.
+
+**Does the app use AI?** No. The agent you already use does the understanding, and ASMO stores what it is told. Lines you write by hand are read by date and time rules.
+
+**Is there an iPhone app?** Not one you can download. Your items are in Apple's Calendar and Reminders on the phone, and changes made there come back.
+
+**Is it really free?** Yes, under the AGPL-3.0, with no account, subscription or usage limit. Using the code in a closed-source product needs a [commercial licence](#license).
 
 ## Troubleshooting
 
