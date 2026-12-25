@@ -11,14 +11,25 @@ grep -E "error:|BUILD" "$derived.log" | head -20 || true
 grep -q "BUILD SUCCEEDED" "$derived.log" || { echo "build failed" >&2; exit 1; }
 built="$derived/Build/Products/Release/ASMO.app"
 [[ -d "$built" ]] || { echo "build failed" >&2; exit 1; }
-# Sign with this Mac's Apple Development certificate when there is one: macOS remembers permissions (Calendar,
-# Reminders) by the signer, so a stable signature keeps them across reinstalls. An ad-hoc build looks like a new
-# app every time and asks again.
-identity=$(security find-identity -v -p codesigning 2>/dev/null | grep -m1 "Apple Development" | sed -E 's/.*"(.*)"/\1/')
+# The command and the skill ride inside the app, as in the download.
+swift build -c release --product asmo --arch arm64 > /dev/null
+mkdir -p "$built/Contents/Helpers"
+cp "$(swift build -c release --product asmo --arch arm64 --show-bin-path)/asmo" "$built/Contents/Helpers/asmo"
+cp skill/asmo/SKILL.md "$built/Contents/Resources/asmo-skill.md"
+# macOS remembers permissions (folders, Calendar, Reminders) by the signer: signed like the download (Developer ID)
+# when this Mac can, so installing over it asks nothing again; else with the Apple Development certificate. An
+# ad-hoc build looks like a new app every time.
+identities=$(security find-identity -v -p codesigning 2>/dev/null || true)
+identity=$(echo "$identities" | awk -F'"' '/Developer ID Application/ {print $2; exit}')
+[[ -n "$identity" ]] || identity=$(echo "$identities" | awk -F'"' '/Apple Development/ {print $2; exit}')
 if [[ -n "$identity" ]]; then
-    codesign --force --deep --options runtime --entitlements Config/ASMO.Mac.entitlements --sign "$identity" "$built" > /dev/null 2>&1 \
+    codesign --force --options runtime --sign "$identity" "$built/Contents/Helpers/asmo" > /dev/null 2>&1 || true
+    codesign --force --options runtime --entitlements Config/ASMO.Mac.entitlements --sign "$identity" "$built" > /dev/null 2>&1 \
         && echo "Signed with $identity" || echo "Signing failed; keeping the ad-hoc build" >&2
 fi
+# Quit it the way ⌘Q does (what was just written is saved); by force only if it doesn't answer.
+/usr/bin/pgrep -x ASMO > /dev/null && /usr/bin/osascript -e 'with timeout of 8 seconds' -e 'tell application id "com.realallensong.asmo" to quit' -e 'end timeout' > /dev/null 2>&1 || true
+for _ in {1..40}; do /usr/bin/pgrep -x ASMO > /dev/null || break; sleep 0.2; done
 /usr/bin/pkill -x ASMO 2>/dev/null || true
 sleep 0.5
 if [[ -d /Applications/ASMO.app ]]; then
@@ -37,10 +48,9 @@ for copy in "$PWD"/DerivedData/*/Build/Products/*/ASMO.app; do
     /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$copy" 2>/dev/null || true
 done
 echo "Installed /Applications/ASMO.app"
-# The `asmo` command and the skill that teaches coding agents to use it.
-swift build -c release --product asmo > /dev/null
-mkdir -p ~/.local/bin && rm -f ~/.local/bin/asmo && cp .build/release/asmo ~/.local/bin/asmo
-echo "Installed ~/.local/bin/asmo"
+# The `asmo` command is the one inside the app, so it is updated with it.
+mkdir -p ~/.local/bin && ln -sf /Applications/ASMO.app/Contents/Helpers/asmo ~/.local/bin/asmo
+echo "Linked ~/.local/bin/asmo"
 # The skill for Claude Code and Codex, and the Claude desktop app's MCP entry.
 ~/.local/bin/asmo setup --skill skill/asmo/SKILL.md
 # Don't let build leftovers pile up.
