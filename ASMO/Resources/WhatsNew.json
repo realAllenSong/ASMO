@@ -1,5 +1,20 @@
 [
   {
+    "version": "2.18.3",
+    "en": [
+      "A time is read when you leave the line, never while you are still writing it.",
+      "\"8:00-10:00\" on a day whose morning is already taken goes in at 20:00.",
+      "A time you don't want goes with one ⌫ or one ⌘Z.",
+      "Every empty day starts with a bullet: click and write."
+    ],
+    "zh": [
+      "离开这一行才识别时间，还在写的时候不会动。",
+      "早上已经有安排，再写「8点到10点」，记的是晚上 20:00。",
+      "不想要的时间，按一次删除键或一次 ⌘Z 就没了。",
+      "每个空日子都有一个圆点，点进去就能写。"
+    ]
+  },
+  {
     "version": "2.18.2",
     "en": [
       "Nothing flashes during setup: ASMO opens straight on the welcome, and choosing a language changes the words in place.",

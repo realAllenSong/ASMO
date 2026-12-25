@@ -2,6 +2,24 @@
 
 Every release of ASMO (逐日), newest first. Downloads are on [GitHub Releases](https://github.com/realAllenSong/ASMO/releases). 中文版：[CHANGELOG.zh.md](CHANGELOG.zh.md)
 
+## 2.18.3 · 2026-12-26
+
+### Highlights
+- A time is read when you leave the line, never while you are still writing it.
+- "8:00-10:00" on a day whose morning is already taken goes in at 20:00.
+- A time you don't want goes with one ⌫ or one ⌘Z.
+- Every empty day starts with a bullet: click and write.
+
+### Changes
+- Press Return, click elsewhere or leave the app, and the line gets its time and its place. A pause in typing changes nothing.
+- "9am", 早上 and 08:00 always mean the morning, whatever else is on the day.
+- More ways to write hours: "下午3-5 上课", "晚上八到十", "9-11 备课". "3-5 个人来" stays as words.
+- After ⌘Z the words stay as you typed them, until you change the time in them.
+- Right-click a time to switch it between morning and evening, or to remove it.
+- ⌫ at the start of a line moves a sub-item out one level, removes an empty line, or joins the line to the one above.
+- A line that starts with 明天 moves to tomorrow once you leave it, and one ⌘Z brings it back.
+- Fixed: ⌘Z after a line had been sorted could remove the next day's date and mix up items.
+
 ## 2.18.2 · 2026-12-23
 
 ### Highlights

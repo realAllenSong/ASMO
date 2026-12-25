@@ -68,8 +68,12 @@ You open a planner every day, so small mistakes add up. These are the ones ASMO 
 - **A bad update undoes itself.** After Restart to Update, the new version has 90 seconds to open properly. If it doesn't, the old one comes back by itself and that version isn't offered again.
 - **A new Mac picks up where you were.** Your days are backed up beside your notes about half a minute after a change. Choose that folder on a new Mac, or your private GitHub repository, and they are back.
 
-## What's new in 2.18.2
+## What's new in 2.18.3
 
+- **Times wait for you:** a time is read when you leave the line, never while you are still writing it.
+- **The free half of the day:** "8:00-10:00" on a day whose morning is taken goes in at 20:00.
+- **One key takes it back:** ⌫ after a time removes it, and ⌘Z brings back the words you typed.
+- **A bullet on every empty day:** click and write.
 - **Install with one double-click:** ASMO moves itself to Applications and opens. Nothing to drag.
 - **A new welcome:** your language first, then new or returning. New: calendars connected in place, and an example page you can edit.
 - **Coming back:** pick where your backup is (Obsidian vault, any folder, GitHub) and everything returns, one backup per Mac.
