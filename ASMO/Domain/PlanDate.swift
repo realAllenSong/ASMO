@@ -49,6 +49,21 @@ struct PlanDate: Codable, Hashable, Comparable, Sendable {
     }
 }
 
+/// A time something on the day already has (minutes since midnight).
+struct TakenTime: Sendable, Equatable {
+    var start: Int
+    var end: Int?
+
+    /// Whether a new item from `start` (to `end`) can't be meant for this time. A long block ("09:00–18:00 上班") holds
+    /// other things, so what fits inside it doesn't clash; a moment ("8点 吃药") only clashes with what starts then.
+    func clashes(start other: Int, end otherEnd: Int?) -> Bool {
+        guard let otherEnd else { return end != nil && start == other }
+        let last = end ?? start + 30
+        if last - start >= 240, start <= other, otherEnd <= last { return false }
+        return start < otherEnd && other < last
+    }
+}
+
 struct CaptureClock: Sendable {
     #if DEBUG
     /// Debug builds: moves "now" (the nav driver's "clock:SECONDS"), for testing midnight without waiting for it.
@@ -67,6 +82,12 @@ struct CaptureClock: Sendable {
     /// The real moment of writing, when `now` was moved to the day of the page being written (relative words
     /// like 明天 count from that page's day, but "has this time already passed" is about the real clock).
     var actualNow: Date?
+    /// What the day being written already holds: a time that doesn't say morning or evening is the evening's when its
+    /// morning is taken ("8点到10点" on a day with 09:30–11:00 on it). Empty: nothing is known about the day.
+    var taken: [TakenTime] = []
+    /// The words are on a line that already shows a time ("10:00–12:00", being changed to "10:00–12:30"): two digits
+    /// and a colon are the 24-hour clock the page writes in, never a guess.
+    var drawnTime = false
     /// The real day.
     var actualToday: PlanDate { PlanDate.from(actualNow ?? now, calendar: calendar) }
     /// Minutes since midnight, by the real clock.

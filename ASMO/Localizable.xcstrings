@@ -15383,6 +15383,26 @@
           }
         }
       }
+    },
+    "改成 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change to %@"
+          }
+        }
+      }
+    },
+    "去掉时间" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove the time"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

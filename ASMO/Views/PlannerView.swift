@@ -1046,6 +1046,23 @@ struct PlannerView: View {
             }
             try? "y=\(Int(view.enclosingScrollView?.contentView.bounds.minY ?? -1)) height=\(Int(view.frame.height))".write(to: out, atomically: true, encoding: .utf8)
             return
+        case "timemenu":
+            // "timemenu:TEXT|N": right-click where TEXT starts, the menu's words to asmo-ed.txt; its item N chosen.
+            let parts = rest.components(separatedBy: "|")
+            guard let range = find(parts[0]), let event = NSApp.currentEvent ?? NSEvent.otherEvent(
+                with: .applicationDefined, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, subtype: 0, data1: 0, data2: 0),
+                let menu = view.delegate?.textView?(view, menu: NSMenu(), for: event, at: range.location) else { return }
+            try? menu.items.map(\.title).joined(separator: "\n").write(to: out, atomically: true, encoding: .utf8)
+            if parts.count > 1, let n = Int(parts[1]), menu.items.indices.contains(n) { menu.performActionForItem(at: n) }
+            return
+        case "confirm":
+            // The words chosen for the letters being composed, the way an input method puts them in.
+            try? "composing=\(view.hasMarkedText())".write(to: AppPaths.caches.appendingPathComponent("asmo-tasks.txt"), atomically: true, encoding: .utf8)
+            view.insertText(rest, replacementRange: NSRange(location: NSNotFound, length: 0))
+        case "mark":
+            // An input method's letters not confirmed yet ("mark:kan dian ying"); "confirm:看电影" puts the words in.
+            view.setMarkedText(rest, selectedRange: NSRange(location: (rest as NSString).length, length: 0),
+                               replacementRange: NSRange(location: NSNotFound, length: 0))
         case "caret": if let range = find(rest) { view.setSelectedRange(NSRange(location: NSMaxRange(range), length: 0)) }
         case "line": if let range = find(rest) { view.setSelectedRange(string.paragraphRange(for: range)) }
         case "end": view.setSelectedRange(NSRange(location: storage.length, length: 0))
@@ -3616,10 +3633,11 @@ struct PlannerView: View {
                 // "cmdz": the same action ⌘Z sends (Edit ▸ Undo through the responder chain).
                 // (The test copy runs in the background, so its window is never key: aim at it directly.)
                 let testWindow = NSApp.keyWindow ?? NSApp.windows.first { $0.isVisible && $0.frame.width > 400 && !($0 is NSPanel) }
-                if command == "cmdz" {
+                // "cmdshiftz": Edit ▸ Redo.
+                if command == "cmdz" || command == "cmdshiftz" {
                     // Resolve the target the way the menu does for ⌘Z: up the responder chain from the focused view,
                     // asking each for the action itself or a supplemental target (an undo manager).
-                    let undo = Selector(("undo:"))
+                    let undo = Selector((command == "cmdz" ? "undo:" : "redo:"))
                     var responder = testWindow?.firstResponder
                     var target: AnyObject?
                     while let current = responder, target == nil {
@@ -4301,7 +4319,7 @@ struct PlannerView: View {
         // A date or time counts only where a writer puts one on purpose: at the start of the line ("明天 交材料",
         // "下午3点开会"). In the middle of a sentence ("订周五的票") it is part of the words, and the line stays whole,
         // on this day. A date it couldn't pin down stays in the words too: nothing is asked, nothing is guessed.
-        let read = PageLineRead.read(written, clock: relative, day: day)
+        let read = PageLineRead.read(written, clock: relative, day: day) { takenTimes(on: $0, for: nil, under: parent) }
         let schedule = read.schedule
         let title = read.title.trimmed
         let task = TaskRecord(title: title, schedule: schedule, endMinute: read.endMinute)
@@ -4492,6 +4510,42 @@ struct PlannerView: View {
         return true
     }
 
+    /// What a day already holds, for reading a time that doesn't say morning or evening: its items, repeating ones and
+    /// calendar events. Without the line itself (`id`), what it hangs from (`parent`, and up) and what hangs under it:
+    /// a step of something is at the same time as it.
+    private func takenTimes(on day: PlanDate, for id: UUID?, under parent: UUID?, routine: String? = nil) -> [TakenTime] {
+        let (year, month, number) = (day.year, day.month, day.day)
+        // From the store itself: a line made a moment ago may not be in the query yet.
+        let found = (try? context.fetch(FetchDescriptor<TaskRecord>(predicate: #Predicate {
+            $0.year == year && $0.month == month && $0.day == number
+        }))) ?? []
+        var family = Set([id, parent].compactMap { $0 })
+        var up = parent
+        while let next = up.flatMap(storedTask)?.parentID, family.insert(next).inserted { up = next }
+        if let id {
+            var last = 0
+            var down: Set<UUID> = [id]
+            while down.count != last {
+                last = down.count
+                down.formUnion(found.filter { $0.parentID.map(down.contains) ?? false }.map(\.id))
+            }
+            family.formUnion(down)
+        }
+        var taken = found.filter { !family.contains($0.id) }
+            .compactMap { task in task.schedule?.minuteOfDay.map { TakenTime(start: $0, end: task.endMinute) } }
+        taken += routineInstances(on: day).filter { $0.routine.id.uuidString + "|" + day.dayOnly.key != routine }
+            .compactMap { instance in instance.routine.startMinute.map { TakenTime(start: $0, end: instance.routine.endMinute) } }
+        let ids = Set(found.map(\.id))
+        taken += (journalEvents.days[day.dayOnly] ?? [])
+            .filter { !$0.allDay && $0.importantKind == nil && ($0.asmoID.map { !ids.contains($0) } ?? true) }
+            .compactMap { event in
+                PlanDate.from(event.start, calendar: clock.calendar, includeTime: true).minuteOfDay.map {
+                    TakenTime(start: $0, end: $0 + max(1, Int(event.end.timeIntervalSince(event.start) / 60)))
+                }
+            }
+        return taken
+    }
+
     /// The words of a line whose time is still the one the page drew ("10:00–12:00 开会" for an item at 10:00–12:00):
     /// the time wasn't touched, so it is kept as it is, not read again. Read again in the evening, "10:00" on today
     /// would be taken for 22:00 (a time written without morning or evening after its morning has passed).
@@ -4535,7 +4589,15 @@ struct PlannerView: View {
     private func updateDocumentLine(_ line: DocLine, edit: DocEdit) {
         let day = edit.day.dayOnly
         let text = edit.text ?? line.title
-        let read = PageLineRead.read(text, clock: pageClock(day), day: day)
+        let own = line.kind == .task ? UUID(uuidString: line.id).flatMap(storedTask) : nil
+        // A line that shows a time is changed in the clock it shows.
+        let shown = edit.drawn || edit.was.map(PageLineRead.showsTime) ?? false
+        func reading(_ text: String) -> (title: String, schedule: PlanDate, endMinute: Int?) {
+            PageLineRead.read(text, clock: pageClock(day), day: day, drawnTime: shown) {
+                takenTimes(on: $0, for: own?.id, under: own?.parentID, routine: line.kind == .routine ? line.id : nil)
+            }
+        }
+        let read = reading(text)
         let minute = read.schedule.dayOnly == day ? read.schedule.minuteOfDay : nil
         switch line.kind {
         case .task:
@@ -4558,7 +4620,14 @@ struct PlannerView: View {
             var end = task.endMinute
             var leftParent = false
             if edit.text != nil {
-                if let words = wordsAfterDrawnTime(text, start: task.schedule?.minuteOfDay, end: task.endMinute) {
+                if edit.plain {
+                    // ⌘Z put the words back where a time had been read from them.
+                    title = text.trimmed
+                    base.hour = nil
+                    base.minute = nil
+                    schedule = base
+                    end = nil
+                } else if let words = wordsAfterDrawnTime(text, start: task.schedule?.minuteOfDay, end: task.endMinute) {
                     // The time is as drawn: only the words changed.
                     title = words
                     base.hour = task.schedule?.hour
@@ -4572,8 +4641,10 @@ struct PlannerView: View {
                     leftParent = true
                 } else {
                     title = read.title.trimmed
-                    let was = edit.was.map { PageLineRead.read($0, clock: pageClock(day), day: day) }
-                    if let was, was.schedule.minuteOfDay == read.schedule.minuteOfDay, was.endMinute == read.endMinute {
+                    let was = edit.was.map(reading)
+                    // (A time drawn on the line that the item doesn't have, brought back by ⇧⌘Z, is a time.)
+                    let broughtBack = edit.drawn && task.schedule?.hour == nil
+                    if !broughtBack, let was, was.schedule.minuteOfDay == read.schedule.minuteOfDay, was.endMinute == read.endMinute {
                         // The words' time didn't change: the time is the store's (an agent or Reminders may have set
                         // it meanwhile), not what the old words said.
                         base.hour = task.schedule?.hour

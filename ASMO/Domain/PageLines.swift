@@ -143,7 +143,36 @@ enum PageLineRead {
         return copy
     }
 
-    static func read(_ text: String, clock: CaptureClock, day: PlanDate) -> (title: String, schedule: PlanDate, endMinute: Int?) {
+    /// `taken`: what a day already holds (without the line itself). `drawnTime`: the line already shows a time.
+    static func read(_ text: String, clock: CaptureClock, day: PlanDate, drawnTime: Bool = false,
+                     taken: (PlanDate) -> [TakenTime] = { _ in [] }) -> (title: String, schedule: PlanDate, endMinute: Int?) {
+        var clock = clock
+        clock.drawnTime = drawnTime
+        let first = reading(text, clock: clock, day: day)
+        // Only a morning time can turn out to be the evening's.
+        guard let hour = first.schedule.hour, (7...11).contains(hour) else { return first }
+        clock.taken = taken(first.schedule.dayOnly)
+        return clock.taken.isEmpty ? first : reading(text, clock: clock, day: day)
+    }
+
+    /// The line starts with a time as the page draws one ("08:00 …", "08:00–10:00 …").
+    static func showsTime(_ text: String) -> Bool { text.trimmed.match(#"^\d{2}:\d{2}(?!\d)"#) != nil }
+
+    /// Whether `text` says another time or day than `was` did: saving it moves the line.
+    static func arrangesAnew(_ text: String, was: String, clock: CaptureClock, day: PlanDate) -> Bool {
+        var clock = clock
+        clock.drawnTime = showsTime(was)
+        let (now, before) = (reading(text, clock: clock, day: day), reading(was, clock: clock, day: day))
+        return now.schedule != before.schedule || now.endMinute != before.endMinute
+    }
+
+    /// Whether saving the line would change what it shows or where it stands: a time or a day at its start.
+    static func arranges(_ text: String, clock: CaptureClock, day: PlanDate) -> Bool {
+        let read = reading(text, clock: clock, day: day)
+        return read.schedule.hour != nil || read.schedule.dayOnly != day.dayOnly
+    }
+
+    private static func reading(_ text: String, clock: CaptureClock, day: PlanDate) -> (title: String, schedule: PlanDate, endMinute: Int?) {
         let written = text.trimmed
         let draft = CaptureParser.manual(written, clock: clock, selectedDay: day)
         let leads = !draft.title.trimmed.isEmpty && draft.title != written && written.hasSuffix(draft.title)

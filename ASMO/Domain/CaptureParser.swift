@@ -234,6 +234,9 @@ enum CaptureParser {
         var date: PlanDate?
         var rest = source
         var endMinute: Int?
+        // The start says which half of the day it is; or it doesn't, and could be either ("8点到10点").
+        var startWord = false
+        var eitherHalf = false
         let today = clock.today
         if let parts = source.match(#"^(\d{4})[.／/\-年](\d{1,2})(?:[.／/\-月](\d{1,2})[日号]?)?月?(?!\d)"#),
            let year = Int(parts[1]), let month = Int(parts[2]) {
@@ -260,11 +263,15 @@ enum CaptureParser {
                         "今晚": 0, "明早": 1, "today": 0, "tomorrow": 1, "yesterday": -1]
             date = clock.offset(days: days[parts[0].lowercased()] ?? 0)
             rest = String(source.dropFirst(parts[0].count))
-            if ["今晚", "明早"].contains(parts[0]), let time = timePrefix((parts[0] == "今晚" ? "晚上" : "早上") + rest.trimmed) {
-                if !time.isValid { return (nil, rest, nil) }
-                date?.hour = time.hour
-                date?.minute = time.minute
-                rest = String(rest.trimmed.dropFirst(time.length - 2))
+            if ["今晚", "明早"].contains(parts[0]) {
+                let words = unitOnBoth((parts[0] == "今晚" ? "晚上" : "早上") + rest.trimmed)
+                if let time = timePrefix(words) {
+                    if !time.isValid { return (nil, rest, nil) }
+                    date?.hour = time.hour
+                    date?.minute = time.minute
+                    rest = String(words.dropFirst(time.length))
+                    startWord = true
+                }
             }
         } else if let parts = source.match(#"^(下|这|本)?(?:周|星期)([一二三四五六日天])"#) {
             let weekday = ["日": 1, "天": 1, "一": 2, "二": 3, "三": 4, "四": 5, "五": 6, "六": 7]
@@ -285,52 +292,71 @@ enum CaptureParser {
         }
 
         let hasDayOrMonth = rest != source
-        let timeText = Self.unitOnBoth(rest.trimmed)
+        let timeText = Self.unitOnBoth(Self.morningBeforeEvening(rest.trimmed) ?? rest.trimmed)
         if let time = timePrefix(timeText) {
             if !hasDayOrMonth { date = selectedDay?.day == nil ? today : selectedDay }
             rest = String(timeText.dropFirst(time.length))
             if date?.day == nil || !time.isValid { return (nil, rest, nil) }
             date?.hour = time.hour
             date?.minute = time.minute
+            startWord = time.word
             // A time that doesn't say morning or evening: one to six is the afternoon ("两点开会" is 14:00, on any
-            // day); today, one whose morning has already gone by is this evening's ("9点半" written at 7 pm is 21:30).
-            if !time.marked, (1...6).contains(time.hour) {
-                date?.hour = time.hour + 12
-            } else if !time.marked, (7...11).contains(time.hour), date?.dayOnly == clock.actualToday,
-               time.hour * 60 + time.minute < clock.actualMinuteOfDay {
-                date?.hour = time.hour + 12
-            }
+            // day); seven to eleven is settled below, once the end is known.
+            let drawn = clock.drawnTime && timeText.match(#"^\d{2}[:：]"#) != nil
+            if !time.marked, !drawn, (1...6).contains(time.hour) { date?.hour = time.hour + 12 }
+            eitherHalf = !time.marked && !drawn && (7...11).contains(time.hour)
         } else if !hasDayOrMonth {
             return nil
         }
-        if let connector = rest.match(#"^\s*(?:(?:到|至)(?=\s*(?:[上下中晚早凌一二两三四五六七八九十\d]))|[-–—~～])\s*"#)?.first,
-           let start = date?.hour {
+        var end: (minute: Int, fixed: Bool)?
+        range: if let connector = rest.match(#"^\s*(?:(?:到|至)(?=\s*(?:[上下中晚早凌一二两三四五六七八九十\d]))|[-–—~～])\s*"#)?.first,
+           date?.hour != nil {
             let tail = String(rest.dropFirst(connector.count))
+            // "10:00 - Team call": a dash before words is only a dash.
+            guard tail.match(#"^(?:[\d一二两三四五六七八九十零〇]|上午|早上|中午|下午|傍晚|晚上|凌晨|at\s)"#) != nil else { rest = tail; break range }
             // "9:30-10": a bare hour ends the range too.
             let bare = tail.match(#"^(\d{1,2})(?![\d:：点時时.])"#).flatMap { parts in
-                Int(parts[1]).map { (length: parts[0].count, hour: $0, minute: 0, isValid: (0...24).contains($0), marked: $0 >= 12) }
+                Int(parts[1]).map { (length: parts[0].count, hour: $0, minute: 0, isValid: (0...24).contains($0), marked: $0 >= 12, word: false) }
             }
-            guard let end = timePrefix(tail) ?? bare, end.isValid else { return (nil, rest, nil) }
-            var endHour = end.hour
-            // The end is in the same half of the day as the start unless it says otherwise ("下午3点到5点",
-            // "晚上9:30-10").
-            if start >= 12, endHour < 12, !end.marked || tail.match(#"^[一二两三四五六七八九十零〇\d]+[点時时]"#) != nil {
-                endHour += 12
+            guard let time = timePrefix(tail) ?? bare, time.isValid, (0...59).contains(time.minute) else { return (nil, rest, nil) }
+            rest = String(tail.dropFirst(time.length))
+            // "09:30" is the 24-hour clock, unless the start said 晚上 ("晚上09:00–09:30").
+            end = (time.hour * 60 + time.minute, time.word || time.hour >= 12 || time.marked && !startWord)
+        }
+        if let hour = date?.hour {
+            let start = hour * 60 + (date?.minute ?? 0)
+            var settled = finish(start, end)
+            if eitherHalf {
+                let evening = finish(start + 720, end)
+                let today = date?.dayOnly == clock.actualToday
+                // Today, a morning time that has gone by is this evening's ("9点半" written at 7 pm is 21:30). One still
+                // going on ("10点到12点" written at 11) is now.
+                if today, end == nil ? start < clock.actualMinuteOfDay : (settled?.end ?? 0) <= clock.actualMinuteOfDay {
+                    settled = evening
+                } else if let morning = settled, let evening,
+                          clock.taken.contains(where: { $0.clashes(start: morning.start, end: morning.end) }),
+                          !clock.taken.contains(where: { $0.clashes(start: evening.start, end: evening.end) }) {
+                    // The morning is taken and the evening is free: nobody means the time that is taken.
+                    settled = evening
+                }
             }
-            let startMinute = start * 60 + (date?.minute ?? 0)
-            let candidate = endHour * 60 + end.minute
-            rest = String(tail.dropFirst(end.length))
-            guard (0..<1440).contains(candidate), (0...59).contains(end.minute), candidate > startMinute else {
-                return (nil, rest, nil)
-            }
-            endMinute = candidate
+            guard let settled else { return (nil, rest, nil) }
+            date?.hour = settled.start / 60
+            date?.minute = settled.start % 60
+            endMinute = settled.end
         }
         if date?.date(in: clock.calendar) == nil { date = nil }
         return (date, rest, date == nil ? nil : endMinute)
     }
 
-    /// A time at the start of `text`. `marked`: it says which half of the day (上午/下午…, am/pm, or a 24-hour
-    /// clock like 21:30 or 09:30); unmarked, 9:30 could be morning or evening.
+    /// The range from `start` to an end as written: the next time the clock shows it after the start ("下午3点到5点" is
+    /// 15:00–17:00, "11点到1点" is 11:00–13:00), or just as it is when it says so itself. Nil: no such time that day.
+    private static func finish(_ start: Int, _ end: (minute: Int, fixed: Bool)?) -> (start: Int, end: Int?)? {
+        guard let end else { return (start, nil) }
+        let choices = end.fixed || end.minute >= 720 ? [end.minute] : [end.minute, end.minute + 720]
+        return choices.first { $0 > start && $0 < 1440 }.map { (start, $0) }
+    }
+
     /// A range with the unit only after its end ("2-3点", "二到三点半", "2~3点"): the unit goes after the start
     /// too ("2点-3点"), so the start is read as a time and not left in the title.
     static func unitOnBoth(_ text: String) -> String {
@@ -340,18 +366,48 @@ enum CaptureParser {
         }
         let digits = "[一二两三四五六七八九十零〇\\d]"
         guard let parts = text.match("^((?:上午|早上|中午|下午|傍晚|晚上|凌晨)?\\s*" + digits + "{1,3})\\s*(到|至|-|–|—|~|～)\\s*("
-                                     + digits + "{1,3}\\s*[点時时])") else { return text }
+                                     + digits + "{1,3}\\s*[点時时])") else { return halfRange(text) ?? text }
         return parts[1] + "点" + parts[2] + String(text.dropFirst(parts[0].count - parts[3].count))
     }
 
-    private static func timePrefix(_ text: String) -> (length: Int, hour: Int, minute: Int, isValid: Bool, marked: Bool)? {
+    /// "下午3-5 上课", "晚上八到十 看电影": after 上午/下午… two numbers are hours without 点, unless they count something
+    /// ("下午3-5个人来").
+    private static func halfRange(_ text: String) -> String? {
+        let hour = "(?:\\d{1,2}|[一二两三四五六七八九十]{1,2})"
+        let counted = "(?!\\s*(?:个|人|次|件|章|页|篇|本|份|杯|瓶|组|公里|km|米|块|元|小时|分|秒|天|日|号|月|周|年|度|位|只|张|条|k|%|岁|步|遍|题|集|课|节|关|层|楼|行|句|字|班|期|轮|倍|克|斤|套|道|单元|名|折|万|千|百|种|项|支|双|封|颗|粒|片|碗|盒|箱|袋|台|辆|家|间|排|列|级|局|场|比))"
+        if let parts = text.match("^((?:上午|早上|中午|下午|傍晚|晚上|凌晨)\\s*" + hour + ")\\s*(到|至|-|–|—|~|～)\\s*(" + hour
+                                  + ")(?![\\d一二两三四五六七八九十:：.点時时])" + counted),
+           let last = number(parts[3]), (1...12).contains(last) {
+            return parts[1] + "点" + parts[2] + parts[3] + "点" + String(text.dropFirst(parts[0].count))
+        }
+        // "3-5 上课": two numbers, a space, then Chinese words that don't count anything. A few hours at most, and
+        // never 7-11 (the shop).
+        guard let parts = text.match("^(\\d{1,2})\\s*([-–—~～])\\s*(\\d{1,2})(?=\\s+\\p{Han})" + counted),
+              let first = Int(parts[1]), let last = Int(parts[3]), (1...12).contains(first), (1...12).contains(last),
+              (1...5).contains((last - first + 12) % 12), !(first == 7 && last == 11) else { return nil }
+        return parts[1] + "点" + parts[2] + parts[3] + "点" + String(text.dropFirst(parts[0].count))
+    }
+
+    /// 早上 written before an evening time ("早上20:00–22:00", in front of a time already drawn): the same hours in the
+    /// morning.
+    private static func morningBeforeEvening(_ text: String) -> String? {
+        guard let parts = text.match(#"^(上午|早上)\s*(1[3-9]|2[0-3])[:：](\d{2})(?:\s*([-–—~～])\s*(1[3-9]|2[0-4])[:：](\d{2}))?(?!\d)"#),
+              let start = Int(parts[2]) else { return nil }
+        var words = parts[1] + String(format: "%02d:", start - 12) + parts[3]
+        if let end = Int(parts[5]) { words += parts[4] + String(format: "%02d:", end - 12) + parts[6] }
+        return words + String(text.dropFirst(parts[0].count))
+    }
+
+    /// A time at the start of `text`. `marked`: it says which half of the day (上午/下午…, am/pm, or a 24-hour
+    /// clock like 21:30 or 09:30); unmarked, 9:30 could be morning or evening. `word`: it says so in words.
+    private static func timePrefix(_ text: String) -> (length: Int, hour: Int, minute: Int, isValid: Bool, marked: Bool, word: Bool)? {
         // Dictation writes "下午3:00" / "晚上10:30": a part of day followed by clock digits.
         if let parts = text.match(#"^(上午|早上|中午|下午|傍晚|晚上|凌晨)\s*(\d{1,2})[:：](\d{2})(?!\d)"#),
            var hour = Int(parts[2]), let minute = Int(parts[3]) {
             let valid = (1...12).contains(hour) && (0...59).contains(minute)
             if ["中午", "下午", "傍晚", "晚上"].contains(parts[1]), hour < 12, parts[1] != "中午" || hour < 3 { hour += 12 }
             if parts[1] == "凌晨", hour == 12 { hour = 0 }
-            return (parts[0].count, hour, minute, valid, true)
+            return (parts[0].count, hour, minute, valid, true, true)
         }
         if let parts = text.match(#"^(上午|早上|中午|下午|傍晚|晚上|凌晨)?\s*(?:是|在)?\s*([一二两三四五六七八九十零〇\d]+)\s*[点時时]钟?(?:(半|一刻|三刻)|([一二两三四五六七八九十零〇\d]+)分?)?"#),
            var hour = number(parts[2]) {
@@ -360,17 +416,17 @@ enum CaptureParser {
                parts[1] != "中午" || hour < 3 { hour += 12 }
             if parts[1] == "凌晨", hour == 12 { hour = 0 }
             let minute = ["半": 30, "一刻": 15, "三刻": 45][parts[3]] ?? number(parts[4]) ?? 0
-            return (parts[0].count, hour, minute, valid, !parts[1].isEmpty || hour >= 12)
+            return (parts[0].count, hour, minute, valid, !parts[1].isEmpty || hour >= 12, !parts[1].isEmpty)
         }
         if let parts = text.match(#"^(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b"#),
            let hour = Int(parts[1]) {
             return (parts[0].count, hour % 12 + (parts[3].lowercased() == "pm" ? 12 : 0),
-                    Int(parts[2]) ?? 0, (1...12).contains(hour), true)
+                    Int(parts[2]) ?? 0, (1...12).contains(hour), true, true)
         }
         // "19:00" (and "19:00点", the clock written with the Chinese unit after it).
         if let parts = text.match(#"^(?:at\s+)?(\d{1,2})[:：](\d{2})(?!\d)(?:[点時时]钟?)?"#),
            let hour = Int(parts[1]), let minute = Int(parts[2]) {
-            return (parts[0].count, hour, minute, true, hour >= 12 || parts[1].hasPrefix("0"))
+            return (parts[0].count, hour, minute, true, hour >= 12 || parts[1].hasPrefix("0"), false)
         }
         return nil
     }
