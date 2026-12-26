@@ -4041,23 +4041,30 @@ struct PlannerView: View {
                                  time: time(routine.startMinute, end: routine.endMinute), title: routine.title,
                                  done: instance.done, tag: routine.ruleLabel)]))
         }
+        var eventLines = Set<String>()
         for event in (journalEvents.days[day] ?? []) where event.asmoID.map({ !ids.contains($0) }) ?? true {
+            // An event that lasts days is a line on each of them, with its time on the day it begins.
+            let begins = PlanDate.from(event.start, calendar: calendar, includeTime: true)
+            let id = CalendarLine.id(event.id, begins: begins, on: day)
+            guard eventLines.insert(id).inserted else { continue }
+            let title = CalendarLine.title(event.title) ?? String(localized: "日程")
             if event.importantKind != nil {
-                guard recent, occasionTitles.insert(event.title).inserted else { continue }
-                top.append((-1, event.start, "occasion-" + event.id, [DocLine(kind: .occasion, id: "occasion-" + event.id, title: event.title,
-                                                                                         source: event.calendarTitle)]))
+                guard recent, occasionTitles.insert(title).inserted else { continue }
+                top.append((-1, event.start, "occasion-" + id, [DocLine(kind: .occasion, id: "occasion-" + id, title: title,
+                                                                        source: event.calendarTitle)]))
                 continue
             }
-            let start = event.allDay ? nil : PlanDate.from(event.start, calendar: calendar, includeTime: true).minuteOfDay
-            top.append((start, event.start, event.id, [DocLine(kind: .event, id: event.id, time: start.map { PlannerClockTime.label($0) },
-                                                     title: event.title, source: event.calendarTitle)]))
+            let start = event.allDay || begins.dayOnly != day ? nil : begins.minuteOfDay
+            top.append((start, event.start, id, [DocLine(kind: .event, id: id, time: start.map { PlannerClockTime.label($0) },
+                                                         title: title, source: event.calendarTitle)]))
         }
         // Apple Reminders made elsewhere: shown like events (they're checked off in Reminders or the calendar).
         for reminder in index.reminders[day] ?? [] where !hidden.contains("reminder-" + reminder.id) {
             top.append((reminder.schedule?.minuteOfDay, .distantFuture, "reminder-" + reminder.id,
                         [DocLine(kind: .event, id: "reminder-" + reminder.id,
                                  time: reminder.schedule?.minuteOfDay.map { PlannerClockTime.label($0) },
-                                 title: reminder.title, done: reminder.completed, source: String(localized: "提醒事项"))]))
+                                 title: CalendarLine.title(reminder.title) ?? String(localized: "提醒"), done: reminder.completed,
+                                 source: String(localized: "提醒事项"))]))
         }
         top.sort { ($0.minute ?? 10_000, $0.order, $0.key) < ($1.minute ?? 10_000, $1.order, $1.key) }
         var lines = top.flatMap(\.lines)
@@ -5649,9 +5656,11 @@ struct PlannerView: View {
     /// A calendar event, a holiday or a yearly date deleted from the page: 逐日 stops showing it, the calendar keeps
     /// it. One tap away: not showing that whole calendar (where the holidays nobody asked for come from).
     private func takeOffPage(_ line: DocLine, day: PlanDate) {
-        let event = (journalEvents.days[day] ?? []).first { line.id == $0.id || line.id == "occasion-" + $0.id }
-        let bring = { system.show(line.id) }
-        system.hide(line.id)
+        // One day's line of an event that lasts days: the whole event goes.
+        let id = CalendarLine.event(of: line.id)
+        let event = (journalEvents.days[day] ?? []).first { id == $0.id || id == "occasion-" + $0.id }
+        let bring = { system.show(id) }
+        system.hide(id)
         deletedTasks[line.id] = bring
         guard let event else {
             announce(String(localized: "已从这一天拿掉"), undo: bring)
