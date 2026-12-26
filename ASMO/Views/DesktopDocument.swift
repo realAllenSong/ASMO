@@ -79,6 +79,7 @@ struct DocEdit {
     var drawn = false
 }
 
+#if os(macOS)
 /// A menu item that runs a closure.
 private final class TimeMenuItem: NSMenuItem {
     private let run: () -> Void
@@ -90,6 +91,7 @@ private final class TimeMenuItem: NSMenuItem {
     @available(*, unavailable) required init(coder: NSCoder) { fatalError() }
     @objc private func chosen() { run() }
 }
+#endif
 
 /// What the document asks the app to do. All writes go through here so the store stays the single truth.
 struct DocActions {
