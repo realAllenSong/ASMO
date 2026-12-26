@@ -124,9 +124,11 @@ def real(*args): return subprocess.run([keys, *map(str, args)], capture_output=T
 
 
 def opens_on_today(title):
-    """Today is on screen when the app opens, however much its calendars bring in after that."""
-    launch(); time.sleep(1); at = place(); say(f"\n== {title}", at)
-    check(0 <= at.get("today", -1) <= at["visible"] / 2, f"{title}: today's heading is at the top of the window ({at.get('today')})")
+    """Every time the app opens, today is at the top with the goals above it, however much its calendars bring in."""
+    for n in range(3):
+        launch(); time.sleep(1); at = place(); say(f"\n== {title} {n + 1}", at)
+        # 14 points of air, the goals (34), 16 more.
+        check(abs(at.get("today", -999) - 64) <= 3, f"{title} {n + 1}: today is at the top, with the goals above it in view ({at.get('today')})")
     picture(title.replace(" ", "-"))
 
 
@@ -138,6 +140,27 @@ def elsewhere(title, start):
         time.sleep(1); after = place()
         say(f"\n== {title}, day {offset}", before, "→", after)
         check(abs(after["caret"] - before["caret"]) <= 2, f"{title}: the line being written stays put when day {offset} changes ({before['caret']} → {after['caret']})")
+
+
+def follows(title):
+    """Writing or moving past the window's edge brings the page along; a new window size leaves the line in place."""
+    def seen(what):
+        at = place(); check(0 <= at["caret"] <= at["visible"] - 10, f"{title}: {what}: the caret is in the window ({at['caret']} of {at['visible']})")
+        return at
+    anchor = f"锚点 {time.time():.0f}"; start = "caret:" + anchor
+    asmo("add", "--json", text=json.dumps([{"title": anchor, "day": str(today + datetime.timedelta(days=1))}]))
+    launch(); say(f"\n== {title}"); nav("ed:" + start, 0.4); nav("ed:type:!", 0.5); seen("writing tomorrow")
+    for n in range(24): nav("ed:key:insertNewline:", 0); nav(f"ed:type:行 {n}", 0)
+    time.sleep(1); seen("24 lines down")
+    for _ in range(35): nav("ed:key:moveUp:", 0)
+    seen("35 lines up")
+    for _ in range(50): nav("ed:key:moveDown:", 0)
+    seen("50 lines down"); nav("ed:key:pageDown:", 0.5); nav("ed:type:x", 0.5); seen("a page down, then writing")
+    nav("ed:" + start, 0.3); nav("ed:type:?", 0.5); seen("back at the first line")
+    for size in ("900|700", "1400|860", "756|800", "1300|860"):
+        before = place(); nav("window:" + size, 1); after = place()
+        fits = before["caret"] <= after["visible"] - 30  # else only in the window
+        check(0 <= after["caret"] <= after["visible"] and (not fits or abs(after["caret"] - before["caret"]) <= 3), f"{title}: window {size}: the line stays where it is ({before['caret']} → {after['caret']})")
 
 
 def by_hand(title, lines, start):
@@ -188,6 +211,7 @@ write("new planner", ["买菜", "8点到10点 看电影", "取快递", "给妈�
 time.sleep(1); picture("2-written"); marks("2-written")
 
 elsewhere("agent", "caret:看书")
+follows("follows")
 def lines_of(name): return sum(name in l for l in ask("dump").split("\n"))
 def settles(name, count):
     """How many lines have the name, once it is `count` or 8 s have passed (a deletion is saved a moment after)."""

@@ -1058,8 +1058,9 @@ struct PlannerView: View {
             }
             storage.enumerateAttribute(.asmoToday, in: NSRange(location: 0, length: storage.length)) { value, range, stop in
                 guard value != nil, let layout = view.layoutManager else { return }
-                let rect = layout.boundingRect(forGlyphRange: layout.glyphRange(forCharacterRange: range, actualCharacterRange: nil), in: view.textContainer!)
-                caret += " today=\(Int(rect.minY + view.textContainerOrigin.y - clip.minY))"
+                let rect = layout.lineFragmentRect(forGlyphAt: layout.glyphIndexForCharacter(at: range.location), effectiveRange: nil)
+                let above = (storage.attribute(.paragraphStyle, at: range.location, effectiveRange: nil) as? NSParagraphStyle)?.paragraphSpacingBefore ?? 0
+                caret += " today=\(Int(rect.minY + above + view.textContainerOrigin.y - clip.minY))"
                 stop.pointee = true
             }
             let at = view.firstRect(forCharacterRange: NSRange(location: view.selectedRange().location, length: 0), actualRange: nil)
