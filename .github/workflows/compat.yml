@@ -1,0 +1,40 @@
+name: Every macOS
+
+# The same build, driven the way someone writes a day, on every macOS version ASMO supports.
+on:
+  push:
+    branches: [compat]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v6
+      - run: |
+          xcodebuild -scheme ASMO -destination 'platform=macOS' -derivedDataPath DerivedData/mac CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= build | grep -E "error:|BUILD"
+          swift build --product asmo
+          mkdir built && cp .build/debug/asmo built/ && ditto -c -k --keepParent DerivedData/mac/Build/Products/Debug/ASMO.app built/ASMO.zip
+      - uses: actions/upload-artifact@v4
+        with: { name: built, path: built }
+  write:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26, xcode-27]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with: { name: built, path: built }
+      - run: |
+          sw_vers
+          ditto -x -k built/ASMO.zip built && chmod +x built/asmo
+          python3 script/compat/check.py built/ASMO.app built/asmo out
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "out-${{ matrix.os }}", path: out }

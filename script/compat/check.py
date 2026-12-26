@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+"""Drives a Debug ASMO on the Mac it runs on, the way someone writes a day, and records what the page does.
+
+    script/compat/check.py path/to/ASMO.app path/to/asmo OUT [--lang zh-Hans|en]
+
+Works on a throwaway store (ASMO_TEST_STORE) and a pretend calendar. Writes OUT/report.txt and pictures. Exits 1
+when something is off. The same steps run on every macOS version in .github/workflows/compat.yml.
+"""
+import datetime, json, os, platform, re, shutil, subprocess, sys, time
+
+app, cli = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
+out = os.path.abspath(sys.argv[3]); os.makedirs(out, exist_ok=True)
+lang = sys.argv[sys.argv.index("--lang") + 1] if "--lang" in sys.argv else "zh-Hans"
+caches = os.path.expanduser("~/Library/Caches/com.realallensong.asmo/")
+notes = os.path.join(out, "notes"); os.makedirs(notes, exist_ok=True)
+report, wrong = open(os.path.join(out, "report.txt"), "w"), []
+
+
+def say(*words):
+    line = " ".join(str(w) for w in words)
+    print(line, flush=True); report.write(line + "\n"); report.flush()
+
+
+def check(ok, what):
+    say("PASS" if ok else "FAIL", what)
+    if not ok: wrong.append(what)
+
+
+def nav(command, settle=0.12):
+    part = caches + "nav.tmp"
+    with open(part, "w") as f: f.write(command)
+    os.rename(part, caches + "asmo-nav.txt")
+    started = time.time()
+    while os.path.exists(caches + "asmo-nav.txt"):
+        time.sleep(0.01)
+        if time.time() - started > 20: say("the app is not answering:", command); sys.exit(2)
+    time.sleep(settle)
+
+
+def ask(command):
+    path = caches + "asmo-ed.txt"
+    if os.path.exists(path): os.remove(path)
+    nav("ed:" + command, 0)
+    for _ in range(200):
+        if os.path.exists(path): time.sleep(0.02); return open(path).read()
+        time.sleep(0.01)
+    return ""
+
+
+def place():
+    found = dict(re.findall(r"(\w+)=(\S+)", ask("place")))
+    return {k: (int(v) if re.fullmatch(r"-?\d+", v) else v) for k, v in found.items()}
+
+
+def asmo(*args, text=None):
+    done = subprocess.run([cli, "--test", *args], capture_output=True, text=True, input=text)
+    if done.returncode: say("asmo", args, done.stdout, done.stderr)
+    return done.stdout
+
+
+def picture(name):
+    path = caches + "asmo-snapshot.png"
+    if os.path.exists(path): os.remove(path)
+    open(caches + "asmo-snapshot.request", "w").close()
+    for _ in range(50):
+        if os.path.exists(path): time.sleep(0.3); shutil.copy(path, f"{out}/{name}.png"); break
+        time.sleep(0.1)
+    if os.environ.get("CI"): subprocess.run(["screencapture", "-x", f"{out}/{name}-screen.png"])
+
+
+def running():
+    lines = subprocess.run(["ps", "-axo", "pid=,comm="], capture_output=True, text=True).stdout.splitlines()
+    return [int(l.split()[0]) for l in lines if l.strip().endswith(app + "/Contents/MacOS/ASMO")]
+
+
+def quit_app():
+    for pid in running(): os.kill(pid, 15)
+    for _ in range(80):
+        if not running(): return
+        time.sleep(0.1)
+
+
+def launch():
+    quit_app(); os.makedirs(caches, exist_ok=True)
+    env = {"ASMO_TEST_STORE": "1", "ASMO_TEST_NOTES": notes, "ASMO_TEST_EVENTS": "on"}
+    subprocess.run(["open", "-g", "-n", *sum((["--env", f"{k}={v}"] for k, v in env.items()), []), app,
+                    "--args", "-AppleLanguages", f"({lang})"], check=True)
+    for _ in range(100):
+        if "tasks" in subprocess.run([cli, "--test", "today"], capture_output=True, text=True).stdout: break
+        time.sleep(0.2)
+    time.sleep(2.5)
+
+
+def write(title, lines, start):
+    """Lines written one after another with Return after each; the page must stay put while the caret is in view."""
+    say(f"\n== {title}")
+    nav("ed:" + start); time.sleep(0.4)
+    before = place(); say("  start", before)
+    for n, line in enumerate(lines):
+        nav("ed:type:" + line, 0.05); typed = place()
+        nav("ed:key:insertNewline:", 0); seen = [place()]
+        for _ in range(8): time.sleep(0.08); seen.append(place())
+        ys = [p["scrollY"] for p in seen]; carets = [p["caret"] for p in seen]
+        say(f"  {n + 1} scrollY {typed['scrollY']} → {ys}  caret {typed['caret']} → {carets}  height {typed['height']} → {seen[-1]['height']}")
+        fits = 0 <= typed["caret"] < typed["visible"] - 80
+        moved = max(abs(y - typed["scrollY"]) for y in ys)
+        check(not fits or moved <= 2, f"{title}: line {n + 1} keeps the page still (moved {moved})")
+        check(0 <= carets[-1] <= seen[-1]["visible"], f"{title}: line {n + 1} leaves the caret in the window ({carets[-1]})")
+
+
+def marks(name):
+    """Every line that starts with a mark: which font and glyph each of its first characters is drawn with."""
+    dump = ask("dump")
+    with open(f"{out}/{name}.txt", "w") as f: f.write(dump)
+    for mark in ("✦", "◆"):
+        rows = ask("glyphs:" + mark).splitlines()
+        say(f"\n== {mark} line, as drawn"); [say("  " + r) for r in rows[:8]]
+
+
+today = datetime.date.today()
+say("macOS", platform.mac_ver()[0], platform.machine(), "language", lang)
+launch()
+for offset in (0, 1):   # a clean start when run twice on one Mac
+    day = str(today + datetime.timedelta(days=offset))
+    ids = [t["id"] for t in json.loads(asmo("day", day) or "{}").get("tasks", [])]
+    if ids: asmo("rm", *ids)
+soon = today + datetime.timedelta(days=1)
+asmo("date", "add", "外婆生日", "--on", soon.strftime("%m-%d"), "--kind", "birthday")
+time.sleep(1)
+picture("1-new"); marks("1-new"); say("\n", place())
+heading = next((l for l in ask("dump").split("\n") if re.search(r"今天|Today", l)), "")
+say("today's heading:", heading)
+
+asmo("add", "第一件事", "--day", str(today)); time.sleep(1)
+write("new planner", ["买菜", "8点到10点 看电影", "取快递", "给妈妈打电话", "9am run", "看书"], "caret:第一件事")
+time.sleep(1); picture("2-written"); marks("2-written")
+
+many = [{"title": f"事情 {d}-{i}", "day": str(today + datetime.timedelta(days=d))} for d in range(-40, 25) for i in range(5)]
+asmo("add", "--json", text=json.dumps(many)); time.sleep(2); launch()
+write("full planner", ["买牛奶", "下午3点到4点 开会", "写周报", "洗衣服"], "caret:事情 0-2")
+picture("3-full")
+write("full planner, two days down", ["甲", "乙", "晚上8点 丙", "丁"], "caret:事情 2-1")
+picture("4-below"); marks("4-below")
+quit_app()
+say(f"\n{len(wrong)} wrong"); [say(" -", w) for w in wrong]
+sys.exit(1 if wrong else 0)

@@ -1038,6 +1038,34 @@ struct PlannerView: View {
             let clip = view.enclosingScrollView?.contentView.bounds
             try? "shown=\(Int(shown)) full=\(Int(view.frame.height)) scrollY=\(Int(clip?.minY ?? -1)) visible=\(Int(clip?.height ?? -1))".write(to: out, atomically: true, encoding: .utf8)
             return
+        case "place":
+            // Where the page is, without laying anything out first; then where the caret's line is on screen.
+            let clip = view.enclosingScrollView?.contentView.bounds ?? .zero
+            var caret = "none"
+            let height = view.frame.height
+            if let layout = view.layoutManager, storage.length > 0 {
+                let at = view.selectedRange().location
+                let rect = at >= storage.length && layout.extraLineFragmentTextContainer != nil ? layout.extraLineFragmentRect
+                    : layout.lineFragmentRect(forGlyphAt: layout.glyphIndexForCharacter(at: min(at, storage.length - 1)), effectiveRange: nil)
+                caret = "\(Int(rect.minY + view.textContainerOrigin.y - clip.minY))"
+            }
+            try? "scrollY=\(Int(clip.minY)) visible=\(Int(clip.height)) height=\(Int(height)) caret=\(caret) kit1=\(view.textLayoutManager == nil)"
+                .write(to: out, atomically: true, encoding: .utf8)
+            return
+        case "glyphs":
+            // "glyphs:TEXT": each character of TEXT's line with the font it is drawn in and its glyph's name.
+            guard let range = find(rest), let layout = view.layoutManager else { return }
+            let line = string.paragraphRange(for: range)
+            var rows: [String] = []
+            for at in line.location..<NSMaxRange(line) {
+                let glyph = layout.cgGlyph(at: layout.glyphIndexForCharacter(at: at))
+                let font = storage.attribute(.font, at: at, effectiveRange: nil) as? NSFont
+                let original = storage.attribute(NSAttributedString.Key("NSOriginalFont"), at: at, effectiveRange: nil) as? NSFont
+                let name = font.flatMap { CTFontCopyNameForGlyph($0 as CTFont, glyph) as String? } ?? "?"
+                rows.append("U+\(String(string.character(at: at), radix: 16)) \(font?.fontName ?? "no font") \(font?.pointSize ?? 0) from \(original?.fontName ?? "-") glyph \(glyph) \(name)")
+            }
+            try? rows.joined(separator: "\n").write(to: out, atomically: true, encoding: .utf8)
+            return
         case "scrollbottom":
             // A fast swipe to the end, as far as the page says it goes.
             if let scroll = view.enclosingScrollView {
