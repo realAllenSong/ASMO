@@ -791,63 +791,6 @@ final class DocTextView: NSTextView {
 
 // MARK: Coordinator
 
-/// One font object per face and size for the characters the page's font can't draw (Chinese, symbols).
-/// Left to itself the text system makes a new substitute font for every such run of text, each with its own
-/// 350 KB width table: a page of Chinese then holds hundreds of copies of the same font (100+ MB).
-enum SharedFonts {
-    nonisolated(unsafe) private static var known: [String: NSFont] = [:]
-    nonisolated(unsafe) private static var shared = Set<ObjectIdentifier>()
-    /// For a substitute (Chinese is drawn with PingFang): the page's own font at its size and weight. Bold, italic
-    /// and sizes are worked out from that one (PingFang can't be made bold by name); the text system then picks
-    /// the matching substitute again. Any other font is itself.
-    static func base(of font: NSFont) -> NSFont {
-        guard shared.contains(ObjectIdentifier(font)) else { return font }
-        let name = font.fontName.lowercased()
-        let weight: NSFont.Weight = name.contains("heavy") || name.contains("black") ? .heavy
-            : name.contains("semibold") ? .semibold : name.contains("bold") ? .bold
-            : name.contains("medium") ? .medium : name.contains("light") || name.contains("thin") ? .light : .regular
-        return NSFont.systemFont(ofSize: font.pointSize, weight: weight)
-    }
-
-    private static func unique(_ font: NSFont) -> NSFont {
-        let key = font.fontName + "|" + String(Double(font.pointSize))
-        if let existing = known[key] { return existing }
-        known[key] = font
-        shared.insert(ObjectIdentifier(font))
-        return font
-    }
-
-    /// Gives every run of characters its font from the shared set, so the text system has nothing to substitute.
-    static func apply(to text: NSMutableAttributedString, in range: NSRange) {
-        guard range.length > 0, NSMaxRange(range) <= text.length else { return }
-        let string = text.string as NSString
-        var changes: [(NSRange, NSFont)] = []
-        text.enumerateAttribute(.font, in: range) { value, run, _ in
-            guard let font = value as? NSFont else { return }
-            if shared.contains(ObjectIdentifier(font)) { return }
-            var characters = [unichar](repeating: 0, count: run.length)
-            string.getCharacters(&characters, range: run)
-            var glyphs = [CGGlyph](repeating: 0, count: run.length)
-            if CTFontGetGlyphsForCharacters(font, characters, &glyphs, run.length) { return }
-            // Runs of characters this font has no glyph for (line breaks and tabs draw nothing: skipped).
-            var start: Int?
-            func close(_ end: Int) {
-                guard let from = start else { return }
-                start = nil
-                let piece = NSRange(location: run.location + from, length: end - from)
-                let substitute = CTFontCreateForString(font, string.substring(with: piece) as CFString, CFRange(location: 0, length: piece.length)) as NSFont
-                changes.append((piece, unique(substitute)))
-            }
-            for index in 0..<run.length {
-                let missing = glyphs[index] == 0 && characters[index] > 32 && characters[index] != 0x200B && characters[index] != 0xFFFC
-                if missing { if start == nil { start = index } } else { close(index) }
-            }
-            close(run.length)
-        }
-        for (piece, font) in changes { text.addAttribute(.font, value: font, range: piece) }
-    }
-}
-
 final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
     /// Typed and pasted text gets the shared fonts before the text system substitutes its own.
     func textStorage(_ textStorage: NSTextStorage, willProcessEditing editedMask: NSTextStorageEditActions,
