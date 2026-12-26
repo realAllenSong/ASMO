@@ -953,6 +953,9 @@ struct PlannerView: View {
         }
     }
 
+    private static var wheelWatch: Any?
+    private static var wheelTurns = 0
+
     /// Test driver for the page being written (Debug only): see "ed:" in the nav hooks.
     private func debugEdit(_ command: String) {
         let out = AppPaths.caches.appendingPathComponent("asmo-ed.txt")
@@ -1040,6 +1043,10 @@ struct PlannerView: View {
             return
         case "place":
             // Where the page is, without laying anything out first; then where the caret's line is on screen.
+            // (`wheel`: scrolling a hand did over the window since the first time this was asked.)
+            if Self.wheelWatch == nil {
+                Self.wheelWatch = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { Self.wheelTurns += 1; return $0 }
+            }
             let clip = view.enclosingScrollView?.contentView.bounds ?? .zero
             var caret = "none"
             let height = view.frame.height
@@ -1049,10 +1056,16 @@ struct PlannerView: View {
                     : layout.lineFragmentRect(forGlyphAt: layout.glyphIndexForCharacter(at: min(at, storage.length - 1)), effectiveRange: nil)
                 caret = "\(Int(rect.minY + view.textContainerOrigin.y - clip.minY))"
             }
+            storage.enumerateAttribute(.asmoToday, in: NSRange(location: 0, length: storage.length)) { value, range, stop in
+                guard value != nil, let layout = view.layoutManager else { return }
+                let rect = layout.boundingRect(forGlyphRange: layout.glyphRange(forCharacterRange: range, actualCharacterRange: nil), in: view.textContainer!)
+                caret += " today=\(Int(rect.minY + view.textContainerOrigin.y - clip.minY))"
+                stop.pointee = true
+            }
             let at = view.firstRect(forCharacterRange: NSRange(location: view.selectedRange().location, length: 0), actualRange: nil)
             let top = NSScreen.screens.first?.frame.maxY ?? 0
             caret += " x=\(Int(at.midX)) y=\(Int(top - at.midY)) key=\(view.window?.isKeyWindow == true) focus=\(view.window?.firstResponder === view) marked=\(view.hasMarkedText())"
-            try? "scrollY=\(Int(clip.minY)) visible=\(Int(clip.height)) height=\(Int(height)) caret=\(caret) kit1=\(view.textLayoutManager == nil)"
+            try? "scrollY=\(Int(clip.minY)) visible=\(Int(clip.height)) height=\(Int(height)) caret=\(caret) kit1=\(view.textLayoutManager == nil) wheel=\(Self.wheelTurns)"
                 .write(to: out, atomically: true, encoding: .utf8)
             return
         case "glyphs":

@@ -105,6 +105,8 @@ def write(title, lines, start):
         say(f"  {n + 1} scrollY {typed['scrollY']} → {ys}  caret {typed['caret']} → {carets}  height {typed['height']} → {seen[-1]['height']}")
         fits = 0 <= typed["caret"] < typed["visible"] - 80
         moved = max(abs(y - typed["scrollY"]) for y in ys)
+        if moved > 2 and seen[-1]["wheel"] != typed["wheel"]:
+            say(f"  (line {n + 1}: someone scrolled over the window, not counted)"); continue
         check(not fits or moved <= 2, f"{title}: line {n + 1} keeps the page still (moved {moved})")
         check(0 <= carets[-1] <= seen[-1]["visible"], f"{title}: line {n + 1} leaves the caret in the window ({carets[-1]})")
 
@@ -124,7 +126,7 @@ def real(*args): return subprocess.run([keys, *map(str, args)], capture_output=T
 def opens_on_today(title):
     """Today is on screen when the app opens, however much its calendars bring in after that."""
     launch(); time.sleep(1); at = place(); say(f"\n== {title}", at)
-    check(0 <= at["caret"] <= at["visible"], f"{title}: today is in the window ({at['caret']})")
+    check(0 <= at.get("today", -1) <= at["visible"] / 2, f"{title}: today's heading is at the top of the window ({at.get('today')})")
     picture(title.replace(" ", "-"))
 
 
@@ -159,6 +161,7 @@ def by_hand(title, lines, start):
 keys = os.path.join(os.path.dirname(cli), "keys")
 today = datetime.date.today()
 subprocess.run(["defaults", "write", "com.realallensong.asmo", "whatsNewSeen.test", "99"])
+subprocess.run(["defaults", "delete", "com.realallensong.asmo", "hiddenLines.1"], capture_output=True)  # what an earlier run took off
 say("macOS", platform.mac_ver()[0], platform.machine(), "language", lang)
 launch()
 for offset in (0, 1):   # a clean start when run twice on one Mac
@@ -186,9 +189,18 @@ time.sleep(1); picture("2-written"); marks("2-written")
 
 elsewhere("agent", "caret:看书")
 def lines_of(name): return sum(name in l for l in ask("dump").split("\n"))
+def settles(name, count):
+    """How many lines have the name, once it is `count` or 8 s have passed (a deletion is saved a moment after)."""
+    until = time.time() + 8
+    while lines_of(name) != count and time.time() < until: time.sleep(0.3)
+    return lines_of(name)
 if events == "busy":
     for name, days in (("寒假", 9), ("圣诞假期", 5), ("租约", 40), ("夜车", 3)):
         check(lines_of(name) == days, f"an event lasting {days} days stays on each of them after writing ({name}: {lines_of(name)})")
+    # One of its lines deleted takes the event off every day; undo brings every line back.
+    nav("ed:line:寒假"); nav("ed:key:deleteBackward:"); gone = settles("寒假", 0)
+    nav("ed:key:undo:"); time.sleep(3); back = settles("寒假", 9)
+    check((gone, back) == (0, 9), f"an event lasting days is taken off and brought back whole ({gone}, then {back})")
 if "--quick" in sys.argv:
     quit_app(); say(f"\n{len(wrong)} wrong"); [say(" -", w) for w in wrong]; sys.exit(1 if wrong else 0)
 many = [{"title": f"事情 {d}-{i}", "day": str(today + datetime.timedelta(days=d))} for d in range(-40, 25) for i in range(5)]

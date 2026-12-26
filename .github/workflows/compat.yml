@@ -3,7 +3,8 @@ name: Every macOS
 # The same build, driven the way someone writes a day, on every macOS version ASMO supports.
 on:
   push:
-    branches: [compat]
+    branches: [main]
+    paths: ['ASMO/**', 'script/compat/**', '.github/workflows/compat.yml']
   workflow_dispatch:
 
 permissions:
@@ -28,6 +29,9 @@ jobs:
         os: [macos-15, macos-26, xcode-27]
         # An ordinary calendar, and one with what real ones hold: things lasting days, odd titles.
         events: ['on', busy]
+        include:
+          - { events: 'on', lang: zh-Hans }
+          - { events: busy, lang: en }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6
@@ -36,7 +40,7 @@ jobs:
       - run: |
           sw_vers
           ditto -x -k built/ASMO.zip built && chmod +x built/asmo built/keys
-          python3 script/compat/check.py built/ASMO.app built/asmo out --events ${{ matrix.events }}
+          python3 script/compat/check.py built/ASMO.app built/asmo out --events ${{ matrix.events }} --lang ${{ matrix.lang }}
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: "out-${{ matrix.os }}-${{ matrix.events }}", path: out }
