@@ -443,6 +443,22 @@ final class DocScrollView: NSScrollView {
     static let gutter: CGFloat = 112
     static let textWidth: CGFloat = 820 + gutter
 
+    /// Over the page on every Mac. The system sets the other kind again when a mouse is connected or the scroll bars
+    /// are always shown: it takes width from the text, and the page broke its lines anew and lost its place.
+    override var scrollerStyle: NSScroller.Style {
+        get { .overlay }
+        set { super.scrollerStyle = .overlay }
+    }
+
+    /// A wider or narrower page (the window, the contents beside it) breaks its lines anew: what's being read or
+    /// written stays where it is.
+    override func setFrameSize(_ size: NSSize) {
+        let coordinator = scrolls && abs(size.width - frame.width) > 0.5 ? (documentView as? DocTextView)?.coordinator : nil
+        let place = coordinator?.readerPlace()
+        super.setFrameSize(size)
+        coordinator?.restore(place)
+    }
+
     override func tile() {
         super.tile()
         guard scrolls, let text = documentView as? NSTextView else { return }
@@ -470,7 +486,56 @@ final class DocTextView: NSTextView {
 
     override func doCommand(by selector: Selector) {
         if hashMenuCommand(selector) { return }
+        let before = selectedRange()
+        let name = NSStringFromSelector(selector)
+        asked = name.hasPrefix("scroll") || name.hasPrefix("page")
         super.doCommand(by: selector)
+        asked = false
+        if selectedRange() != before { followCaret() }
+    }
+
+    /// The text view was just resized to its text. The text system then scrolls to the selection by itself, from
+    /// heights it is still guessing: lines arriving from the calendars pushed the page down in dozens of small steps,
+    /// and it came to rest somewhere else on every macOS. The page moves for the writer (`followCaret`) and by the
+    /// coordinator (`restore`), never for a resize.
+    private var justResized = false
+    /// Scrolling somebody asked for: a page up or down, the find bar, the caret.
+    private var asked = false
+
+    override func setFrameSize(_ size: NSSize) {
+        if coordinator?.parent.scrolls == true, size != frame.size, !justResized {
+            justResized = true
+            DispatchQueue.main.async { [weak self] in self?.justResized = false }
+        }
+        super.setFrameSize(size)
+    }
+
+    override func scrollToVisible(_ rect: NSRect) -> Bool {
+        justResized && !asked ? false : super.scrollToVisible(rect)
+    }
+
+    override func scroll(_ point: NSPoint) { if !justResized || asked { super.scroll(point) } }
+
+    override func scrollRangeToVisible(_ range: NSRange) {
+        guard coordinator?.parent.scrolls == true, let storage = textStorage else { return super.scrollRangeToVisible(range) }
+        // Everything above it laid out first: its place is known, not guessed.
+        layoutManager?.ensureLayout(forCharacterRange: NSRange(location: 0, length: min(NSMaxRange(range), storage.length)))
+        let before = asked
+        asked = true
+        super.scrollRangeToVisible(range)
+        asked = before
+    }
+
+    /// The line being written stays in the window.
+    private func followCaret() {
+        guard coordinator?.parent.scrolls == true, coordinator?.applying == false, window?.firstResponder === self,
+              selectedRange().length == 0 else { return }
+        scrollRangeToVisible(selectedRange())
+    }
+
+    override func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
+        super.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange)
+        followCaret()
     }
 
     /// A selection going away is drawn away everywhere it was: formatting it (striking a line through, which
@@ -608,6 +673,7 @@ final class DocTextView: NSTextView {
     override func didChangeText() {
         super.didChangeText()
         invalidateIntrinsicContentSize()
+        followCaret()
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
@@ -807,7 +873,7 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
     private var drawn: [String: String] = [:]
     private var kinds: [String: DocLine.Kind] = [:]
     private var lineDays: [String: PlanDate] = [:]
-    private var applying = false
+    private(set) var applying = false
     /// An edit moved off a heading or read-only line is being made: let it through.
     private var redirecting = false
     /// Text typed on a heading, waiting to be put on the day's line.
@@ -973,7 +1039,11 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
            let clip = view.enclosingScrollView?.contentView, let storage = view.textStorage, storage.length > 0 {
             let point = NSPoint(x: view.textContainerInset.width + 1, y: clip.bounds.maxY - view.textContainerInset.height - 1)
             let index = min(storage.length - 1, layout.characterIndex(for: point, in: container, fractionOfDistanceBetweenInsertionPoints: nil))
-            if let bottom = day(at: index), bottom >= near {
+            // Further down than that run are only far-off days with something planned: days added to the run go in above
+            // them, so a reader down there would ask for more after every one, month after month.
+            let above = NSPoint(x: point.x, y: clip.bounds.minY - view.textContainerInset.height + 1)
+            let first = min(storage.length - 1, layout.characterIndex(for: above, in: container, fractionOfDistanceBetweenInsertionPoints: nil))
+            if let bottom = day(at: index), bottom >= near, let top = day(at: first), builtDays.filter({ $0 >= near }).prefix(4).contains(where: { $0 >= top }) {
                 endReportedFor = near
                 DispatchQueue.main.async { reachedEnd() }
             }
@@ -1186,7 +1256,9 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
         let fromEnd = storage.length - cursor
         // The line the cursor is in (its text and day) and how far into it: found again after drawing.
         let before = paragraphs()
-        let here = before.first { $0.range.location <= cursor && cursor <= $0.range.location + ($0.text as NSString).length }
+        let here = before.first { NSLocationInRange(cursor, $0.range) }
+            // The very end of the page, after its last break, is that last line's.
+            ?? before.last.flatMap { cursor >= $0.range.location ? $0 : nil }
         // What's at the top of the window, and how far below the top: found again after drawing, so days added
         // above (the history) don't move what the reader is looking at.
         let clip = view.enclosingScrollView?.contentView
@@ -1201,16 +1273,29 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
             }
         }
         let hadFocus = view.window?.firstResponder === view
+        let place = readerPlace(before)
         build(days, anchor: anchor ?? days.first?.day ?? PlanDate.from(.now, calendar: .current), scrolls: false)
         let after = paragraphs()
         var location = max(0, min(storage.length, storage.length - fromEnd))
         if let here, let again = after.first(where: { $0.text == here.text && $0.day == here.day && $0.isHeading == here.isHeading }) {
-            location = min(storage.length, again.range.location + cursor - here.range.location)
+            location = min(storage.length, again.range.location + min(cursor - here.range.location, max(0, again.range.length - 1)))
+        } else if let here, let day = here.day {
+            // Drawn differently now (an empty line got its bullet): the same line of the same day.
+            let index = before.filter { $0.day == day }.firstIndex { $0.range.location == here.range.location } ?? 0
+            let lines = after.filter { $0.day == day }
+            if !lines.isEmpty {
+                let line = lines[min(index, lines.count - 1)]
+                location = line.range.location + max(0, line.range.length - 1)
+            }
         }
         applying = true
         view.setSelectedRange(NSRange(location: location, length: 0))
         applying = false
-        if let clip, let topLine, let layout = view.layoutManager, let container = view.textContainer,
+        var byLine = false
+        if case .item = place { byLine = true }
+        if let place, !byLine {
+            restore(place)
+        } else if let clip, let topLine, let layout = view.layoutManager, let container = view.textContainer,
            let again = after.first(where: { $0.text == topLine.paragraph.text && $0.day == topLine.paragraph.day && $0.isHeading == topLine.paragraph.isHeading }) {
             layout.ensureLayout(for: container)
             let glyphs = layout.glyphRange(forCharacterRange: NSRange(location: again.range.location, length: 0), actualCharacterRange: nil)
@@ -3461,7 +3546,7 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
     }
 
     /// What stays where it is on screen while the page changes around it.
-    private enum Place {
+    enum Place {
         case caret(CGFloat), heading(PlanDate, CGFloat), item(String, CGFloat)
     }
 
@@ -3478,13 +3563,21 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
         return layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).minY + view.textContainerOrigin.y
     }
 
+    /// Where a day's heading itself is: under the room above it (the rule, the goals, yesterday's label), which comes
+    /// and goes with what the days hold.
+    private func headingTop(_ heading: Paragraph) -> CGFloat? {
+        let style = view?.textStorage?.attribute(.paragraphStyle, at: heading.range.location, effectiveRange: nil) as? NSParagraphStyle
+        return lineTop(at: heading.range.location).map { $0 + (style?.paragraphSpacingBefore ?? 0) }
+    }
+
     /// The day just opened; else the line being written, when it's in the window; else the first line in the window.
-    private func readerPlace(_ list: [Paragraph]) -> Place? {
+    func readerPlace(_ known: [Paragraph]? = nil) -> Place? {
         guard parent.scrolls, let view, let clip = view.enclosingScrollView?.contentView, clip.bounds.height > 0,
               let layout = view.layoutManager, let container = view.textContainer else { return nil }
+        let list = known ?? paragraphs()
         let top = clip.bounds.minY
         if let broughtTo, abs(broughtTo.y - top) < 1,
-           let heading = list.first(where: { $0.isHeading && $0.day == broughtTo.day }), let y = lineTop(at: heading.range.location) {
+           let heading = list.first(where: { $0.isHeading && $0.day == broughtTo.day }), let y = headingTop(heading) {
             return .heading(broughtTo.day, y - top)
         }
         if view.window?.firstResponder === view, let y = lineTop(at: view.selectedRange().location), y >= top, y < clip.bounds.maxY {
@@ -3494,24 +3587,23 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
         let index = layout.characterIndex(for: point, in: container, fractionOfDistanceBetweenInsertionPoints: nil)
         guard let first = list.firstIndex(where: { NSMaxRange($0.range) > index }) else { return nil }
         for paragraph in list[first...].prefix(40) {
-            if paragraph.isHeading, let day = paragraph.day, let y = lineTop(at: paragraph.range.location) { return .heading(day, y - top) }
+            if paragraph.isHeading, let day = paragraph.day, let y = headingTop(paragraph) { return .heading(day, y - top) }
             if let id = paragraph.id, let y = lineTop(at: paragraph.range.location) { return .item(id, y - top) }
         }
         return nil
     }
 
-    private func restore(_ place: Place?) {
+    func restore(_ place: Place?) {
         guard let place, let view, let scroll = view.enclosingScrollView, let layout = view.layoutManager, let container = view.textContainer else { return }
-        let location: Int?, offset: CGFloat
-        switch place {
-        case .caret(let y): (location, offset) = (view.selectedRange().location, y)
-        case .heading(let day, let y): (location, offset) = (paragraphs().first { $0.isHeading && $0.day == day }?.range.location, y)
-        case .item(let id, let y): (location, offset) = (paragraphs().first { $0.id == id }?.range.location, y)
-        }
-        guard let location else { return }
         // Heights above an unlaid stretch are guesses: laid out first, down to the end of the window.
         layout.ensureLayout(for: container)
-        guard let y = lineTop(at: location) else { return }
+        let now: CGFloat?, offset: CGFloat
+        switch place {
+        case .caret(let y): (now, offset) = (lineTop(at: view.selectedRange().location), y)
+        case .heading(let day, let y): (now, offset) = (paragraphs().first { $0.isHeading && $0.day == day }.flatMap(headingTop), y)
+        case .item(let id, let y): (now, offset) = (paragraphs().first { $0.id == id }.flatMap { lineTop(at: $0.range.location) }, y)
+        }
+        guard let y = now else { return }
         let clip = scroll.contentView
         let wanted = max(0, min(y - offset, view.frame.height - clip.bounds.height))
         if abs(clip.bounds.minY - wanted) > 0.5 {
@@ -3542,7 +3634,10 @@ final class DocCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate 
                     top -= todaySpace + 16
                 }
                 if clip.bounds.height > 0, view.bounds.height > clip.bounds.height {
-                    view.scrollToVisible(NSRect(x: 0, y: max(0, top - 14), width: 1, height: clip.bounds.height))
+                    // Straight to the place: `scrollToVisible` stops wherever it finds the day visible, and that
+                    // isn't the same on every macOS (on 27 the section above today was left off the window).
+                    clip.scroll(to: NSPoint(x: clip.bounds.minX, y: max(0, min(top - 14, view.frame.height - clip.bounds.height))))
+                    view.enclosingScrollView?.reflectScrolledClipView(clip)
                     broughtTo = (day, clip.bounds.minY)
                 }
             }
