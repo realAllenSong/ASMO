@@ -17,7 +17,7 @@ jobs:
       - run: |
           xcodebuild -scheme ASMO -destination 'platform=macOS' -derivedDataPath DerivedData/mac CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= build | grep -E "error:|BUILD"
           swift build --product asmo
-          mkdir built && cp .build/debug/asmo built/ && ditto -c -k --keepParent DerivedData/mac/Build/Products/Debug/ASMO.app built/ASMO.zip
+          mkdir built && cp .build/debug/asmo built/ && swiftc script/compat/keys.swift -o built/keys && ditto -c -k --keepParent DerivedData/mac/Build/Products/Debug/ASMO.app built/ASMO.zip
       - uses: actions/upload-artifact@v4
         with: { name: built, path: built }
   write:
@@ -33,7 +33,8 @@ jobs:
         with: { name: built, path: built }
       - run: |
           sw_vers
-          ditto -x -k built/ASMO.zip built && chmod +x built/asmo
+          ditto -x -k built/ASMO.zip built && chmod +x built/asmo built/keys
+          swift script/compat/iso.swift || true
           python3 script/compat/check.py built/ASMO.app built/asmo out
       - if: always()
         uses: actions/upload-artifact@v4

@@ -1049,6 +1049,9 @@ struct PlannerView: View {
                     : layout.lineFragmentRect(forGlyphAt: layout.glyphIndexForCharacter(at: min(at, storage.length - 1)), effectiveRange: nil)
                 caret = "\(Int(rect.minY + view.textContainerOrigin.y - clip.minY))"
             }
+            let at = view.firstRect(forCharacterRange: NSRange(location: view.selectedRange().location, length: 0), actualRange: nil)
+            let top = NSScreen.screens.first?.frame.maxY ?? 0
+            caret += " x=\(Int(at.midX)) y=\(Int(top - at.midY)) key=\(view.window?.isKeyWindow == true) focus=\(view.window?.firstResponder === view) marked=\(view.hasMarkedText())"
             try? "scrollY=\(Int(clip.minY)) visible=\(Int(clip.height)) height=\(Int(height)) caret=\(caret) kit1=\(view.textLayoutManager == nil)"
                 .write(to: out, atomically: true, encoding: .utf8)
             return

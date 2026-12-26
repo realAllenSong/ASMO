@@ -117,7 +117,30 @@ def marks(name):
         say(f"\n== {mark} line, as drawn"); [say("  " + r) for r in rows[:8]]
 
 
+def real(*args): return subprocess.run([keys, *map(str, args)], capture_output=True, text=True).stdout.strip()
+
+
+def by_hand(title, lines, start):
+    """The same writing with real keys and a real click (test Macs only), watching the page after every Return."""
+    say(f"\n== {title}")
+    nav("ed:" + start); time.sleep(0.4)
+    subprocess.run(["osascript", "-e", 'tell application id "com.realallensong.asmo" to activate']); time.sleep(1)
+    at = place(); say("  start", at); real("click", at["x"], at["y"]); time.sleep(0.4); say("  clicked", place())
+    for n, line in enumerate(lines):
+        real("type", line); time.sleep(0.2); typed = place()
+        if typed.get("marked") == "true": real("key", 49); time.sleep(0.3); typed = place()
+        real("key", 36); seen = []
+        for _ in range(14): seen.append(place()); time.sleep(0.07)
+        if n in (0, len(lines) - 1): picture(f"{title}-{n + 1}")
+        ys = [p["scrollY"] for p in seen]
+        say(f"  {n + 1} {line} scrollY {typed['scrollY']} → {ys} caret {typed['caret']} → {[p['caret'] for p in seen]} height {typed['height']} → {seen[-1]['height']} focus {seen[-1]['focus']}")
+        check(max(abs(y - typed["scrollY"]) for y in ys) <= 2 or typed["caret"] > typed["visible"] - 80, f"{title}: line {n + 1} keeps the page still")
+    say(ask("dump").split("今天")[-1][:500])
+
+
+keys = os.path.join(os.path.dirname(cli), "keys")
 today = datetime.date.today()
+subprocess.run(["defaults", "write", "com.realallensong.asmo", "whatsNewSeen.test", "99"])
 say("macOS", platform.mac_ver()[0], platform.machine(), "language", lang)
 launch()
 for offset in (0, 1):   # a clean start when run twice on one Mac
@@ -132,6 +155,12 @@ heading = next((l for l in ask("dump").split("\n") if re.search(r"今天|Today",
 say("today's heading:", heading)
 
 asmo("add", "第一件事", "--day", str(today)); time.sleep(1)
+if os.environ.get("CI") and os.path.exists(keys):
+    say(real("sources"))
+    by_hand("real-keys", ["milk", "9am run", "call mom", "read"], "caret:第一件事")
+    say(real("pinyin")); time.sleep(1)
+    by_hand("pinyin", ["maicai", "kandianying", "dadianhua", "xiexin"], "caret:第一件事")
+    say(real("abc"))
 write("new planner", ["买菜", "8点到10点 看电影", "取快递", "给妈妈打电话", "9am run", "看书"], "caret:第一件事")
 time.sleep(1); picture("2-written"); marks("2-written")
 
