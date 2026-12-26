@@ -11,6 +11,7 @@ import datetime, json, os, platform, re, shutil, subprocess, sys, time
 app, cli = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
 out = os.path.abspath(sys.argv[3]); os.makedirs(out, exist_ok=True)
 lang = sys.argv[sys.argv.index("--lang") + 1] if "--lang" in sys.argv else "zh-Hans"
+events = sys.argv[sys.argv.index("--events") + 1] if "--events" in sys.argv else "busy"
 caches = os.path.expanduser("~/Library/Caches/com.realallensong.asmo/")
 notes = os.path.join(out, "notes"); os.makedirs(notes, exist_ok=True)
 report, wrong = open(os.path.join(out, "report.txt"), "w"), []
@@ -82,7 +83,7 @@ def quit_app():
 
 def launch():
     quit_app(); os.makedirs(caches, exist_ok=True)
-    env = {"ASMO_TEST_STORE": "1", "ASMO_TEST_NOTES": notes, "ASMO_TEST_EVENTS": "on"}
+    env = {"ASMO_TEST_STORE": "1", "ASMO_TEST_NOTES": notes, "ASMO_TEST_EVENTS": events}
     subprocess.run(["open", "-g", "-n", *sum((["--env", f"{k}={v}"] for k, v in env.items()), []), app,
                     "--args", "-AppleLanguages", f"({lang})"], check=True)
     for _ in range(100):
@@ -120,6 +121,23 @@ def marks(name):
 def real(*args): return subprocess.run([keys, *map(str, args)], capture_output=True, text=True).stdout.strip()
 
 
+def opens_on_today(title):
+    """Today is on screen when the app opens, however much its calendars bring in after that."""
+    launch(); time.sleep(1); at = place(); say(f"\n== {title}", at)
+    check(0 <= at["caret"] <= at["visible"], f"{title}: today is in the window ({at['caret']})")
+    picture(title.replace(" ", "-"))
+
+
+def elsewhere(title, start):
+    """Items an agent adds to days above, to this day and below: the line being written stays where it is on screen."""
+    nav("ed:" + start); time.sleep(0.5); before = place()
+    for offset in (-5, 0, 3):
+        asmo("add", "--json", text=json.dumps([{"title": f"外来 {offset}-{i}", "time": f"0{i + 1}:00", "day": str(today + datetime.timedelta(days=offset))} for i in range(4)]))
+        time.sleep(1); after = place()
+        say(f"\n== {title}, day {offset}", before, "→", after)
+        check(abs(after["caret"] - before["caret"]) <= 2, f"{title}: the line being written stays put when day {offset} changes ({before['caret']} → {after['caret']})")
+
+
 def by_hand(title, lines, start):
     """The same writing with real keys and a real click (test Macs only), watching the page after every Return."""
     say(f"\n== {title}")
@@ -151,6 +169,7 @@ soon = today + datetime.timedelta(days=1)
 asmo("date", "add", "外婆生日", "--on", soon.strftime("%m-%d"), "--kind", "birthday")
 time.sleep(1)
 picture("1-new"); marks("1-new"); say("\n", place())
+if events == "busy": say("before writing:", {n: sum(n in l for l in ask("dump").split("\n")) for n in ("寒假", "圣诞假期", "租约", "夜车")})
 heading = next((l for l in ask("dump").split("\n") if re.search(r"今天|Today", l)), "")
 say("today's heading:", heading)
 
@@ -161,9 +180,17 @@ if os.environ.get("CI") and os.path.exists(keys):
     say(real("pinyin")); time.sleep(1)
     by_hand("pinyin", ["maicai", "kandianying", "dadianhua", "xiexin"], "caret:第一件事")
     say(real("abc"))
+opens_on_today("opens")
 write("new planner", ["买菜", "8点到10点 看电影", "取快递", "给妈妈打电话", "9am run", "看书"], "caret:第一件事")
 time.sleep(1); picture("2-written"); marks("2-written")
 
+elsewhere("agent", "caret:看书")
+def lines_of(name): return sum(name in l for l in ask("dump").split("\n"))
+if events == "busy":
+    for name, days in (("寒假", 9), ("圣诞假期", 5), ("租约", 40), ("夜车", 3)):
+        check(lines_of(name) == days, f"an event lasting {days} days stays on each of them after writing ({name}: {lines_of(name)})")
+if "--quick" in sys.argv:
+    quit_app(); say(f"\n{len(wrong)} wrong"); [say(" -", w) for w in wrong]; sys.exit(1 if wrong else 0)
 many = [{"title": f"事情 {d}-{i}", "day": str(today + datetime.timedelta(days=d))} for d in range(-40, 25) for i in range(5)]
 asmo("add", "--json", text=json.dumps(many)); time.sleep(2); launch()
 write("full planner", ["买牛奶", "下午3点到4点 开会", "写周报", "洗衣服"], "caret:事情 0-2")

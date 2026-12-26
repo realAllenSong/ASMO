@@ -26,6 +26,8 @@ jobs:
       fail-fast: false
       matrix:
         os: [macos-15, macos-26, xcode-27]
+        # An ordinary calendar, and one with what real ones hold: things lasting days, odd titles.
+        events: ['on', busy]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6
@@ -34,7 +36,7 @@ jobs:
       - run: |
           sw_vers
           ditto -x -k built/ASMO.zip built && chmod +x built/asmo built/keys
-          python3 script/compat/check.py built/ASMO.app built/asmo out
+          python3 script/compat/check.py built/ASMO.app built/asmo out --events ${{ matrix.events }}
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: "out-${{ matrix.os }}", path: out }
+        with: { name: "out-${{ matrix.os }}-${{ matrix.events }}", path: out }
