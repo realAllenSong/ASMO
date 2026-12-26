@@ -34,7 +34,6 @@ jobs:
       - run: |
           sw_vers
           ditto -x -k built/ASMO.zip built && chmod +x built/asmo built/keys
-          swift script/compat/iso.swift || true
           python3 script/compat/check.py built/ASMO.app built/asmo out
       - if: always()
         uses: actions/upload-artifact@v4
