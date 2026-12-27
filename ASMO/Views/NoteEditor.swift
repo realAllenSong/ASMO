@@ -234,11 +234,13 @@ struct NoteEditorView: NSViewRepresentable {
 
         func load() {
             guard let view else { return }
+            // (The date first: a change that comes in while reading then counts as newer than what was read.)
+            let stamp = library.modifiedDate(parent.url)
             var text = library.read(parent.url) ?? ""
             crlf = text.contains("\r\n")
             if crlf { text = text.replacingOccurrences(of: "\r\n", with: "\n") }
             saved = text
-            savedStamp = library.modifiedDate(parent.url)
+            savedStamp = stamp
             view.closeCellField()
             cellEdit = nil
             cellOriginal = nil
@@ -318,8 +320,9 @@ struct NoteEditorView: NSViewRepresentable {
             guard let view else { return }
             var text = view.string
             guard text != saved else { return }
-            // Something else (an agent, Git, the phone) wrote the file since it was read here: both are kept.
-            if library.modifiedDate(parent.url) > savedStamp.addingTimeInterval(0.5), var disk = library.read(parent.url) {
+            // Something else (an agent, Git, the phone) wrote the file since it was read here: both are kept. Any other
+            // date counts, also one a moment after a save here: a margin of half a second once lost such a change.
+            if library.modifiedDate(parent.url) != savedStamp, var disk = library.read(parent.url) {
                 if disk.contains("\r\n") { disk = disk.replacingOccurrences(of: "\r\n", with: "\n") }
                 let merged = TextMerge.merge(base: saved, mine: text, theirs: disk)
                 if merged != text { adopt(merged) }
@@ -330,6 +333,8 @@ struct NoteEditorView: NSViewRepresentable {
                 try library.write(output, to: parent.url)
                 saved = text
                 savedStamp = library.modifiedDate(parent.url)
+                // Changed by something else between the writing and that look: not taken for what was written here.
+                if library.read(parent.url) != output { savedStamp = .distantPast }
             } catch {
                 NSSound.beep()
             }
@@ -389,8 +394,9 @@ struct NoteEditorView: NSViewRepresentable {
         func reloadIfChangedOnDisk() {
             guard let view else { return }
             let stamp = library.modifiedDate(parent.url)
-            guard stamp > savedStamp.addingTimeInterval(0.5) else { return }
+            guard stamp != savedStamp else { return }
             if view.string != saved { save(); return }
+            guard library.read(parent.url)?.replacingOccurrences(of: "\r\n", with: "\n") != saved else { savedStamp = stamp; return }
             let selection = view.selectedRange()
             let origin = (view.enclosingScrollView?.contentView.bounds.origin) ?? .zero
             load()
