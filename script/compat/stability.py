@@ -16,7 +16,7 @@ import datetime, glob, json, os, random, re, shutil, signal, socket, statistics,
 SLOWEST_S = 6.0          # one step, on a Mac that is busy with other things
 LOOP_S = 12.0            # how long a drawing may take before the app gives it up (WKWebView.answer)
 SLOWER = 2.0             # every one in the last third of the run against the first third
-GROWTH = {"memory_mb": 80, "threads": 12, "files": 12}
+GROWTH = {"memory_mb": 80, "graphics_mb": 400, "threads": 12, "files": 12}
 MARK = "稳定"
 
 
@@ -135,8 +135,12 @@ def main():
     def usage():
         pid = pids[-1]
         def said(*command): return subprocess.run([*command, str(pid)], capture_output=True, text=True).stdout
-        size = re.search(r"Footprint: ([\d.]+) (KB|MB|GB)", said("footprint", "-p"))
-        return {"memory_mb": round(float(size[1]) * {"KB": 1 / 1024, "MB": 1, "GB": 1024}[size[2]]),
+        report, unit = said("footprint", "-p"), {"B": 0, "KB": 1 / 1024, "MB": 1, "GB": 1024}
+        whole = re.search(r"Footprint: ([\d.]+) (KB|MB|GB)", report)
+        # The window's drawn surfaces come and go as a block (257 MB here) when macOS sees the window covered or not.
+        drawn = re.search(r"^\s*([\d.]+) (B|KB|MB|GB)\s.*IOAccelerator \(graphics\)", report, re.M)
+        drawn = round(float(drawn[1]) * unit[drawn[2]]) if drawn else 0
+        return {"memory_mb": round(float(whole[1]) * unit[whole[2]]) - drawn, "graphics_mb": drawn,
                 "threads": len(said("ps", "-M", "-p").splitlines()) - 1, "files": len(said("lsof", "-nP", "-p").splitlines())}
 
     def blocks(day): return json.loads(asmo("page", day) or "{}").get("blocks", [])
@@ -247,7 +251,7 @@ def main():
         started = time.time()
         asmo("page", "write", days[2], text=f"{MARK}\n\n```mermaid\ngantt\n  excludes monday,tuesday,wednesday,thursday,friday,saturday,sunday\n"
              "  one :2025-01-01, 1d\n```\n", fine=False)
-        r["times"]["a chart that never ends is answered"] = [max(0, time.time() - started - LOOP_S)]
+        r["times"]["a chart that never ends is answered (time beyond the limit)"] = [max(0, time.time() - started - LOOP_S)]
         asmo("page", "write", days[2], text=f"{MARK}\n\n```mermaid\nflowchart LR\n  A --> B\n```\n")
         asmo("page", "rm", days[2], *[b["id"] for b in blocks(days[2]) if MARK in b["markdown"] or "mermaid" in b["markdown"]])
         asmo("set", "ffffffff", "--title", "没有", fine=False); asmo("day", "2026-99-99", fine=False)
