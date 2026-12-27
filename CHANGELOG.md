@@ -2,6 +2,14 @@
 
 Every release of ASMO (逐日), newest first. Downloads are on [GitHub Releases](https://github.com/realAllenSong/ASMO/releases). 中文版：[CHANGELOG.zh.md](CHANGELOG.zh.md)
 
+## 2.18.5 · 2026-12-27
+
+### Highlights
+- One button in Settings brings back every event you took off ASMO and the first choice of calendars. What you wrote stays as it is.
+
+### Changes
+- It is in Settings, Apple Calendar, Show Everything Again, with Undo beside it. Apple Calendar itself doesn't change.
+
 ## 2.18.4 · 2026-12-27
 
 ### Highlights

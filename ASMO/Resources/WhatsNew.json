@@ -1,5 +1,14 @@
 [
   {
+    "version": "2.18.5",
+    "en": [
+      "One button in Settings brings back every event you took off ASMO and the first choice of calendars. What you wrote stays as it is."
+    ],
+    "zh": [
+      "设置里可以一键找回从逐日拿掉的日程，日历的选择也回到最初，写的内容不变。"
+    ]
+  },
+  {
     "version": "2.18.4",
     "en": [
       "The page no longer slides down while you write, even with events that last several days in your calendar.",

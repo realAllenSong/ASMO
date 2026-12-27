@@ -2,6 +2,14 @@
 
 逐日（ASMO）的每个版本，新的在前。下载在 [GitHub Releases](https://github.com/realAllenSong/ASMO/releases)。English: [CHANGELOG.md](CHANGELOG.md)
 
+## 2.18.5 · 2026-12-27
+
+### 亮点
+- 设置里可以一键找回从逐日拿掉的日程，日历的选择也回到最初，写的内容不变。
+
+### 改动
+- 按钮在 设置 →「Apple 日历」→「恢复最初的显示」，旁边有「撤销」。Apple 日历里的内容不变。
+
 ## 2.18.4 · 2026-12-27
 
 ### 亮点
