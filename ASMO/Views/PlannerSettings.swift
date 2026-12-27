@@ -17,6 +17,8 @@ struct PlannerSettings: View {
     @AppStorage("voiceSampleCorrect") private var voiceSampleCorrect = 0
     @AppStorage("voiceSampleSeconds") private var voiceSampleSeconds = 0.0
     @State private var error: String?
+    @State private var calendarSaid: String?
+    @State private var calendarUndo: (() -> Void)?
     #if os(macOS)
     @State private var defaults: CalendarMirror.Defaults?
     @State private var importSaid: String?
@@ -118,6 +120,21 @@ struct PlannerSettings: View {
                     } else {
                         Button("允许访问 Apple 日历") { authorize { try await system.authorizeEvents() } }
                             .buttonStyle(PlannerActionStyle(theme: theme))
+                    }
+                    if system.canReadEvents || !system.hiddenLines.isEmpty {
+                        HStack(spacing: 8) {
+                            Button("恢复最初的显示") {
+                                let done = system.showAsAtFirst()
+                                calendarUndo = done.undo
+                                calendarSaid = done.lines > 0 ? String(localized: "日历重新读过了，拿掉的 \(done.lines) 条都回来了。") : String(localized: "日历重新读过了。")
+                            }
+                            if let calendarUndo {
+                                Button("撤销") { calendarUndo(); self.calendarUndo = nil; calendarSaid = nil }
+                            }
+                        }
+                        .buttonStyle(PlannerActionStyle(theme: theme))
+                        Text(calendarSaid ?? String(localized: "从逐日拿掉的日程都回来，日历的选择也回到最初。你写的内容和 Apple 日历都不变。"))
+                            .font(.footnote).foregroundStyle(theme.quiet).fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 group("提醒事项") {

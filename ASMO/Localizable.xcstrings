@@ -15403,6 +15403,46 @@
           }
         }
       }
+    },
+    "恢复最初的显示" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Everything Again"
+          }
+        }
+      }
+    },
+    "日历重新读过了。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Calendars read again."
+          }
+        }
+      }
+    },
+    "日历重新读过了，拿掉的 %lld 条都回来了。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Calendars read again. Events you had taken off are back: %lld."
+          }
+        }
+      }
+    },
+    "从逐日拿掉的日程都回来，日历的选择也回到最初。你写的内容和 Apple 日历都不变。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Brings back every event you took off ASMO and the first choice of calendars. What you wrote and Apple Calendar stay as they are."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

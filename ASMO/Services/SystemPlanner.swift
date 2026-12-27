@@ -105,6 +105,23 @@ final class SystemPlanner {
     func hide(_ line: String) { hiddenLines.insert(line); saveHidden() }
     func show(_ line: String) { hiddenLines.remove(line); saveHidden() }
 
+    /// Everything the calendars bring in shown the way it was at first: lines taken off come back, the chosen calendars
+    /// are the default ones, and the calendars are read again. What was written and Apple Calendar aren't touched.
+    /// Returns how many lines came back, and how to put it all back.
+    func showAsAtFirst() -> (lines: Int, undo: () -> Void) {
+        let lines = hiddenLines
+        let chosen = ["eventSources", "importantSources"].map { (Self.key($0), defaults.stringArray(forKey: Self.key($0))) }
+        hiddenLines = []
+        saveHidden()
+        for (name, _) in chosen { defaults.removeObject(forKey: name) }
+        refreshCalendars()
+        return (lines.count, { [self] in
+            hiddenLines = lines
+            for case let (name, ids?) in chosen { defaults.set(ids, forKey: name) }
+            saveHidden()
+        })
+    }
+
     private func saveHidden() {
         defaults.set(Array(hiddenLines), forKey: Self.hiddenKey)
         calendarRevision += 1
