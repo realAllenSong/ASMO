@@ -1,5 +1,18 @@
 [
   {
+    "version": "2.18.4",
+    "en": [
+      "The page no longer slides down while you write, even with events that last several days in your calendar.",
+      "Names from Contacts no longer show boxes around them.",
+      "On macOS 15, 26 and 27, the app opens on today."
+    ],
+    "zh": [
+      "写字时页面不再自己往下滑，日历里有跨好几天的日程也一样。",
+      "通讯录里的人名，两边不再出现方框。",
+      "在 macOS 15、26 和 27 上，打开都停在今天。"
+    ]
+  },
+  {
     "version": "2.18.3",
     "en": [
       "A time is read when you leave the line, never while you are still writing it.",

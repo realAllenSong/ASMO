@@ -2,6 +2,20 @@
 
 Every release of ASMO (逐日), newest first. Downloads are on [GitHub Releases](https://github.com/realAllenSong/ASMO/releases). 中文版：[CHANGELOG.zh.md](CHANGELOG.zh.md)
 
+## 2.18.4 · 2026-12-27
+
+### Highlights
+- The page no longer slides down while you write, even with events that last several days in your calendar.
+- Names from Contacts no longer show boxes around them.
+- On macOS 15, 26 and 27, the app opens on today.
+
+### Changes
+- An event that lasts days has its own line on each of them. Delete one and the whole event leaves ASMO; ⌘Z brings all of it back.
+- When your calendar syncs, or an agent adds to another day, the line you are writing stays where it is.
+- With a mouse connected, or scroll bars always shown, the page keeps its line breaks.
+- An event title with line breaks or tabs in it shows as one line. One without a title reads "Event".
+- Moving down past the last day with the arrow keys keeps the cursor in the window.
+
 ## 2.18.3 · 2026-12-26
 
 ### Highlights
