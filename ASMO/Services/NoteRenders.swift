@@ -88,9 +88,11 @@ final class NoteRenders: NSObject, WKNavigationDelegate {
 
     private func drawMath(_ source: String, display: Bool, color: String) async throws -> NSImage {
         let web = try await mathPage()
-        let answer = try await web.callAsyncJavaScript("return await draw(source, display, color)",
-                                                       arguments: ["source": source, "display": display, "color": color],
-                                                       in: nil, contentWorld: .page) as? [String: Any]
+        let answer: [String: Any]?
+        do { answer = try await web.answer("return await draw(source, display, color)", ["source": source, "display": display, "color": color]) } catch {
+            forget(web)
+            throw error
+        }
         guard let answer, answer["ok"] as? Bool == true, let width = answer["width"] as? Double, let height = answer["height"] as? Double,
               width > 0, height > 0 else {
             throw PageMarkdown.Failure(message: (answer?["error"] as? String) ?? "The formula could not be drawn.")
@@ -130,8 +132,17 @@ final class NoteRenders: NSObject, WKNavigationDelegate {
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { fail(error) }
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { fail(error) }
 
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { forget(webView) }
+
+    /// The page stopped answering or its process ended: the next formula starts a new one.
+    private func forget(_ gone: WKWebView) {
+        guard web === gone else { return }
+        fail(PageMarkdown.Failure(message: "The formula could not be drawn."))
+    }
+
     private func fail(_ error: Error) {
         web = nil
+        loaded = false
         waiting.forEach { $0.resume(throwing: error) }
         waiting = []
     }
