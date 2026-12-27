@@ -107,10 +107,10 @@ def main():
 
     def find(title, day): return next((t for t in items(day) if t["title"] == title), None)
 
-    def until(what, true, wait=6):
+    def until(what, true, wait=6, rest=0.04):
         """The step's effect seen within `wait` seconds; how long it took counts for the step's name."""
         started = time.time()
-        while not (seen := true()) and time.time() - started < wait: time.sleep(0.04)
+        while not (seen := true()) and time.time() - started < wait: time.sleep(rest)
         r["times"].setdefault(what, []).append(time.time() - started)
         if not seen: r["missed"].append(f"{what} (round {r['rounds'] + 1})")
         return seen
@@ -187,10 +187,11 @@ def main():
         until("a note opens", lambda: f"正文 {n}" in page())
         nav("ed:end", 0); nav(f"ed:type:⏎写在末尾 {n}", 0)
         file = f"{drive.notes}/{note}.md"
-        until("a note written in is saved", lambda: f"写在末尾 {n}" in written(file))
-        # Changed elsewhere right after, as iCloud Drive or git would, and written in again here: both are kept.
+        until("a note written in is saved", lambda: f"写在末尾 {n}" in written(file), rest=0)
+        # Changed elsewhere the moment it is there (the app has not noted its own writing yet), as iCloud Drive or git
+        # would, and written in again here: both are kept.
         with open(file, "a") as f: f.write(f"\n别处同步来的 {n}\n")
-        if n % 2: until("a note changed elsewhere is shown", lambda: f"别处同步来的 {n}" in page())
+        until("a note changed elsewhere is shown", lambda: f"别处同步来的 {n}" in page(), wait=8)
         nav("ed:end", 0); nav(f"ed:type:⏎又写了 {n}", 0)
         until("both sides of a note are kept", lambda: f"别处同步来的 {n}" in written(file) and f"又写了 {n}" in written(file))
         if n % 2:

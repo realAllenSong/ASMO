@@ -71,6 +71,14 @@ struct NotesScan: Equatable, Sendable {
         return full.hasPrefix(base + "/") ? String(full.dropFirst(base.count + 1)) : url.lastPathComponent
     }
 
+    /// Whether something other than the app changed the notes between two readings. Notes that came or went count only
+    /// when `noticeNew` (a reading asked for by the app after making or moving one doesn't). A known note with another
+    /// date always counts: this reading's dates replace the old ones, so no later reading would find that change.
+    static func changed(from before: [URL: Date], to after: [URL: Date], noticeNew: Bool) -> Bool {
+        if noticeNew, before.count != after.count { return true }
+        return after.contains { note, date in before[note].map { $0 != date } ?? noticeNew }
+    }
+
     /// Read from the file each time: a URL keeps resource values it was asked for, so the time of a file just written
     /// would otherwise come back as it was before (and the write be taken for someone else's a moment later).
     static func modified(_ url: URL) -> Date {

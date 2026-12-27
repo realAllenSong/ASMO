@@ -123,9 +123,11 @@ final class NotesLibrary: ObservableObject {
         for url in late.keys where fresh[url] != nil || missed.contains(url) { fresh[url] = stamps[url] ?? fresh[url] }
         writes = late
         if !missed.isEmpty { scanner.request(scan.root) }
+        // Written here while the folder was read, and the file says another date: looked at again now, not in 3 seconds.
+        if late.keys.contains(where: { scan.stamps[$0] != nil && scan.stamps[$0] != stamps[$0] }) { scanner.request(scan.root, noticeChanges: true) }
         let before = stamps
         stamps = fresh
-        if noticeChanges, stamps.keys.count != before.keys.count || stamps.contains(where: { before[$0.key] != $0.value }) {
+        if NotesScan.changed(from: before, to: stamps, noticeNew: noticeChanges) {
             changed += 1
         }
     }
@@ -197,7 +199,10 @@ final class NotesLibrary: ObservableObject {
         defer { if outside { changed += 1 } }
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data(text.utf8).write(to: url, options: .atomic)
-        stamps[url] = Self.modified(url)
+        // The date is what was written here only while the file still says it: a change from elsewhere that came in
+        // between keeps no date, so the next look at the folder finds it (it stayed unseen in the open note before).
+        let stamp = Self.modified(url)
+        stamps[url] = read(url) == text ? stamp : .distantPast
         writes[url] = .now
         NotesGit.shared.noteWritten()
         if !notes.contains(url) {

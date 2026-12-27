@@ -82,3 +82,22 @@ private final class Counter: @unchecked Sendable {
     var sawMain: Bool { lock.withLock { main } }
     func increment(onMain: Bool) -> Int { lock.withLock { count += 1; main = main || onMain; return count } }
 }
+
+/// Which readings of the notes folder say that something else changed a note.
+struct NotesChangedElsewhereTests {
+    let a = URL(fileURLWithPath: "/n/a.md"), b = URL(fileURLWithPath: "/n/b.md")
+    let old = Date(timeIntervalSince1970: 100), new = Date(timeIntervalSince1970: 100.001)
+
+    @Test(arguments: [true, false]) func aKnownNoteWithAnotherDateAlwaysCounts(_ noticeNew: Bool) {
+        #expect(NotesScan.changed(from: [a: old, b: old], to: [a: new, b: old], noticeNew: noticeNew))
+        #expect(NotesScan.changed(from: [a: .distantPast], to: [a: old], noticeNew: noticeNew))
+        #expect(!NotesScan.changed(from: [a: old], to: [a: old], noticeNew: noticeNew))
+    }
+
+    @Test func aNoteThatCameOrWentCountsOnlyWhenLookedFor() {
+        for (before, after) in [([a: old], [a: old, b: new]), ([a: old, b: old], [a: old]), ([a: old], [b: old]), ([:], [a: old])] {
+            #expect(NotesScan.changed(from: before, to: after, noticeNew: true))
+            #expect(!NotesScan.changed(from: before, to: after, noticeNew: false))
+        }
+    }
+}
