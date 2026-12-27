@@ -68,8 +68,11 @@ You open a planner every day, so small mistakes add up. These are the ones ASMO 
 - **A bad update undoes itself.** After Restart to Update, the new version has 90 seconds to open properly. If it doesn't, the old one comes back by itself and that version isn't offered again.
 - **A new Mac picks up where you were.** Your days are backed up beside your notes about half a minute after a change. Choose that folder on a new Mac, or your private GitHub repository, and they are back.
 
-## What's new in 2.18.5
+## What's new in 2.18.6
 
+- **Agents can't take it down:** ASMO keeps running when an agent's command is cut off before its answer.
+- **Both sides of a note:** changed somewhere else at the moment ASMO saves it, a note keeps both, and the open note shows the change at once.
+- **Diagrams you can read:** Gantt charts, timelines and journeys are drawn up to twice as large.
 - **Calendar events come back:** one button in Settings brings back every event you took off ASMO and the first choice of calendars. What you wrote stays as it is.
 - **The page holds still:** it no longer slides down while you write, even with events that last several days in your calendar.
 - **Times wait for you:** a time is read when you leave the line, never while you are still writing it.

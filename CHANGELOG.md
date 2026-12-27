@@ -2,6 +2,20 @@
 
 Every release of ASMO (逐日), newest first. Downloads are on [GitHub Releases](https://github.com/realAllenSong/ASMO/releases). 中文版：[CHANGELOG.zh.md](CHANGELOG.zh.md)
 
+## 2.18.6 · 2026-12-27
+
+### Highlights
+- ASMO keeps running when an agent's command is cut off before its answer. It could quit before.
+- A note changed somewhere else at the moment ASMO saves it keeps both sides, and the open note shows the change at once.
+- Wide diagrams (Gantt charts, timelines, journeys) are drawn up to twice as large, so their words can be read.
+
+### Changes
+- A command from an agent that could wait for an answer forever now gets one.
+- A diagram that can't be finished stops after 12 seconds, and the next one is drawn as usual.
+- A box in a flowchart can start with "1." or "-", and quadrant charts take Chinese axis names.
+- A diagram already on a day keeps its size until it is written again. Diagrams in notes change by themselves.
+- The bundled mermaid is now 11.17.2 and KaTeX 0.19.0, with security fixes from both.
+
 ## 2.18.5 · 2026-12-27
 
 ### Highlights
