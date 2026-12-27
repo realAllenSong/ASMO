@@ -12,6 +12,17 @@ stability:
   - ~/.rosetta/bin/rosetta guard run -- python3 script/compat/stability.py
 # No Swift packages. The JavaScript inside the app is in script/bundled/package-lock.json, read from the files.
 watch_repos: [mermaid-js/mermaid, KaTeX/KaTeX, excalidraw/excalidraw]
+# All in the DOMPurify 3.4.12 inside mermaid 11.17.2 (the last 11.x). Each needs a mode that appears nowhere in mermaid.min.js
+# outside DOMPurify itself, and a diagram's own text can't set DOMPurify's options (tried, 2026-12-27). Look again when
+# mermaid is replaced.
+accept_advisories:
+  GHSA-55q2-fjhq-7xh7: "needs IN_PLACE; mermaid only hands DOMPurify strings, 2026-12-27"
+  GHSA-6688-9rhm-gjv2: "needs IN_PLACE; mermaid only hands DOMPurify strings, 2026-12-27"
+  GHSA-mrv2-3pqr-j5jr: "needs IN_PLACE; mermaid only hands DOMPurify strings, 2026-12-27"
+  GHSA-c6gr-qvv4-5v3f: "needs PARSER_MEDIA_TYPE xhtml; mermaid never sets it, 2026-12-27"
+  GHSA-cg2g-xh64-v4q7: "needs SAFE_FOR_TEMPLATES; mermaid never sets it, and no template engine reads the result, 2026-12-27"
+  GHSA-hrxw-jjj6-2g2j: "needs SAFE_FOR_TEMPLATES; mermaid never sets it, and no template engine reads the result, 2026-12-27"
+  GHSA-qm7q-q8h9-jg8q: "needs SAFE_FOR_TEMPLATES; mermaid never sets it, and no template engine reads the result, 2026-12-27"
 artifact: dist/ASMO-v*-macOS.zip   # built app/dmg/zip, audited by release-hardening's release_check.py
 updater: ASMO/Services/Updater.swift
 mirror_feed: https://dl.entropinia.com/asmo/latest.json
