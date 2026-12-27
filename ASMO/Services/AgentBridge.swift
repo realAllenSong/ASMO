@@ -37,19 +37,21 @@ enum AgentBridge {
         let bound = withUnsafePointer(to: &address) {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
         }
-        guard bound == 0, listen(fd, 16) == 0 else { close(fd); return }
+        guard bound == 0, listen(fd, 128) == 0 else { close(fd); return }
         chmod(path, 0o600)
         let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
         source.setEventHandler {
             let client = accept(fd, nil, nil)
             guard client >= 0 else { return }
             var on: Int32 = 1
-            setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
+            // Writing to a client that has left must not end the app (SIGPIPE does, without a crash report). One that left
+            // before this line can't be marked any more (the call fails): it gets no answer.
+            let answers = setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size)) == 0
             queue.async {
                 let request = readAll(client)
                 Task { @MainActor in
                     let answer = await commands.runInTurn(request)
-                    queue.async { writeAll(client, answer); close(client) }
+                    queue.async { if answers { writeAll(client, answer) }; close(client) }
                 }
             }
         }
@@ -57,7 +59,7 @@ enum AgentBridge {
         listener = source
     }
 
-    /// The request ends when the client closes its writing side.
+    /// The request ends when it is whole, or when the client closes its writing side.
     private static func readAll(_ fd: Int32) -> Data {
         var data = Data()
         var buffer = [UInt8](repeating: 0, count: 65_536)
@@ -65,6 +67,7 @@ enum AgentBridge {
             let count = read(fd, &buffer, buffer.count)
             if count <= 0 { break }
             data.append(buffer, count: count)
+            if WholeObject.isWhole(data) { break }
         }
         return data
     }

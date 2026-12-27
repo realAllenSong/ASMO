@@ -1,3 +1,4 @@
+import ASMOCore
 import Foundation
 
 // asmo: the command coding agents (and people) use to read and change 逐日 (ASMO).
@@ -134,7 +135,10 @@ func send(_ request: [String: Any]) throws -> [String: Any] {
     // Since 1.1 the app lives outside the sandbox (Application Support/ASMO); 1.0 kept the socket in its container.
     let paths = [NSHomeDirectory() + "/Library/Application Support/ASMO/" + socketName,
                  NSHomeDirectory() + "/Library/Containers/\(bundleID)/Data/" + socketName]
-    func reach() -> Int32? { paths.lazy.compactMap(connectToApp).first }
+    func reach() -> Int32? {
+        for path in paths { if let connection = connectToApp(path) { return connection } }
+        return nil
+    }
     var connection = reach()
     if connection == nil {
         if useTestStore { throw Problem(message: "The test build isn't running. Start it with script/run_test_store.sh.") }
@@ -170,6 +174,7 @@ func send(_ request: [String: Any]) throws -> [String: Any] {
         let count = read(fd, &buffer, buffer.count)
         if count <= 0 { break }
         answer.append(buffer, count: count)
+        if WholeObject.isWhole(answer) { break }
     }
     guard var reply = try? JSONSerialization.jsonObject(with: answer) as? [String: Any] else { throw Problem(message: "The app gave no answer.") }
     if reply["ok"] as? Bool != true { throw Problem(message: reply["error"] as? String ?? "failed") }

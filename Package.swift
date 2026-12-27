@@ -7,7 +7,7 @@ let package = Package(
     targets: [
         .target(name: "ASMOCore", path: "ASMO/Domain"),
         // The `asmo` command for coding agents; script/install.sh puts it in ~/.local/bin.
-        .executableTarget(name: "asmo", path: "CLI", swiftSettings: [.swiftLanguageMode(.v5)]),
+        .executableTarget(name: "asmo", dependencies: ["ASMOCore"], path: "CLI", swiftSettings: [.swiftLanguageMode(.v5)]),
         .testTarget(name: "ASMOCoreTests", dependencies: ["ASMOCore"], path: "Tests")
     ]
 )
