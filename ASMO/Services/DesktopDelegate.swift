@@ -65,7 +65,7 @@ final class DesktopDelegate: NSObject, NSApplicationDelegate {
 
     private func watchSnapshotRequests() {
         let folder = AppPaths.caches
-        snapshotTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { _ in
+        snapshotTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { _ in
             let voiceTest = folder.appendingPathComponent("asmo-voice-test.aiff")
             if FileManager.default.fileExists(atPath: voiceTest.path) {
                 let moved = folder.appendingPathComponent("asmo-voice-running.aiff")

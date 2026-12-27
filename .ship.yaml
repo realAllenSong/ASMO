@@ -4,6 +4,14 @@ version_file: Config/Base.xcconfig
 open_source: true
 checks:            # every command must exit 0; the release needs N/N
   - ~/.rosetta/bin/rosetta guard run -- swift test; s=$?; rm -rf .build; exit $s
+  - cd script/compat && python3 test_stability.py
+  - python3 script/bundled/lock.py --check
+# A day of using the app over and over, on an optimised build with the test doors in (a release build only opens the
+# person's own planner) and the asmo command from the newest release zip.
+stability:
+  - ~/.rosetta/bin/rosetta guard run -- python3 script/compat/stability.py
+# No Swift packages. The JavaScript inside the app is in script/bundled/package-lock.json, read from the files.
+watch_repos: [mermaid-js/mermaid, KaTeX/KaTeX, excalidraw/excalidraw]
 artifact: dist/ASMO-v*-macOS.zip   # built app/dmg/zip, audited by release-hardening's release_check.py
 updater: ASMO/Services/Updater.swift
 mirror_feed: https://dl.entropinia.com/asmo/latest.json

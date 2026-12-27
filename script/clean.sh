@@ -10,6 +10,7 @@ for dir in DerivedData/*/; do
     case "$dir" in DerivedData/mac/|DerivedData/release/) ;; *) rm -rf "$dir" ;; esac
 done
 rm -f DerivedData/*.log
+rm -rf "${TMPDIR:-/tmp}"/asmo-stability-*
 rm -rf .build
 # Xcode's own DerivedData for this project (builds from the Xcode app).
 rm -rf ~/Library/Developer/Xcode/DerivedData/ASMO-*

@@ -6,14 +6,15 @@
 Works on a throwaway store (ASMO_TEST_STORE) and a pretend calendar. Writes OUT/report.txt and pictures. Exits 1
 when something is off. The same steps run on every macOS version in .github/workflows/compat.yml.
 """
-import datetime, json, os, platform, re, shutil, subprocess, sys, time
+import datetime, json, os, platform, re, subprocess, sys, time
+
+import drive
+from drive import ask, asmo, launch, nav, picture, place, quit_app
 
 app, cli = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
 out = os.path.abspath(sys.argv[3]); os.makedirs(out, exist_ok=True)
 lang = sys.argv[sys.argv.index("--lang") + 1] if "--lang" in sys.argv else "zh-Hans"
 events = sys.argv[sys.argv.index("--events") + 1] if "--events" in sys.argv else "busy"
-caches = os.path.expanduser("~/Library/Caches/com.realallensong.asmo/")
-notes = os.path.join(out, "notes"); os.makedirs(notes, exist_ok=True)
 report, wrong = open(os.path.join(out, "report.txt"), "w"), []
 
 
@@ -27,69 +28,13 @@ def check(ok, what):
     if not ok: wrong.append(what)
 
 
-def nav(command, settle=0.12):
-    part = caches + "nav.tmp"
-    with open(part, "w") as f: f.write(command)
-    os.rename(part, caches + "asmo-nav.txt")
-    started = time.time()
-    while os.path.exists(caches + "asmo-nav.txt"):
-        time.sleep(0.01)
-        if time.time() - started > 20: say("the app is not answering:", command); sys.exit(2)
-    time.sleep(settle)
+def not_answering(kind, error, trace):
+    if kind is drive.NotAnswering: say("the app is not answering:", error); os._exit(2)
+    sys.__excepthook__(kind, error, trace)
 
 
-def ask(command):
-    path = caches + "asmo-ed.txt"
-    if os.path.exists(path): os.remove(path)
-    nav("ed:" + command, 0)
-    for _ in range(200):
-        if os.path.exists(path): time.sleep(0.02); return open(path).read()
-        time.sleep(0.01)
-    return ""
-
-
-def place():
-    found = dict(re.findall(r"(\w+)=(\S+)", ask("place")))
-    return {k: (int(v) if re.fullmatch(r"-?\d+", v) else v) for k, v in found.items()}
-
-
-def asmo(*args, text=None):
-    done = subprocess.run([cli, "--test", *args], capture_output=True, text=True, input=text)
-    if done.returncode: say("asmo", args, done.stdout, done.stderr)
-    return done.stdout
-
-
-def picture(name):
-    path = caches + "asmo-snapshot.png"
-    if os.path.exists(path): os.remove(path)
-    open(caches + "asmo-snapshot.request", "w").close()
-    for _ in range(50):
-        if os.path.exists(path): time.sleep(0.3); shutil.copy(path, f"{out}/{name}.png"); break
-        time.sleep(0.1)
-    if os.environ.get("CI"): subprocess.run(["screencapture", "-x", f"{out}/{name}-screen.png"])
-
-
-def running():
-    lines = subprocess.run(["ps", "-axo", "pid=,comm="], capture_output=True, text=True).stdout.splitlines()
-    return [int(l.split()[0]) for l in lines if l.strip().endswith(app + "/Contents/MacOS/ASMO")]
-
-
-def quit_app():
-    for pid in running(): os.kill(pid, 15)
-    for _ in range(80):
-        if not running(): return
-        time.sleep(0.1)
-
-
-def launch():
-    quit_app(); os.makedirs(caches, exist_ok=True)
-    env = {"ASMO_TEST_STORE": "1", "ASMO_TEST_NOTES": notes, "ASMO_TEST_EVENTS": events}
-    subprocess.run(["open", "-g", "-n", *sum((["--env", f"{k}={v}"] for k, v in env.items()), []), app,
-                    "--args", "-AppleLanguages", f"({lang})"], check=True)
-    for _ in range(100):
-        if "tasks" in subprocess.run([cli, "--test", "today"], capture_output=True, text=True).stdout: break
-        time.sleep(0.2)
-    time.sleep(2.5)
+sys.excepthook = not_answering
+drive.use(app, cli, out, lang, events, say)
 
 
 def write(title, lines, start):

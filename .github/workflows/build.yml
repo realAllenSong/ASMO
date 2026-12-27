@@ -14,6 +14,7 @@ jobs:
       - uses: actions/checkout@v6
       - run: xcodebuild -version
       - run: swift test
+      - run: python3 script/bundled/lock.py --check && cd script/compat && python3 test_stability.py
       - name: Build Mac app
         run: xcodebuild -scheme ASMO -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO build
       - name: Build iPhone app and UI tests
