@@ -13,12 +13,26 @@
     startOnLoad: false, theme: "neutral", securityLevel: "strict", suppressErrorRendering: true,
     fontFamily: "-apple-system, 'PingFang SC', 'Helvetica Neue', sans-serif"
   });
+  // Newer mermaid (11.17 does, 11.4 did not) reads **bold** and *slanted* in a flowchart's label only when it stands in "`…`".
+  // Diagrams written before that keep their look: such a label is given the marks.
+  function marked(source) {
+    const kind = source.replace(/^\s*---\n[\s\S]*?\n---\s*\n/, "").replace(/^\s*(%%.*)?\n/gm, "").trimStart();
+    if (!/^(flowchart|graph)\b/.test(kind)) return source;
+    const styled = text => /\*\*[^\s*][^*]*\*\*|\*[^\s*][^*]*\*/.test(text);
+    return source.split("\n").map(line => /^\s*(%%|click|style|classDef|class|linkStyle|href)\b|^\s*%%/.test(line) ? line : line
+      .replace(/"([^"`]*)"/g, (all, text) => styled(text) ? '"`' + text + '`"' : all)
+      .replace(/([\[({|])([^\[\](){}|"`]*)(?=[\])}|])/g, (all, open, text) => styled(text) ? open + '"`' + text.trim() + '`"' : all)
+    ).join("\n");
+  }
   // Draws one diagram into the page and reports its size (or the parser's complaint).
   async function draw(source) {
     const box = document.getElementById("box");
     try {
-      const { svg } = await mermaid.render("d" + Date.now(), source);
+      const { svg } = await mermaid.render("d" + Date.now(), marked(source));
       box.innerHTML = svg;
+      // Its own size, up to the box's. Left at mermaid's "100%", every diagram wider than 300 is squeezed to 300.
+      const drawn = box.querySelector("svg"), natural = drawn.viewBox.baseVal.width;
+      if (natural > 0) { drawn.style.width = Math.min(natural, 624) + "px"; drawn.style.height = "auto"; drawn.removeAttribute("height"); }
       const rect = box.getBoundingClientRect();
       return { ok: true, width: Math.ceil(rect.width), height: Math.ceil(rect.height) };
     } catch (error) {

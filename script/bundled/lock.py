@@ -9,7 +9,7 @@ import json, pathlib, re, sys
 here = pathlib.Path(__file__).resolve().parent
 inside = here.parent.parent / "ASMO/Resources"
 FOUND = {   # package: (file, where the file states the version)
-    "mermaid": ("mermaid.min.js", r'\{\w+="(\d+\.\d+\.\d+)"\}'),
+    "mermaid": ("mermaid.min.js", r'\{(?:version:|\w+=)"(\d+\.\d+\.\d+)"\}'),
     "dompurify": ("mermaid.min.js", r'"DOMPurify"\);if\(\w+\.version="([\d.]+)"'),
     "katex": ("katex.min.js", r'version:"([\d.]+)"'),
     "@excalidraw/excalidraw": ("Excalidraw.bundle/excalidraw.production.min.js", r'VITE_PKG_VERSION:"([\d.]+)"'),
